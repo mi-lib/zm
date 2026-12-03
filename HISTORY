@@ -1,3 +1,4 @@
+2026.12.03. Modified opt_lp_test to follow the change of zIndexShuffle. [test]
 2026.11.23. Added a test of zSgnExpansion. [test]
 2026.11.23. Added zSgnExpansion. [zm_expansion]
 2026.11.23. Added a test of zFMA. [test]

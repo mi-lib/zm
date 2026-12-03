@@ -21,7 +21,7 @@ bool generate_lp(int n, int m, zVec *c, zMat *a, zVec *b, zVec *ans)
   if( !*c || !*a || !*b || !*ans || !ans_dual || !l || !index )
     goto TERMINATE;
 
-  zIndexShuffle( index, 0 );
+  zIndexShuffle( index );
   for( i=0; i<m; i++ ){
     zVecSetElemNC( *ans, zIndexElemNC(index,i), zRandF( 0, 10 ) );
     zVecSetElemNC( ans_dual, zIndexElemNC(index,i), 0 );
@@ -105,7 +105,7 @@ bool generate_lp_redundant(int n, int m, int nr, double s, zVec *c, zMat *a, zVe
     zIndexFree( index );
     return false;
   }
-  zIndexShuffle( index, 0 );
+  zIndexShuffle( index );
   for( i=0; i<m; i++ )
     for( j=0; j<n; j++ )
       zMatSetElemNC( *a, zIndexElemNC(index,i), j, zMatElemNC(a0,i,j) );
