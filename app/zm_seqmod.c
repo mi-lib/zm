@@ -35,8 +35,7 @@ bool seqmodLoadSequence(char *name)
 
   if( !zSeqScanFile( &seq, name ) )
     return false;
-  zGetBasename( name, buf, BUFSIZ );
-  zCutSuffix( buf );
+  if( !zGetBasename( name, buf, BUFSIZ ) ) return false; /* the directory and the suffix are removed */
   return ( seqfile = zStrClone( buf ) ) ? true : false;
 }
 
@@ -77,9 +76,8 @@ void seqmodInterpolate(double dt)
     zIPVec( &ip, dt*i, v );
   }
   /* output */
-  sprintf( filename, "%s.i", seqfile );
-  zAddSuffix( filename, ZSEQ_SUFFIX, filename, BUFSIZ );
-  zSeqPrintFile( &ipseq, filename );
+  if( zAppendSuffix( seqfile, "i", filename, BUFSIZ ) )
+    zSeqPrintFile( &ipseq, filename ); /* the suffix of the sequence file is added in zSeqPrintFile() */
   zSeqFree( &ipseq );
   zIPDestroy( &ip );
 }
@@ -95,9 +93,8 @@ void seqmodReverse(void)
     cp = zSeqDequeue( &seq );
     zStackPush( &revseq, cp );
   }
-  sprintf( filename, "%s.r", seqfile );
-  zAddSuffix( filename, ZSEQ_SUFFIX, filename, BUFSIZ );
-  zSeqPrintFile( &revseq, filename );
+  if( zAppendSuffix( seqfile, "r", filename, BUFSIZ ) )
+    zSeqPrintFile( &revseq, filename ); /* the suffix of the sequence file is added in zSeqPrintFile() */
   zSeqFree( &revseq );
 }
 
@@ -116,9 +113,8 @@ bool seqmodAppend(zStrList *arglist)
     if( !zSeqScanFile( &subseq, cell->data ) ) continue;
     zListSpliceAndMoveZ( &seq, &subseq );
   }
-  sprintf( filename, "%s.a.%s", seqfile, ZSEQ_SUFFIX );
-  zSeqPrintFile( &seq, filename );
-  return true;
+  if( !zAppendSuffix( seqfile, "a", filename, BUFSIZ ) ) return false;
+  return zSeqPrintFile( &seq, filename ); /* the suffix of the sequence file is added in zSeqPrintFile() */
 }
 
 bool seqmodOperate(int argc, char *argv[])

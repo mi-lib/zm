@@ -1,3 +1,7 @@
+2026.12.03. Modified seqmodLoadSequence to check the result of zGetBasename. [zm_seqmod]
+2026.12.03. Fixed seqmodLoadSequence not to cut the suffix twice. [zm_seqmod]
+2026.12.03. Modified seqmodInterpolate, seqmodReverse and seqmodAppend to make output filenames by zAppendSuffix with a check of the buffer size, and removed redundant calls of zAddSuffix. [zm_seqmod]
+2026.12.03. Modified zSeqPrintFile to return the false value if zAddSuffix fails. [zm_seq]
 2026.12.03. Modified opt_lp_test to follow the change of zIndexShuffle. [test]
 2026.11.23. Added a test of zSgnExpansion. [test]
 2026.11.23. Added zSgnExpansion. [zm_expansion]

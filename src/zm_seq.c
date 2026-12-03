@@ -121,7 +121,7 @@ bool zSeqPrintFile(zSeq *seq, char filename[])
   char fname[BUFSIZ];
   FILE *fp;
 
-  zAddSuffix( filename, (char *)ZSEQ_SUFFIX, fname, BUFSIZ );
+  if( !zAddSuffix( filename, (char *)ZSEQ_SUFFIX, fname, BUFSIZ ) ) return false;
   if( !( fp = fopen( fname, "w" ) ) ){
     ZOPENERROR( fname );
     return false;
