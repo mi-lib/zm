@@ -38,9 +38,10 @@ enum{ ZSPLINE_INVALID, ZSPLINE_FIX_EDGE, ZSPLINE_FREE_EDGE };
  * fixed-edge and free-edge, respectively.
  * One can set the velocity at each endpoint for \a v1 (or \a v2) by choosing ZSPLINE_FIX_EDGE. When
  * ZSPLINE_FREE_EDGE is specified, \a v1 (or \a v2) is ignored.
+ * \a seq has to include at least two points.
  * \return
- * zIPCreateSpline() returns a pointer \a ip when it succeeds to create the interpolator. Otherwise, it
- * returns the null pointer.
+ * zIPCreateSpline() returns the true value when it succeeds to create the interpolator. Otherwise, it
+ * returns the false value.
  */
 __ZM_EXPORT bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int etype2, const zVec v2);
 
@@ -62,9 +63,10 @@ __ZM_EXPORT bool zIPSplineCoeff(const zIP *ip, int i, zVec a, zVec b, zVec c, zV
  * It connects a series of monotonously increasing/decreasing points by monotonously increasing/decreasing
  * continuous curve.
  * The algorithm to create the interpolator was proposed by F. N. Fritsch and R. E. Carlson in 1980.
+ * \a seq has to include at least three points.
  * \return
- * zIPCreatePCHIP() returns a pointer \a ip when it succeeds to create the interpolator. Otherwise, it
- * returns the null pointer.
+ * zIPCreatePCHIP() returns the true value when it succeeds to create the interpolator. Otherwise, it
+ * returns the false value.
  */
 __ZM_EXPORT bool zIPCreatePCHIP(zIP *ip, const zSeq *seq);
 

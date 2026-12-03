@@ -17,8 +17,8 @@ __BEGIN_DECLS
  * It connects given n points by segmented lines.
  * \a seq is a sequence of points to be interpolated.
  * \return
- * zIPCreateLinear() returns a pointer \a ip when it succeeds to create the interpolator. Otherwise, it
- * returns the null pointer.
+ * zIPCreateLinear() returns the true value when it succeeds to create the interpolator. Otherwise, it
+ * returns the false value.
  */
 __ZM_EXPORT bool zIPCreateLinear(zIP *ip, const zSeq *seq);
 
