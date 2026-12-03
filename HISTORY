@@ -1,3 +1,4 @@
+2026.12.03. Fixed zVecArrayAlloc not to write to the null pointer if it fails to allocate the array. [zm_vec_array]
 2026.12.03. Modified zm_seqmod to return a nonzero exit status on failure. [zm_seqmod]
 2026.12.03. Fixed seqmodInterpolate to reject a non-positive interval and a sequence with less than two points, to free the edge velocity vector, and to check results of zIPCreateSpline and zSeqPrintFile. [zm_seqmod]
 2026.12.03. Fixed seqmodInterpolate to interpolate a sequence from the time of the first knot to that of the last knot, where the last point is moved to the end if the remaining time is less than the half interval. [zm_seqmod]
