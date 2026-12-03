@@ -1,3 +1,6 @@
+2026.12.03. Modified zm_seqmod to return a nonzero exit status on failure. [zm_seqmod]
+2026.12.03. Fixed seqmodInterpolate to reject a non-positive interval and a sequence with less than two points, to free the edge velocity vector, and to check results of zIPCreateSpline and zSeqPrintFile. [zm_seqmod]
+2026.12.03. Fixed seqmodInterpolate to interpolate a sequence from the time of the first knot to that of the last knot, where the last point is moved to the end if the remaining time is less than the half interval. [zm_seqmod]
 2026.12.03. Modified seqmodLoadSequence to check the result of zGetBasename. [zm_seqmod]
 2026.12.03. Fixed seqmodLoadSequence not to cut the suffix twice. [zm_seqmod]
 2026.12.03. Modified seqmodInterpolate, seqmodReverse and seqmodAppend to make output filenames by zAppendSuffix with a check of the buffer size, and removed redundant calls of zAddSuffix. [zm_seqmod]

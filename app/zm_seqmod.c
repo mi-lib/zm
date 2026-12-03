@@ -44,42 +44,55 @@ void seqmodCount(void)
   printf( "0-%d steps\n", zListSize(&seq)-1 );
 }
 
-void seqmodInterpolate(double dt)
+bool seqmodInterpolate(double dt)
 {
-  int i;
-  int dim, step;
-  double tt = 0;
+  int i, dim;
+  double t, t0, tn, tp;
   zIP ip;
   zSeq ipseq;
-  zSeqCell *cp;
   zVec v;
   char filename[BUFSIZ];
+  bool ret = false;
 
-  dim = zVecSize(zListHead(&seq)->data.v);
-  /* total time */
-  zListForEach( &seq, cp )
-    tt += cp->data.dt;
-  /* interpolation */
-  if( !( v = zVecAlloc( dim ) ) ){
+  if( !( dt > 0 ) ){
+    ZRUNERROR( "invalid interval %g for interpolation", dt );
+    return false;
+  }
+  if( zListSize(&seq) < 2 ){
+    ZRUNERROR( "at least two steps are required for interpolation" );
+    return false;
+  }
+  dim = zVecSize(zListTail(&seq)->data.v);
+  if( !( v = zVecAlloc( dim ) ) ){ /* null velocities at the both ends */
     ZALLOCERROR();
-    exit( 1 );
+    return false;
   }
-  zIPCreateSpline( &ip, &seq, ZSPLINE_FIX_EDGE, v, ZSPLINE_FIX_EDGE, v );
-  /* zero-fill sequence */
-  step = tt / dt;
-  zListInit( &ipseq );
-  for( i=0; i<=step; i++ ){
-    if( !( v = zVecAlloc( dim ) ) || !zSeqEnqueue( &ipseq, v, dt ) ){
+  memset( &ip, 0, sizeof(zIP) );
+  zSeqInit( &ipseq );
+  if( !zIPCreateSpline( &ip, &seq, ZSPLINE_FIX_EDGE, v, ZSPLINE_FIX_EDGE, v ) ) goto TERMINATE;
+  zVecFree( v );
+  /* the time of the first knot is the interval of the first step */
+  t0 = zIPTime(&ip,0);
+  tn = zIPTime(&ip,zIPSize(&ip)-1);
+  for( tp=0, i=0; ; tp=t, i++ ){
+    /* the last point is moved to the end if the remaining time is less than the half interval */
+    if( tn - ( t = t0 + dt*i ) < 0.5*dt && i > 0 ) t = tn;
+    if( !( v = zVecAlloc( dim ) ) || !zSeqEnqueue( &ipseq, v, t - tp ) ){
       ZALLOCERROR();
-      exit( 1 );
+      goto TERMINATE;
     }
-    zIPVec( &ip, dt*i, v );
+    zIPVec( &ip, t, v );
+    if( t == tn ) break;
   }
+  v = NULL;
   /* output */
   if( zAppendSuffix( seqfile, "i", filename, BUFSIZ ) )
-    zSeqPrintFile( &ipseq, filename ); /* the suffix of the sequence file is added in zSeqPrintFile() */
+    ret = zSeqPrintFile( &ipseq, filename ); /* the suffix of the sequence file is added in zSeqPrintFile() */
+ TERMINATE:
+  zVecFree( v );
   zSeqFree( &ipseq );
   zIPDestroy( &ip );
+  return ret;
 }
 
 void seqmodReverse(void)
@@ -137,18 +150,18 @@ bool seqmodOperate(int argc, char *argv[])
 
   if( option[SEQMOD_COUNT].flag )
     seqmodCount();
-  if( option[SEQMOD_IP].flag )  /* interpolate sequence */
-    seqmodInterpolate( atof(option[SEQMOD_IP].arg) );
+  if( option[SEQMOD_IP].flag ) /* interpolate sequence */
+    ret = seqmodInterpolate( atof(option[SEQMOD_IP].arg) );
   if( option[SEQMOD_REV].flag ) /* reverse sequence */
     seqmodReverse();
   if( seqfile ) free( seqfile );
-  return true;
+  return ret;
 }
 
 int main(int argc, char *argv[])
 {
   if( argc < 2 ) seqmodUsage();
-  if( seqmodOperate( argc, argv+1 ) )
-    zSeqFree( &seq );
+  if( !seqmodOperate( argc, argv+1 ) ) return 1;
+  zSeqFree( &seq );
   return 0;
 }
