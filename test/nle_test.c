@@ -520,23 +520,27 @@ void assert_nle_jacobian(void)
 zVec discrete_boundary_value_scaled_f(const zVec var, zVec f, void *util)
 {
   double s = *(double *)util;
-  double buf[DBV_DIM];
-  zVecStruct x;
+  zVec x, ret;
 
-  zVecAssignArray( &x, DBV_DIM, buf );
-  zVecMul( var, 1/s, &x );
-  return discrete_boundary_value_f( &x, f, NULL );
+  /* x is allocated instead of being assigned to a local array, since the
+     destructor of zVecStruct in C++ frees the assigned array. */
+  if( !( x = zVecAlloc( DBV_DIM ) ) ) return NULL;
+  zVecMul( var, 1/s, x );
+  ret = discrete_boundary_value_f( x, f, NULL );
+  zVecFree( x );
+  return ret;
 }
 
 zMat discrete_boundary_value_scaled_jac(const zVec var, zMat jac, void *util)
 {
   double s = *(double *)util;
-  double buf[DBV_DIM];
-  zVecStruct x;
+  zVec x;
 
-  zVecAssignArray( &x, DBV_DIM, buf );
-  zVecMul( var, 1/s, &x );
-  discrete_boundary_value_jac( &x, jac, NULL );
+  /* see discrete_boundary_value_scaled_f() for the allocation of x. */
+  if( !( x = zVecAlloc( DBV_DIM ) ) ) return NULL;
+  zVecMul( var, 1/s, x );
+  discrete_boundary_value_jac( x, jac, NULL );
+  zVecFree( x );
   return zMatDivDRC( jac, s );
 }
 
@@ -592,14 +596,16 @@ typedef struct{
 
 zVec scaled_f(const zVec var, zVec f, void *util)
 {
-  scaled_problem_t *sp = util;
-  double buf[DBV_DIM*2];
-  zVecStruct x;
+  scaled_problem_t *sp = (scaled_problem_t *)util;
+  zVec x, ret;
 
   sp->count++;
-  zVecAssignArray( &x, zVecSizeNC(var), buf );
-  zVecMul( var, 1/sp->s, &x );
-  return sp->prob->f( &x, f, NULL );
+  /* see discrete_boundary_value_scaled_f() for the allocation of x. */
+  if( !( x = zVecAlloc( zVecSizeNC(var) ) ) ) return NULL;
+  zVecMul( var, 1/sp->s, x );
+  ret = sp->prob->f( x, f, NULL );
+  zVecFree( x );
+  return ret;
 }
 
 /* Newton-Raphson's method, Broyden's method and Levenberg-Marquardt's method have to solve consistent problems

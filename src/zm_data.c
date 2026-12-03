@@ -139,6 +139,7 @@ static bool _zDataSmoothSG(double src[], int size, int w, int dim, double dest[]
   int i;
   bool result = true;
 
+  zArrayInit( &window );
   ts = zVecAlloc( w );
   if( !zPexIPAlloc( &pc, w-1, dim ) || !ts ){
     result = false;
@@ -164,6 +165,8 @@ static bool _zDataSmoothSG(double src[], int size, int w, int dim, double dest[]
   for( ; i<size; i++ ) dest[i] = pexip_func(&pc,i-nw+wh);
 
  TERMINATE:
+  /* detach the assigned array, which is not freed by the destructor in C++. */
+  zArrayInit( &window );
   zVecFree( ts );
   zPexIPFree( &pc );
   return result;

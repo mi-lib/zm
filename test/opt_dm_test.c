@@ -439,7 +439,7 @@ void assert_opt_dm_fixed(void)
 /* scaled quadratic function: f(y) = k q(y/s), where q is the quadratic function above and (k,s) is given via util */
 double quad_scaled_eval(const zVec var, void *util)
 {
-  double *ks = util;
+  double *ks = (double *)util;
   int i;
   double val = 0;
 
@@ -450,7 +450,7 @@ double quad_scaled_eval(const zVec var, void *util)
 
 zVec quad_scaled_grad(const zVec var, zVec g, void *util)
 {
-  double *ks = util;
+  double *ks = (double *)util;
   int i;
 
   for( i=0; i<zVecSizeNC(var); i++ )
@@ -642,7 +642,7 @@ typedef struct{
 
 double quad_scale_check_eval(const zVec var, void *util)
 {
-  scale_check_t *sc = util;
+  scale_check_t *sc = (scale_check_t *)util;
   int i;
 
   for( i=0; i<zVecSizeNC(var); i++ )
@@ -1500,7 +1500,7 @@ static void asym_y(const zVec var, asym_t *p, double y[])
 
 double asym_eval(const zVec var, void *util)
 {
-  asym_t *p = util;
+  asym_t *p = (asym_t *)util;
   double y[2];
   int i;
   double val = 0;
@@ -1512,7 +1512,7 @@ double asym_eval(const zVec var, void *util)
 
 zVec asym_grad(const zVec var, zVec g, void *util)
 {
-  asym_t *p = util;
+  asym_t *p = (asym_t *)util;
   double y[2], gy[2];
   int i;
 

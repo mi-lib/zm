@@ -23,6 +23,7 @@ zMat zLELyapnovSolve(const zMat a, const zMat b, zMat ans)
     ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
     return NULL;
   }
+  zArrayInit( &bvec );
   n = zMatRowSizeNC(ans);
   nn = n * n;
   bt = zMatAllocSqr( n );
@@ -49,6 +50,8 @@ zMat zLELyapnovSolve(const zMat a, const zMat b, zMat ans)
     for( i=0; i<n; i++ )
       zRawVecCopy( zVecBufNC(x) + n*i, zMatRowBufNC(ans,i), n );
  TERMINATE:
+  /* detach the assigned array, which is not freed by the destructor in C++. */
+  zArrayInit( &bvec );
   zMatFree( bt );
   zMatFree( aw );
   zIndexFree( idx );
