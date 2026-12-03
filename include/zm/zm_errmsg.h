@@ -89,6 +89,7 @@
 
 #define ZM_ERR_PE_DEFLATED                 "equation deflated"
 
+#define ZM_ERR_SEQ_EMPTY                   "empty vector sequence assigned"
 #define ZM_ERR_SEQ_DT_NOTFOUND             "delta time not specified"
 
 #define ZM_ERR_PEX_DIMNOTFOUND             "dimension not specified"
@@ -100,6 +101,8 @@
 #define ZM_ERR_IP_SIZEMISMATCH             "size mismatch of sample point vector"
 #define ZM_ERR_IP_TOOSMALLDIM              "dimension %d too small, which has to be at least %d"
 #define ZM_ERR_IP_INVALID_EDGETYPE         "unknown edge type"
+#define ZM_ERR_IP_NONPOSITIVE_DT           "not positive time interval %g of the cell %d (counted from 0)"
+#define ZM_ERR_IP_TOOFEWPOINTS             "%d points too few, which have to be at least %d"
 
 #define ZM_ERR_IP_TRVELPROF_NEGATIVEDISTANCE   "cannot travel negative distance %g"
 #define ZM_ERR_IP_TRVELPROF_NONPOSITIVEMAXVEL  "not positive maximum velocity %g"

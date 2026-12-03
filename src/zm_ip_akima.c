@@ -116,10 +116,11 @@ static bool _zIPCreateAkima(zIP *ip, const zSeq *seq, double (* akima_weight)(zV
   zVec m;
   double dm1, dm2;
 
-  if( !zIPDataAlloc( &ip->dat, seq ) ) return false;
+  if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 3 ) ) return false;
   n = zIPSize(ip);
   if( !( m = zVecAlloc( n+3 ) ) ){
     ZALLOCERROR();
+    zIPDataFree( &ip->dat );
     return false;
   }
   for( i=0; i<zVecSizeNC(zListHead(seq)->data.v); i++ ){

@@ -6,11 +6,6 @@
 
 #include <zm/zm_ip.h>
 
-/* ********************************************************** */
-/* CLASS: zIP
- * interpolation curve class
- * ********************************************************** */
-
 /* assign a sequence to an interpolator and allocate the internal workspace. */
 bool zIPDataAlloc(zIPData *dat, const zSeq *seq)
 {
@@ -19,9 +14,17 @@ bool zIPDataAlloc(zIPData *dat, const zSeq *seq)
   double t = 0;
   int i = 0;
 
+  zIPDataInit( dat );
   if( zListIsEmpty(seq) ){
-    ZRUNWARN( ZM_WARN_SEQ_EMPTY );
-    return true;
+    ZRUNERROR( ZM_ERR_SEQ_EMPTY );
+    return false;
+  }
+  zListForEachRew( seq, cp ){
+    if( i > 0 && !( cp->data.dt > 0 ) ){ /* time intervals except the first one have to be positive */
+      ZRUNERROR( ZM_ERR_IP_NONPOSITIVE_DT, cp->data.dt, i );
+      return false;
+    }
+    i++;
   }
   zArrayAlloc( &dat->knot, zIPKnotCell, zListSize(seq) );
   if( zArraySize(&dat->knot) == 0 ) return false;
@@ -31,10 +34,22 @@ bool zIPDataAlloc(zIPData *dat, const zSeq *seq)
     return false;
   }
   dat->seq = seq;
+  i = 0;
   zListForEachRew( dat->seq, cp ){
     kp = zIPDataKnot(dat,i++);
     kp->t = ( t += cp->data.dt );
     kp->cp = cp;
+  }
+  return true;
+}
+
+/* check if the number of points of an interpolator is enough, and free the workspace if not. */
+bool zIPDataCheckSize(zIPData *dat, int size)
+{
+  if( zIPDataSize(dat) < size ){
+    ZRUNERROR( ZM_ERR_IP_TOOFEWPOINTS, zIPDataSize(dat), size );
+    zIPDataFree( dat );
+    return false;
   }
   return true;
 }

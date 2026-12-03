@@ -173,7 +173,7 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
   double r1, r2;
   bool result = false;
 
-  if( !zIPDataAlloc( &ip->dat, seq ) ) return false;
+  if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 2 ) ) return false;
   n = zIPSize(ip);
   a = zVecAlloc( n );
   b = zVecAlloc( n );
@@ -214,7 +214,7 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
       goto TERMINATE;
     }
     /* solving tridiagonal equation */
-    zLETridiagSolveDST( a, b, c, d, v );
+    if( !zLETridiagSolveDST( a, b, c, d, v ) ) goto TERMINATE;
     for( j=0; j<zIPSize(ip); j++ )
       zVecArrayElem(&ip->dat.va,j,i) = zVecElemNC(v,j);
   }
@@ -223,6 +223,7 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
 
  TERMINATE:
   zVecFreeAtOnce( 5, a, b, c, d, v );
+  if( !result ) zIPDataFree( &ip->dat );
   return result;
 }
 
@@ -310,7 +311,7 @@ static void _zIPModifyPCHIP(zIP *ip)
 /* create a PCHIP interpolator */
 bool zIPCreatePCHIP(zIP *ip, const zSeq *seq)
 {
-  if( !zIPDataAlloc( &ip->dat, seq ) ) return false;
+  if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 3 ) ) return false;
   _zIPInitPCHIP( ip );
   _zIPModifyPCHIP( ip );
   ip->com = &_zm_ip_com_pchip;
