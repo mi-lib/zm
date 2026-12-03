@@ -57,7 +57,7 @@ static zVec _zIPAccAkima(const zIPData *dat, double t, zVec v)
 /* velocity at a section on Akima interpolation */
 static zVec _zIPSecVelAkima(const zIPData *dat, int i, zVec v)
 {
-  if( i>=zIPDataSize(dat) || i==0 ) return zVecZero( v );
+  if( i < 0 || i >= zIPDataSize(dat) ) return zVecZero( v );
   return zVecCopyNC( *zArrayElem(&dat->va,i), v );
 }
 
@@ -65,38 +65,31 @@ static zVec _zIPSecVelAkima(const zIPData *dat, int i, zVec v)
 static zVec _zIPSecAccAkima(const zIPData *dat, int i, zVec v)
 {
   double d;
-  zVec a1, a2;
+  zVec a;
 
-  a1 = zVecAlloc( zVecSizeNC(v) );
-  a2 = zVecAlloc( zVecSizeNC(v) );
-  if( !a1 || !a2 ){
-    v = NULL;
-    goto TERMINATE;
-  }
-  if( i >= zIPDataSize(dat) ) return zVecZero( v );
-  if( i < zIPDataSize(dat)-1 ){
+  if( i < 0 || i >= zIPDataSize(dat) ) return zVecZero( v );
+  if( i < zIPDataSize(dat)-1 ){ /* acceleration at the beginning of the following segment */
     d = zIPDataDeltaTime(dat,i+1);
-    zVecSubNC( zIPDataSecVec(dat,i+1), zIPDataSecVec(dat,i), a1 );
-    zVecMulNCDRC( a1, 6/_zSqr(d) );
-    zVecCatNCDRC( a1,-4/d, *zArrayElem(&dat->va,i) );
-    zVecCatNCDRC( a1,-2/d, *zArrayElem(&dat->va,i+1) );
-    if( i == 0 ){
-      zVecCopyNC( a1, v );
-      goto TERMINATE;
-    }
-    i--;
+    zVecSubNC( zIPDataSecVec(dat,i+1), zIPDataSecVec(dat,i), v );
+    zVecMulNCDRC( v, 6/_zSqr(d) );
+    zVecCatNCDRC( v,-4/d, *zArrayElem(&dat->va,i) );
+    zVecCatNCDRC( v,-2/d, *zArrayElem(&dat->va,i+1) );
+    if( i == 0 ) return v;
   }
-  d = zIPDataDeltaTime(dat,i+1);
-  zVecSubNC( zIPDataSecVec(dat,i+1), zIPDataSecVec(dat,i), a2 );
-  zVecMulNCDRC( a2, -6/_zSqr(d) );
-  zVecCatNCDRC( a2, 4/d, *zArrayElem(&dat->va,i) );
-  zVecCatNCDRC( a2, 2/d, *zArrayElem(&dat->va,i+1) );
-  zVecAddNC( a1, a2, v );
-  zVecMulDRC( v, 0.5 );
-
- TERMINATE:
-  zVecFree( a1 );
-  zVecFree( a2 );
+  if( !( a = zVecAlloc( zVecSizeNC(v) ) ) ) return NULL;
+  /* acceleration at the end of the preceding segment */
+  d = zIPDataDeltaTime(dat,i);
+  zVecSubNC( zIPDataSecVec(dat,i), zIPDataSecVec(dat,i-1), a );
+  zVecMulNCDRC( a, -6/_zSqr(d) );
+  zVecCatNCDRC( a, 2/d, *zArrayElem(&dat->va,i-1) );
+  zVecCatNCDRC( a, 4/d, *zArrayElem(&dat->va,i) );
+  if( i == zIPDataSize(dat)-1 )
+    zVecCopyNC( a, v );
+  else{ /* average of the accelerations at the both sides */
+    zVecAddNCDRC( v, a );
+    zVecMulNCDRC( v, 0.5 );
+  }
+  zVecFree( a );
   return v;
 }
 
@@ -129,13 +122,13 @@ static bool _zIPCreateAkima(zIP *ip, const zSeq *seq, double (* akima_weight)(zV
         ( zIPSecVal(ip,j-1,i)-zIPSecVal(ip,j-2,i) ) / zIPDeltaTime(ip,j-1) );
     zVecSetElemNC( m,   0, 3*zVecElem(m,2)-2*zVecElem(m,3) );
     zVecSetElemNC( m,   1, 2*zVecElem(m,2)-  zVecElem(m,3) );
-    zVecSetElemNC( m, n+1, 2*zVecElem(m,n)-2*zVecElem(m,n-1) );
-    zVecSetElemNC( m, n+2, 3*zVecElem(m,n)-  zVecElem(m,n-1) );
+    zVecSetElemNC( m, n+1, 2*zVecElem(m,n)-  zVecElem(m,n-1) );
+    zVecSetElemNC( m, n+2, 3*zVecElem(m,n)-2*zVecElem(m,n-1) );
     for( j=0; j<n; j++ ){
       dm1 = akima_weight( m, j );
       dm2 = akima_weight( m, j+2 );
       zVecArrayElem(&ip->dat.va,j,i) = zIsTiny(dm1) && zIsTiny(dm2) ?
-        0.5*(dm1+dm2) : ( dm2*zVecElem(m,j+1) + dm1*zVecElem(m,j+2) ) / ( dm1 + dm2 );
+        0.5*(zVecElem(m,j+1)+zVecElem(m,j+2)) : ( dm2*zVecElem(m,j+1) + dm1*zVecElem(m,j+2) ) / ( dm1 + dm2 );
     }
   }
   zVecFree( m );

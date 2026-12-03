@@ -192,10 +192,429 @@ void assert_pex_ip_boundary_lsm(void)
   zAssert( zPexIPCreateBoundaryLSM (too small dimension), result_smalldim );
 }
 
+/* tests of zIPVec, zIPVel, zIPAcc, zIPSecVec, zIPSecVel and zIPSecAcc of all interpolators */
+
+#define IP_N   6
+#define IP_DIM 2
+#define TOL_IP 1.0e-9
+
+enum{ IP_LINEAR, IP_LAGRANGE, IP_SPLINE_FIX, IP_SPLINE_FREE, IP_PCHIP, IP_AKIMA, IP_MAKIMA, IP_CHEBYSHEV, IP_METHOD_NUM };
+
+static const double ip_dt[IP_N] = { 0.5, 1.0, 0.7, 1.3, 0.9, 1.1 }; /* nonuniform intervals */
+static double ip_edge_vel[2][IP_DIM]; /* edge velocities for the fixed-edge spline */
+
+static bool ip_create(zIP *ip, zSeq *seq, int method)
+{
+  zVec v1, v2;
+  bool ret = false;
+
+  switch( method ){
+  case IP_LINEAR:      return zIPCreateLinear( ip, seq );
+  case IP_LAGRANGE:    return zIPCreateLagrange( ip, seq );
+  case IP_PCHIP:       return zIPCreatePCHIP( ip, seq );
+  case IP_AKIMA:       return zIPCreateAkima( ip, seq );
+  case IP_MAKIMA:      return zIPCreateModifiedAkima( ip, seq );
+  case IP_CHEBYSHEV:   return zIPCreateChebyshev( ip, seq );
+  default: ;
+  }
+  v1 = zVecCreateList( IP_DIM, ip_edge_vel[0][0], ip_edge_vel[0][1] );
+  v2 = zVecCreateList( IP_DIM, ip_edge_vel[1][0], ip_edge_vel[1][1] );
+  if( v1 && v2 )
+    ret = method == IP_SPLINE_FIX ?
+      zIPCreateSpline( ip, seq, ZSPLINE_FIX_EDGE, v1, ZSPLINE_FIX_EDGE, v2 ) :
+      zIPCreateSpline( ip, seq, ZSPLINE_FREE_EDGE, v1, ZSPLINE_FREE_EDGE, v2 );
+  zVecFree( v1 );
+  zVecFree( v2 );
+  return ret;
+}
+
+/* create a sequence from values val[i][j] at the i-th point of the j-th component */
+static void ip_seq_create(zSeq *seq, double val[IP_N][IP_DIM])
+{
+  int i;
+
+  zSeqInit( seq );
+  for( i=0; i<IP_N; i++ )
+    zSeqEnqueue( seq, zVecCreateList( IP_DIM, val[i][0], val[i][1] ), ip_dt[i] );
+}
+
+/* the time of the i-th point */
+static double ip_time(int i)
+{
+  double t = 0;
+  int k;
+
+  for( k=0; k<=i; k++ ) t += ip_dt[k];
+  return t;
+}
+
+/* polynomial functions and their derivatives (order = 0, 1, 2) */
+static double ip_poly(const double c[], int deg, double t, int order)
+{
+  double val = 0;
+  int i, k;
+  double term;
+
+  for( i=order; i<=deg; i++ ){
+    for( term=c[i], k=0; k<order; k++ ) term *= i - k;
+    for( k=0; k<i-order; k++ ) term *= t;
+    val += term;
+  }
+  return val;
+}
+
+/* cubic Hermite polynomial on [0,d] with end values p0, p1 and end velocities v0, v1 */
+static double ip_hermite(double p0, double p1, double v0, double v1, double d, double dt, int order)
+{
+  double s, dp;
+
+  s = dt / d;
+  dp = p1 - p0;
+  switch( order ){
+  case 0: return p0 + dp*s*s*(3-2*s) + v0*dt*(1-s)*(1-s) + v1*dt*s*(s-1);
+  case 1: return dp*6*s*(1-s)/d + v0*(1-4*s+3*s*s) + v1*s*(3*s-2);
+  case 2: return dp*6*(1-2*s)/(d*d) + v0*(6*s-4)/d + v1*(6*s-2)/d;
+  default: ;
+  }
+  return 0;
+}
+
+/* check if the interpolator ip is evaluated at time t to be val, vel and acc for each component */
+static bool ip_check_at(zIP *ip, double t, double val[IP_DIM], double vel[IP_DIM], double acc[IP_DIM])
+{
+  zVec v;
+  int j;
+  bool ret = true;
+
+  v = zVecAlloc( IP_DIM );
+  zIPVec( ip, t, v );
+  for( j=0; j<IP_DIM; j++ ) if( !zIsTol( zVecElem(v,j) - val[j], TOL_IP ) ) ret = false;
+  zIPVel( ip, t, v );
+  for( j=0; j<IP_DIM; j++ ) if( !zIsTol( zVecElem(v,j) - vel[j], TOL_IP ) ) ret = false;
+  zIPAcc( ip, t, v );
+  for( j=0; j<IP_DIM; j++ ) if( !zIsTol( zVecElem(v,j) - acc[j], TOL_IP ) ) ret = false;
+  zVecFree( v );
+  return ret;
+}
+
+/* check if the interpolator ip reproduces polynomial functions with coefficients c[j][] */
+static bool ip_check_poly(zIP *ip, double c[IP_DIM][IP_N], int deg)
+{
+  double t, val[IP_DIM], vel[IP_DIM], acc[IP_DIM];
+  zVec v, a;
+  int i, j, k;
+  bool ret = true;
+
+  for( k=0; k<=100; k++ ){
+    t = ip_time(0) + ( ip_time(IP_N-1) - ip_time(0) ) * k / 100;
+    for( j=0; j<IP_DIM; j++ ){
+      val[j] = ip_poly( c[j], deg, t, 0 );
+      vel[j] = ip_poly( c[j], deg, t, 1 );
+      acc[j] = ip_poly( c[j], deg, t, 2 );
+    }
+    if( !ip_check_at( ip, t, val, vel, acc ) ) ret = false;
+  }
+  v = zVecAlloc( IP_DIM );
+  a = zVecAlloc( IP_DIM );
+  for( i=0; i<IP_N; i++ ){
+    t = ip_time(i);
+    zIPSecVel( ip, i, v );
+    zIPSecAcc( ip, i, a );
+    for( j=0; j<IP_DIM; j++ ){
+      if( !zIsTol( zIPSecVal(ip,i,j) - ip_poly( c[j], deg, t, 0 ), TOL_IP ) ||
+          !zIsTol( zVecElem(v,j) - ip_poly( c[j], deg, t, 1 ), TOL_IP ) ||
+          !zIsTol( zVecElem(a,j) - ip_poly( c[j], deg, t, 2 ), TOL_IP ) ) ret = false;
+    }
+  }
+  zVecFree( v );
+  zVecFree( a );
+  return ret;
+}
+
+/* check if a piecewise cubic interpolator ip is the Hermite polynomial determined by the values and
+ * the velocities at sections on each segment, and if the acceleration at each section is that of the
+ * adjacent segment at the end, or the average of those of the both segments at an intermediate point.
+ * If c2 is true, the continuity of the acceleration is also checked. */
+static bool ip_check_hermite(zIP *ip, bool c2)
+{
+  zVec v0, v1, a;
+  double d, dt, val[IP_DIM], vel[IP_DIM], acc[IP_DIM], al, ar, ae;
+  int i, j, k;
+  bool ret = true;
+
+  v0 = zVecAlloc( IP_DIM );
+  v1 = zVecAlloc( IP_DIM );
+  a = zVecAlloc( IP_DIM );
+  for( i=0; i<IP_N-1; i++ ){
+    zIPSecVel( ip, i, v0 );
+    zIPSecVel( ip, i+1, v1 );
+    d = ip_dt[i+1];
+    for( k=0; k<10; k++ ){
+      dt = zRandF( 0, d );
+      for( j=0; j<IP_DIM; j++ ){
+        val[j] = ip_hermite( zIPSecVal(ip,i,j), zIPSecVal(ip,i+1,j), zVecElem(v0,j), zVecElem(v1,j), d, dt, 0 );
+        vel[j] = ip_hermite( zIPSecVal(ip,i,j), zIPSecVal(ip,i+1,j), zVecElem(v0,j), zVecElem(v1,j), d, dt, 1 );
+        acc[j] = ip_hermite( zIPSecVal(ip,i,j), zIPSecVal(ip,i+1,j), zVecElem(v0,j), zVecElem(v1,j), d, dt, 2 );
+      }
+      if( !ip_check_at( ip, ip_time(i)+dt, val, vel, acc ) ) ret = false;
+    }
+  }
+  for( i=0; i<IP_N; i++ ){
+    zIPSecAcc( ip, i, a );
+    for( j=0; j<IP_DIM; j++ ){
+      al = ar = 0;
+      if( i > 0 ){ /* acceleration at the end of the preceding segment */
+        zIPSecVel( ip, i-1, v0 );
+        zIPSecVel( ip, i, v1 );
+        al = ip_hermite( zIPSecVal(ip,i-1,j), zIPSecVal(ip,i,j), zVecElem(v0,j), zVecElem(v1,j), ip_dt[i], ip_dt[i], 2 );
+      }
+      if( i < IP_N-1 ){ /* acceleration at the beginning of the following segment */
+        zIPSecVel( ip, i, v0 );
+        zIPSecVel( ip, i+1, v1 );
+        ar = ip_hermite( zIPSecVal(ip,i,j), zIPSecVal(ip,i+1,j), zVecElem(v0,j), zVecElem(v1,j), ip_dt[i+1], 0, 2 );
+      }
+      ae = i == 0 ? ar : ( i == IP_N-1 ? al : 0.5 * ( al + ar ) );
+      if( !zIsTol( zVecElem(a,j) - ae, TOL_IP ) ) ret = false;
+      if( c2 && i > 0 && i < IP_N-1 && !zIsTol( al - ar, TOL_IP ) ) ret = false;
+    }
+  }
+  zVecFreeAtOnce( 3, v0, v1, a );
+  return ret;
+}
+
+/* check if the interpolator ip interpolates the given points by zIPVec and zIPSecVec */
+static bool ip_check_points(zIP *ip, double val[IP_N][IP_DIM])
+{
+  zVec v;
+  int i, j;
+  bool ret = true;
+
+  v = zVecAlloc( IP_DIM );
+  for( i=0; i<IP_N; i++ ){
+    zIPVec( ip, ip_time(i), v );
+    for( j=0; j<IP_DIM; j++ )
+      if( !zIsTol( zVecElem(v,j) - val[i][j], TOL_IP ) ||
+          !zIsTol( zVecElem(zIPSecVec(ip,i),j) - val[i][j], TOL_IP ) ) ret = false;
+  }
+  zVecFree( v );
+  return ret;
+}
+
+/* slopes of Akima's interpolation (modified = false) and the modified Akima interpolation */
+static void ip_akima_slope(double val[IP_N][IP_DIM], int j, bool modified, double slope[IP_N])
+{
+  double m[IP_N+3], w1, w2;
+  int i;
+
+  for( i=0; i<IP_N-1; i++ )
+    m[i+2] = ( val[i+1][j] - val[i][j] ) / ip_dt[i+1];
+  m[1] = 2*m[2] - m[3];
+  m[0] = 2*m[1] - m[2];
+  m[IP_N+1] = 2*m[IP_N] - m[IP_N-1];
+  m[IP_N+2] = 2*m[IP_N+1] - m[IP_N];
+  for( i=0; i<IP_N; i++ ){
+    w1 = fabs( m[i+3] - m[i+2] );
+    w2 = fabs( m[i+1] - m[i] );
+    if( modified ){
+      w1 += 0.5 * fabs( m[i+3] + m[i+2] );
+      w2 += 0.5 * fabs( m[i+1] + m[i] );
+    }
+    slope[i] = w1 + w2 == 0 ? 0.5 * ( m[i+1] + m[i+2] ) : ( w1 * m[i+1] + w2 * m[i+2] ) / ( w1 + w2 );
+  }
+}
+
+/* check method-specific properties for random points */
+static bool ip_check_method(zIP *ip, int method, double val[IP_N][IP_DIM])
+{
+  zVec v, a;
+  double slope[IP_N], s, sp, t;
+  int i, j, k;
+  bool ret = true;
+
+  v = zVecAlloc( IP_DIM );
+  a = zVecAlloc( IP_DIM );
+  switch( method ){
+  case IP_LINEAR: /* segmented lines */
+    for( i=0; i<IP_N; i++ ){
+      zIPSecVel( ip, i, v );
+      zIPSecAcc( ip, i, a );
+      for( j=0; j<IP_DIM; j++ ){
+        s  = i < IP_N-1 ? ( val[i+1][j] - val[i][j] ) / ip_dt[i+1] : ( val[i][j] - val[i-1][j] ) / ip_dt[i];
+        sp = i > 0 ? ( val[i][j] - val[i-1][j] ) / ip_dt[i] : 0;
+        if( !zIsTol( zVecElem(v,j) - s, TOL_IP ) ) ret = false;
+        if( i == 0 || i == IP_N-1 ){
+          if( zVecElem(a,j) != 0 ) ret = false;
+        } else
+        if( zVecElem(a,j) != ( s > sp ? HUGE_VAL : ( s < sp ? -HUGE_VAL : 0 ) ) ) ret = false;
+      }
+      /* zIPAcc at (or within a relative tolerance from) the section */
+      for( k=-1; k<=1; k++ ){
+        zIPAcc( ip, ip_time(i) + k*0.1*zTOL*( ip_time(IP_N-1) - ip_time(0) ), v );
+        for( j=0; j<IP_DIM; j++ ) /* exact comparison since they can be infinite */
+          if( zVecElem(v,j) != zVecElem(a,j) ) ret = false;
+      }
+      if( i == IP_N-1 ) break;
+      for( k=0; k<10; k++ ){
+        t = zRandF( 0, ip_dt[i+1] );
+        zIPVec( ip, ip_time(i)+t, v );
+        zIPVel( ip, ip_time(i)+t, a );
+        for( j=0; j<IP_DIM; j++ ){
+          s = ( val[i+1][j] - val[i][j] ) / ip_dt[i+1];
+          if( !zIsTol( zVecElem(v,j) - ( val[i][j] + s*t ), TOL_IP ) ||
+              !zIsTol( zVecElem(a,j) - s, TOL_IP ) ) ret = false;
+        }
+        zIPAcc( ip, ip_time(i)+t, v );
+        if( !zVecIsTol( v, TOL_IP ) ) ret = false;
+      }
+    }
+    break;
+  case IP_SPLINE_FIX: /* velocities at the both ends */
+    zIPSecVel( ip, 0, v );
+    zIPSecVel( ip, IP_N-1, a );
+    for( j=0; j<IP_DIM; j++ )
+      if( !zIsTol( zVecElem(v,j) - ip_edge_vel[0][j], TOL_IP ) ||
+          !zIsTol( zVecElem(a,j) - ip_edge_vel[1][j], TOL_IP ) ) ret = false;
+    break;
+  case IP_SPLINE_FREE: /* zero accelerations at the both ends */
+    zIPSecAcc( ip, 0, v );
+    zIPSecAcc( ip, IP_N-1, a );
+    if( !zVecIsTol( v, TOL_IP ) || !zVecIsTol( a, TOL_IP ) ) ret = false;
+    break;
+  case IP_AKIMA:
+  case IP_MAKIMA: /* slopes given by H. Akima (1970) and its modified version */
+    for( j=0; j<IP_DIM; j++ ){
+      ip_akima_slope( val, j, method == IP_MAKIMA, slope );
+      for( i=0; i<IP_N; i++ ){
+        zIPSecVel( ip, i, v );
+        if( !zIsTol( zVecElem(v,j) - slope[i], TOL_IP ) ) ret = false;
+      }
+    }
+    break;
+  default: ;
+  }
+  zVecFree( v );
+  zVecFree( a );
+  return ret;
+}
+
+void assert_ip_methods(void)
+{
+  const char *name[] = { "linear", "Lagrange", "spline (fixed edges)", "spline (free edges)", "PCHIP", "Akima", "modified Akima", "Chebyshev" };
+  /* the maximum degree of polynomials reproduced by each method */
+  const int deg[] = { 1, IP_N-1, 3, 1, 1, 1, 1, IP_N-1 };
+  double val[IP_N][IP_DIM], c[IP_DIM][IP_N], t, prev[IP_DIM];
+  zSeq seq;
+  zIP ip;
+  zVec v;
+  int method, i, j, k;
+  bool result_poly = true, result_points = true, result_hermite = true, result_method = true, result_monotone = true;
+
+  for( method=0; method<IP_METHOD_NUM; method++ ){
+    /* reproduction of polynomial functions */
+    for( j=0; j<IP_DIM; j++ )
+      for( i=0; i<IP_N; i++ ) c[j][i] = i <= deg[method] ? zRandF(-2,2) : 0;
+    for( i=0; i<IP_N; i++ )
+      for( j=0; j<IP_DIM; j++ ) val[i][j] = ip_poly( c[j], deg[method], ip_time(i), 0 );
+    for( j=0; j<IP_DIM; j++ ){
+      ip_edge_vel[0][j] = ip_poly( c[j], deg[method], ip_time(0), 1 );
+      ip_edge_vel[1][j] = ip_poly( c[j], deg[method], ip_time(IP_N-1), 1 );
+    }
+    ip_seq_create( &seq, val );
+    if( !ip_create( &ip, &seq, method ) || !ip_check_poly( &ip, c, deg[method] ) ){
+      eprintf( "polynomial reproduction failed: %s\n", name[method] );
+      result_poly = false;
+    }
+    zIPDestroy( &ip );
+    zSeqFree( &seq );
+    /* random points */
+    for( i=0; i<IP_N; i++ )
+      for( j=0; j<IP_DIM; j++ ) val[i][j] = zRandF(-5,5);
+    for( j=0; j<IP_DIM; j++ ){
+      ip_edge_vel[0][j] = zRandF(-5,5);
+      ip_edge_vel[1][j] = zRandF(-5,5);
+    }
+    ip_seq_create( &seq, val );
+    if( !ip_create( &ip, &seq, method ) ){
+      eprintf( "creation failed: %s\n", name[method] );
+      result_points = false;
+      zSeqFree( &seq );
+      continue;
+    }
+    if( !ip_check_points( &ip, val ) ){
+      eprintf( "interpolation failed: %s\n", name[method] );
+      result_points = false;
+    }
+    if( method >= IP_SPLINE_FIX && method <= IP_MAKIMA && !ip_check_hermite( &ip, method <= IP_SPLINE_FREE ) ){
+      eprintf( "Hermite polynomial check failed: %s\n", name[method] );
+      result_hermite = false;
+    }
+    if( !ip_check_method( &ip, method, val ) ){
+      eprintf( "method-specific check failed: %s\n", name[method] );
+      result_method = false;
+    }
+    zIPDestroy( &ip );
+    zSeqFree( &seq );
+  }
+  /* Lagrange and Chebyshev interpolations find the same polynomial */
+  {
+    zIP ip2;
+    zVec v2;
+
+    for( i=0; i<IP_N; i++ )
+      for( j=0; j<IP_DIM; j++ ) val[i][j] = zRandF(-5,5);
+    ip_seq_create( &seq, val );
+    v = zVecAlloc( IP_DIM );
+    v2 = zVecAlloc( IP_DIM );
+    if( ip_create( &ip, &seq, IP_LAGRANGE ) && ip_create( &ip2, &seq, IP_CHEBYSHEV ) ){
+      for( k=0; k<=100; k++ ){
+        t = ip_time(0) + ( ip_time(IP_N-1) - ip_time(0) ) * k / 100;
+        zIPVec( &ip, t, v ); zIPVec( &ip2, t, v2 );
+        if( !zVecEqual( v, v2, TOL_IP ) ) result_method = false;
+        zIPVel( &ip, t, v ); zIPVel( &ip2, t, v2 );
+        if( !zVecEqual( v, v2, TOL_IP ) ) result_method = false;
+        zIPAcc( &ip, t, v ); zIPAcc( &ip2, t, v2 );
+        if( !zVecEqual( v, v2, TOL_IP ) ) result_method = false;
+      }
+      zIPDestroy( &ip2 );
+    } else
+      result_method = false;
+    zIPDestroy( &ip );
+    zSeqFree( &seq );
+    zVecFree( v2 );
+    zVecFree( v );
+  }
+  /* PCHIP preserves monotonicity */
+  for( j=0; j<IP_DIM; j++ ) val[0][j] = zRandF(-5,5);
+  for( i=1; i<IP_N; i++ )
+    for( j=0; j<IP_DIM; j++ ) /* the first component is increasing and the second is decreasing */
+      val[i][j] = val[i-1][j] + ( j == 0 ? 1 : -1 ) * ( zRandI(0,1) ? zRandF(0,5) : 0 );
+  ip_seq_create( &seq, val );
+  v = zVecAlloc( IP_DIM );
+  if( ip_create( &ip, &seq, IP_PCHIP ) ){
+    for( j=0; j<IP_DIM; j++ ) prev[j] = val[0][j];
+    for( k=0; k<=1000; k++ ){
+      zIPVec( &ip, ip_time(0) + ( ip_time(IP_N-1) - ip_time(0) ) * k / 1000, v );
+      if( zVecElem(v,0) < prev[0] - TOL_IP || zVecElem(v,1) > prev[1] + TOL_IP ) result_monotone = false;
+      for( j=0; j<IP_DIM; j++ ) prev[j] = zVecElem(v,j);
+    }
+  } else
+    result_monotone = false;
+  zIPDestroy( &ip );
+  zSeqFree( &seq );
+  zVecFree( v );
+
+  zAssert( zIPCreate* (reproduction of polynomials), result_poly );
+  zAssert( zIPVec and zIPSecVec (interpolation of points), result_points );
+  zAssert( zIPVec/Vel/Acc and zIPSecVel/Acc (piecewise cubic Hermite polynomials), result_hermite );
+  zAssert( zIPCreate* (method-specific properties), result_method );
+  zAssert( zIPCreatePCHIP (monotonicity), result_monotone );
+}
+
 int main(void)
 {
   zRandInit();
   assert_spline_cubicequation();
+  assert_ip_methods();
   assert_pex_ip_lsm();
   assert_pex_ip_boundary_lsm();
   return 0;

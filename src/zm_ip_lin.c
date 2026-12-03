@@ -18,20 +18,25 @@ static zVec _zIPVecLinear(const zIPData *dat, double t, zVec v)
 /* velocity at section on linear interpolation */
 static zVec _zIPSecVelLinear(const zIPData *dat, int i, zVec v)
 {
-  return i < 0 || i + 1 >= zIPDataSize(dat) ?
-    zVecZero(v) : zVecCopyNC( *zArrayElem(&dat->va,i), v );
+  if( i < 0 || i >= zIPDataSize(dat) ) return zVecZero( v );
+  /* the velocity of the following segment, or that of the preceding segment at the last point */
+  return zVecCopyNC( *zArrayElem(&dat->va,i+1<zIPDataSize(dat)?i:i-1), v );
 }
 
 /* acceleration at section on linear interpolation */
 static zVec _zIPSecAccLinear(const zIPData *dat, int i, zVec v)
 {
   int j;
+  double s1, s2;
 
   if( i <= 0 || i + 1 >= zIPDataSize(dat) ) return zVecZero(v);
-  for( j=0; j<zVecSizeNC(v); j++ )
-    zVecSetElemNC( v, j,
-      zVecArrayElem(&dat->va,i,j) > zVecArrayElem(&dat->va,i-1,j) ? HUGE_VAL :
-      ( zVecArrayElem(&dat->va,i,j) < zVecArrayElem(&dat->va,i-1,j) ? -HUGE_VAL : 0 ) );
+  for( j=0; j<zVecSizeNC(v); j++ ){
+    s1 = zVecArrayElem(&dat->va,i-1,j);
+    s2 = zVecArrayElem(&dat->va,i,j);
+    /* the difference of slopes relatively smaller than zTOL is regarded as rounding errors */
+    zVecSetElemNC( v, j, zIsTol( s2 - s1, zTOL*( fabs(s1) + fabs(s2) ) ) ? 0 :
+      ( s2 > s1 ? HUGE_VAL : -HUGE_VAL ) );
+  }
   return v;
 }
 
@@ -45,9 +50,14 @@ static zVec _zIPVelLinear(const zIPData *dat, double t, zVec v)
 static zVec _zIPAccLinear(const zIPData *dat, double t, zVec v)
 {
   int i;
+  double tol;
 
-  return zIsTiny( zIPDataTime( dat, ( i = zIPDataSeg(dat,t) ) ) - t ) ?
-    _zIPSecAccLinear( dat, i, v ) : zVecZero( v );
+  /* tolerance relative to the whole time span */
+  tol = zTOL * fabs( zIPDataTime(dat,zIPDataSize(dat)-1) - zIPDataTime(dat,0) );
+  i = zIPDataSeg( dat, t );
+  if( i + 1 < zIPDataSize(dat) && zIsTol( zIPDataTime(dat,i+1) - t, tol ) )
+    return _zIPSecAccLinear( dat, i+1, v );
+  return zIsTol( zIPDataTime(dat,i) - t, tol ) ? _zIPSecAccLinear( dat, i, v ) : zVecZero( v );
 }
 
 /* methods */
