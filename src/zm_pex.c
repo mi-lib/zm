@@ -167,7 +167,7 @@ static zPex _zPexExp(zVec factor)
   zVecSetSizeNC( factor, hsize );
   p1 = _zPexExp( factor );
   zVecSetSizeNC( factor, size-hsize );
-  memcpy( zVecBufNC(factor), zVecBufNC(factor)+hsize, sizeof(double)*zVecSizeNC(factor) );
+  memmove( zVecBufNC(factor), zVecBufNC(factor)+hsize, sizeof(double)*zVecSizeNC(factor) ); /* overlapped if size is odd */
   p2 = _zPexExp( factor );
   if( !p1 || !p2 ) goto TERMINATE;
   p = zPexMul( p1, p2 );

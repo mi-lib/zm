@@ -53,7 +53,6 @@ zVec _zODE2RegularFunc(double t, zVec y, void *ode, zVec dy)
   zVecAssignArray( &a, size, zVecBufNC(dy) + size );
   zRawVecCopy( zVecBufNC(&v), zVecBufNC(dy), size );
   ((zODE2 *)ode)->f( t, &x, &v, ((zODE2 *)ode)->util, &a );
-  /* detach the assigned arrays, which are not freed by the destructor in C++. */
   zArrayInit( &x ); zArrayInit( &v ); zArrayInit( &a );
   return dy;
 }
@@ -73,7 +72,6 @@ zVec _zODE2Cat(zVec y, double dt, zVec dy, zVec yn, void *ode)
   zVecAssignArray( &af, size, zVecBufNC(dy) + size );
   ((zODE2 *)ode)->cat_dis( &x, dt, &vf, &xn, ((zODE2 *)ode)->util );
   ((zODE2 *)ode)->cat_vel( &v, dt, &af, &vn, ((zODE2 *)ode)->util );
-  /* detach the assigned arrays, which are not freed by the destructor in C++. */
   zArrayInit( &x ); zArrayInit( &v ); zArrayInit( &xn );
   zArrayInit( &vn ); zArrayInit( &vf ); zArrayInit( &af );
   return yn;
@@ -94,7 +92,6 @@ zVec _zODE2Sub(zVec y1, zVec y2, zVec dy, void *ode)
   zVecAssignArray( &dv, size, zVecBufNC(dy) + size );
   ((zODE2 *)ode)->sub_dis( &x1, &x2, &dx, ((zODE2 *)ode)->util );
   ((zODE2 *)ode)->sub_vel( &v1, &v2, &dv, ((zODE2 *)ode)->util );
-  /* detach the assigned arrays, which are not freed by the destructor in C++. */
   zArrayInit( &x1 ); zArrayInit( &x2 ); zArrayInit( &dx );
   zArrayInit( &v1 ); zArrayInit( &v2 ); zArrayInit( &dv );
   return dy;

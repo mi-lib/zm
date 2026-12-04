@@ -234,6 +234,7 @@ void assert_mat_elem_maxmin(void)
   zAssert( zMatElemAbsMax, retval == 12 && ir == 1 && ic == 3 );
   retval = zMatElemAbsMin( &mat, &ir, &ic );
   zAssert( zMatElemAbsMin, retval == 1 && ir == 0 && ic == 0 );
+  zArray2Init( &mat );
 }
 
 void assert_mat_norm(void)
@@ -260,6 +261,7 @@ void assert_mat_norm(void)
   zAssert( zMatSqrNorm (more-capacity case), zMatSqrNorm( m ) == 426 );
   zAssert( zMatInfNorm (more-capacity case), zMatInfNorm( m ) == 30 );
   zMatFree( m );
+  zArray2Init( &mat );
 }
 
 void assert_mat_arith(void)

@@ -42,7 +42,6 @@ static zVec _zODE_BK4_Func(zVec x, zVec y, void *util)
   ode->cat( ws->xt, ws->a22, &k2, ws->xt, ws->util );
   ode->f( ws->t2, ws->xt, ws->util, ws->v );
   ode->sub( &k2, ws->v, &y2, ws->util );
-  /* detach the assigned arrays, which are not freed by the destructor in C++. */
   zArrayInit( &k1 ); zArrayInit( &k2 ); zArrayInit( &y1 ); zArrayInit( &y2 );
   return y;
 }

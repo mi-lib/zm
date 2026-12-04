@@ -522,8 +522,6 @@ zVec discrete_boundary_value_scaled_f(const zVec var, zVec f, void *util)
   double s = *(double *)util;
   zVec x, ret;
 
-  /* x is allocated instead of being assigned to a local array, since the
-     destructor of zVecStruct in C++ frees the assigned array. */
   if( !( x = zVecAlloc( DBV_DIM ) ) ) return NULL;
   zVecMul( var, 1/s, x );
   ret = discrete_boundary_value_f( x, f, NULL );
@@ -536,7 +534,6 @@ zMat discrete_boundary_value_scaled_jac(const zVec var, zMat jac, void *util)
   double s = *(double *)util;
   zVec x;
 
-  /* see discrete_boundary_value_scaled_f() for the allocation of x. */
   if( !( x = zVecAlloc( DBV_DIM ) ) ) return NULL;
   zVecMul( var, 1/s, x );
   discrete_boundary_value_jac( x, jac, NULL );
@@ -600,7 +597,6 @@ zVec scaled_f(const zVec var, zVec f, void *util)
   zVec x, ret;
 
   sp->count++;
-  /* see discrete_boundary_value_scaled_f() for the allocation of x. */
   if( !( x = zVecAlloc( zVecSizeNC(var) ) ) ) return NULL;
   zVecMul( var, 1/sp->s, x );
   ret = sp->prob->f( x, f, NULL );

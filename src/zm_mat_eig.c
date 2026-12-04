@@ -672,7 +672,6 @@ static void _zMatSymEigBisecOrth(void *util, zVec v)
     zVecAssignArray( &u, zMatColSizeNC(ii->w), zMatRowBufNC(ii->w,j) );
     zVecOrthogonalize( v, &u, v );
   }
-  /* detach the assigned array, which is not freed by the destructor in C++. */
   zArrayInit( &u );
 }
 
@@ -722,7 +721,6 @@ static bool _zMatSymEigBisecR(const zMat m, double scale, zVec eigval, zMat eigb
   result = true;
 
  TERMINATE:
-  /* detach the assigned array, which is not freed by the destructor in C++. */
   zArrayInit( &eigvec );
   zMatFree( ms );
   zMatFree( ii.w );
