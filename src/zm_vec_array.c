@@ -12,8 +12,9 @@ bool zVecArrayAlloc(zVecArray *array, int dim, int num)
   int i;
 
   zArrayAlloc( array, zVec, num );
+  if( zArraySize(array) < num ) return false; /* failed to allocate the array */
   for( i=0; i<num; i++ )
-    if( !( *zArrayElem(array,i) = zVecAlloc( dim ) ) ){
+    if( !( *zArrayElemNC(array,i) = zVecAlloc( dim ) ) ){
       ZALLOCERROR();
       zVecArrayFree( array );
       return false;

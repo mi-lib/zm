@@ -18,8 +18,16 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPKnotCell ){
 
 ZEDA_DEF_ARRAY_CLASS( zIPKnotArray, zIPKnotCell );
 
+/*! \struct zIPData
+ * \brief data of an interpolator.
+ *
+ * zIPData has a sequence of point vectors to be interpolated.
+ * The time of the i-th point of an interpolator is the sum of the time intervals (dt) of the first to
+ * the i-th cells of a sequence, i.e., the interval of the first cell is the time of the first point.
+ * The intervals of the second and later cells have to be positive.
+ */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPData ){
-  const zSeq *seq;         /*!< sequence to be interpolated */
+  const zSeq *seq;   /*!< sequence to be interpolated */
   /*! \cond */
   zIPKnotArray knot; /* an array of time stamps and sequence cells */
   zVecArray va;      /* workspace */
@@ -33,10 +41,19 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPData ){
 #define zIPDataSecVec(dat,i)     ( zIPDataKnot(dat,i)->cp->data.v )
 #define zIPDataSecVal(dat,i,j)   zVecElemNC( zIPDataSecVec(dat,i), j )
 
+/*! \brief initialize data of an interpolator. */
+#define zIPDataInit(dat) do{ \
+  zArrayInit( &(dat)->knot ); \
+  zArrayInit( &(dat)->va ); \
+  (dat)->seq = NULL; \
+} while(0)
+
 __BEGIN_DECLS
 
 /* allocate and free the internal workspace of an interpolator. */
 __ZM_EXPORT bool zIPDataAlloc(zIPData *dat, const zSeq *seq);
+/* check if the number of points is at least size, and free the workspace if not. */
+__ZM_EXPORT bool zIPDataCheckSize(zIPData *dat, int size);
 __ZM_EXPORT void zIPDataFree(zIPData *dat);
 
 /* get segment of a sequence to be interpolated.
@@ -61,6 +78,22 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPCom ){
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIP ){
   zIPData dat;
   zIPCom *com;
+#ifdef __cplusplus
+  zIP();
+  ~zIP();
+  int size();
+  zIPKnotCell *knot(int i);
+  double time(int i);
+  double deltaTime(int i);
+  zVec secVec(int i);
+  double secVal(int i, int j);
+  zVec secVel(int i, zVec v);
+  zVec secAcc(int i, zVec v);
+  zVec vec(double t, zVec v);
+  zVec vel(double t, zVec v);
+  zVec acc(double t, zVec v);
+  void destroy();
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -93,7 +126,11 @@ __BEGIN_DECLS
 #define zIPSecVel(ip,i,v) (ip)->com->sec_vel( &(ip)->dat, (i), (v) )
 #define zIPSecAcc(ip,i,v) (ip)->com->sec_acc( &(ip)->dat, (i), (v) )
 
-/* destroy an interpolator. */
+/*! \brief destroy an interpolator.
+ *
+ * zIPDestroy() frees the internal workspace of an interpolator \a ip. It can be called after
+ * any of zIPCreate*() functions, regardless of whether it succeeded, and also repeatedly.
+ */
 #define zIPDestroy(ip) zIPDataFree( &(ip)->dat )
 
 __END_DECLS
@@ -103,6 +140,25 @@ __END_DECLS
 #include <zm/zm_ip_chebyshev.h> /* Chebyshev's interpolation */
 #include <zm/zm_ip_spline.h>    /* spline interpolation and Piecewise Cubic Hermite Interporating Polynomial */
 #include <zm/zm_ip_akima.h>     /* Akima's interpolation */
+
+#ifdef __cplusplus
+inline zIP::zIP(){ zIPDataInit( &dat ); com = NULL; }
+inline zIP::~zIP(){ zIPDestroy( this ); }
+inline int zIP::size(){ return zIPSize( this ); }
+inline zIPKnotCell *zIP::knot(int i){ return zIPKnot( this, i ); }
+inline double zIP::time(int i){ return zIPTime( this, i ); }
+inline double zIP::deltaTime(int i){ return zIPDeltaTime( this, i ); }
+inline zVec zIP::secVec(int i){ return zIPSecVec( this, i ); }
+inline double zIP::secVal(int i, int j){ return zIPSecVal( this, i, j ); }
+inline zVec zIP::secVel(int i, zVec v){ return zIPSecVel( this, i, v ); }
+inline zVec zIP::secAcc(int i, zVec v){ return zIPSecAcc( this, i, v ); }
+inline zVec zIP::vec(double t, zVec v){ return zIPVec( this, t, v ); }
+inline zVec zIP::vel(double t, zVec v){ return zIPVel( this, t, v ); }
+inline zVec zIP::acc(double t, zVec v){ return zIPAcc( this, t, v ); }
+inline void zIP::destroy(){ zIPDestroy( this ); }
+#endif /* __cplusplus */
+
+/* The following methods are not associated with zIP. */
 
 #include <zm/zm_ip_pex.h>       /* polynomial curve */
 #include <zm/zm_ip_clothoid.h>  /* clothoid curve interpolation */

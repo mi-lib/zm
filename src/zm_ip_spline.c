@@ -95,8 +95,8 @@ static zVec _zIPSecAccSpline(const zIPData *dat, int i, zVec v)
   if( i == zIPDataSize(dat)-1 ){
     zVecCatNCDRC( v, 6.0/zIPDataDeltaTime(dat,i), zIPDataSecVec(dat,i-1) );
     zVecCatNCDRC( v,-6.0/zIPDataDeltaTime(dat,i), zIPDataSecVec(dat,i) );
-    zVecCatNCDRC( v,-4.0, *zArrayElem(&dat->va,i) );
-    zVecCatNCDRC( v,-2.0, *zArrayElem(&dat->va,i-1) );
+    zVecCatNCDRC( v, 4.0, *zArrayElem(&dat->va,i) );
+    zVecCatNCDRC( v, 2.0, *zArrayElem(&dat->va,i-1) );
     return zVecDivDRC( v, zIPDataDeltaTime(dat,i) );
   }
   zVecCatNCDRC( v, 6.0/zIPDataDeltaTime(dat,i+1), zIPDataSecVec(dat,i+1) );
@@ -173,7 +173,7 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
   double r1, r2;
   bool result = false;
 
-  if( !zIPDataAlloc( &ip->dat, seq ) ) return false;
+  if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 2 ) ) return false;
   n = zIPSize(ip);
   a = zVecAlloc( n );
   b = zVecAlloc( n );
@@ -208,13 +208,13 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
     /* setting of the edge type at the termination point */
     switch( etype2 ){
     case ZSPLINE_FIX_EDGE:  _zIPFixEdgeSpline( ip, b, d, n-1, i, v2 );      break;
-    case ZSPLINE_FREE_EDGE: _zIPFreeEdgeSpline( ip, a, b, d, n-1, n-1, i ); break;
+    case ZSPLINE_FREE_EDGE: _zIPFreeEdgeSpline( ip, b, a, d, n-1, n-1, i ); break;
     default:
       ZRUNERROR( ZM_ERR_IP_INVALID_EDGETYPE );
       goto TERMINATE;
     }
     /* solving tridiagonal equation */
-    zLETridiagSolveDST( a, b, c, d, v );
+    if( !zLETridiagSolveDST( a, b, c, d, v ) ) goto TERMINATE;
     for( j=0; j<zIPSize(ip); j++ )
       zVecArrayElem(&ip->dat.va,j,i) = zVecElemNC(v,j);
   }
@@ -223,6 +223,7 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
 
  TERMINATE:
   zVecFreeAtOnce( 5, a, b, c, d, v );
+  if( !result ) zIPDataFree( &ip->dat );
   return result;
 }
 
@@ -234,11 +235,36 @@ bool zIPSplineCoeff(const zIP *ip, int i, zVec a, zVec b, zVec c, zVec d)
 
 /* PCHIP: Piecewise Cubic Hermite Interporating Polynomial interpolator */
 
-/* acceleration at section on PCHIP interpolation */
+/* acceleration at section on PCHIP interpolation, which is the average of those at the both sides */
 static zVec _zIPSecAccPCHIP(const zIPData *dat, int i, zVec v)
 {
-  zVecMul( zIPDataSecVec(dat,i), -6, v );
-  return zVecCatDRC( v, -zIPDataDeltaTime(dat,i+1)*4, *zArrayElem(&dat->va,i) );
+  double d;
+  zVec a;
+
+  if( i < 0 || i >= zIPDataSize(dat) ) return zVecZero( v );
+  if( i < zIPDataSize(dat)-1 ){ /* acceleration at the beginning of the following segment */
+    d = zIPDataDeltaTime(dat,i+1);
+    zVecSubNC( zIPDataSecVec(dat,i+1), zIPDataSecVec(dat,i), v );
+    zVecMulNCDRC( v, 6/_zSqr(d) );
+    zVecCatNCDRC( v,-4/d, *zArrayElem(&dat->va,i) );
+    zVecCatNCDRC( v,-2/d, *zArrayElem(&dat->va,i+1) );
+    if( i == 0 ) return v;
+  }
+  if( !( a = zVecAlloc( zVecSizeNC(v) ) ) ) return NULL;
+  /* acceleration at the end of the preceding segment */
+  d = zIPDataDeltaTime(dat,i);
+  zVecSubNC( zIPDataSecVec(dat,i), zIPDataSecVec(dat,i-1), a );
+  zVecMulNCDRC( a, -6/_zSqr(d) );
+  zVecCatNCDRC( a, 2/d, *zArrayElem(&dat->va,i-1) );
+  zVecCatNCDRC( a, 4/d, *zArrayElem(&dat->va,i) );
+  if( i == zIPDataSize(dat)-1 )
+    zVecCopyNC( a, v );
+  else{
+    zVecAddNCDRC( v, a );
+    zVecMulNCDRC( v, 0.5 );
+  }
+  zVecFree( a );
+  return v;
 }
 
 /* methods */
@@ -278,7 +304,7 @@ static void _zIPInitPCHIP(zIP *ip)
   dt3 = dt1 + dt2;
   zVecZero( *zArrayElem(&ip->dat.va,n) );
   zVecCatDRC( *zArrayElem(&ip->dat.va,n),      dt2 /(dt1*dt3), zIPSecVec(ip,n-2) );
-  zVecCatDRC( *zArrayElem(&ip->dat.va,n),     -dt3 /(dt1*dt2), zIPSecVec(ip,n-2) );
+  zVecCatDRC( *zArrayElem(&ip->dat.va,n),     -dt3 /(dt1*dt2), zIPSecVec(ip,n-1) );
   zVecCatDRC( *zArrayElem(&ip->dat.va,n), (dt2+dt3)/(dt2*dt3), zIPSecVec(ip,n  ) );
 }
 
@@ -299,6 +325,9 @@ static void _zIPModifyPCHIP(zIP *ip)
       }
       a = zVecElemNC( *zArrayElem(&ip->dat.va,i  ), j ) / d;
       b = zVecElemNC( *zArrayElem(&ip->dat.va,i+1), j ) / d;
+      /* gradients with the opposite sign to the slope of the segment break the monotonicity */
+      if( a < 0 ) zVecSetElemNC( *zArrayElem(&ip->dat.va,i  ), j, ( a = 0 ) );
+      if( b < 0 ) zVecSetElemNC( *zArrayElem(&ip->dat.va,i+1), j, ( b = 0 ) );
       if( ( l = sqrt( a*a + b*b ) ) >= 3 ){
         zVecSetElemNC( *zArrayElem(&ip->dat.va,i  ), j, a * d * 3 / l );
         zVecSetElemNC( *zArrayElem(&ip->dat.va,i+1), j, b * d * 3 / l );
@@ -310,7 +339,7 @@ static void _zIPModifyPCHIP(zIP *ip)
 /* create a PCHIP interpolator */
 bool zIPCreatePCHIP(zIP *ip, const zSeq *seq)
 {
-  if( !zIPDataAlloc( &ip->dat, seq ) ) return false;
+  if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 3 ) ) return false;
   _zIPInitPCHIP( ip );
   _zIPModifyPCHIP( ip );
   ip->com = &_zm_ip_com_pchip;

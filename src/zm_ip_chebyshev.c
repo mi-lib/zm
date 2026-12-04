@@ -116,7 +116,7 @@ bool zIPCreateChebyshev(zIP *ip, const zSeq *seq)
   double x, f1, f2, f;
   bool ret = true;
 
-  if( !zIPDataAlloc( &ip->dat, seq ) ) return false;
+  if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 2 ) ) return false;
   cp = zListHead(seq);
   r = zMatAllocSqr( zIPSize(ip) );
   p = zMatAlloc( zIPSize(ip), zVecSizeNC(cp->data.v) );
@@ -137,12 +137,16 @@ bool zIPCreateChebyshev(zIP *ip, const zSeq *seq)
     }
     zMatPutRowNC( p, i, cp->data.v );
   }
-  zMulInvMatMat( r, p, v );
+  if( !zMulInvMatMat( r, p, v ) ){
+    ret = false;
+    goto TERMINATE;
+  }
   for( i=0; i<zIPSize(ip); i++ )
     zMatGetRowNC( v, i, *zArrayElem(&ip->dat.va,i) );
 
   ip->com = &_zm_ip_com_chebyshev;
  TERMINATE:
   zMatFreeAtOnce( 3, r, p, v );
+  if( !ret ) zIPDataFree( &ip->dat );
   return ret;
 }

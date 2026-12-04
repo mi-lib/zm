@@ -17,8 +17,8 @@ __BEGIN_DECLS
  * It connects given n points by n-1 th order polynomial curve.
  * \a seq is a sequence of points to be interpolated.
  * \return
- * zIPCreateLagrange() returns a pointer \a ip when it succeeds to create the interpolator. Otherwise, it
- * returns the null pointer.
+ * zIPCreateLagrange() returns the true value when it succeeds to create the interpolator. Otherwise, it
+ * returns the false value.
  */
 __ZM_EXPORT bool zIPCreateLagrange(zIP *ip, const zSeq *seq);
 

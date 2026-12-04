@@ -11,7 +11,8 @@
 
 __BEGIN_DECLS
 
-/* Chebyshev's interpolation interpolates n points by a combination of Chebyshev base functions. */
+/* Chebyshev's interpolation interpolates n points by a combination of Chebyshev base functions.
+ * The sequence has to include at least two points. */
 __ZM_EXPORT bool zIPCreateChebyshev(zIP *ip, const zSeq *seq);
 
 __END_DECLS
