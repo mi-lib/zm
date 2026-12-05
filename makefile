@@ -1,7 +1,7 @@
-MAKEFILEGEN=`which zeda-makefile-gen`
-MAKEDEB=`which zeda-deb-gen`
+MAKEFILEGEN=$(shell which zeda-makefile-gen 2> /dev/null)
+MAKEDEB=$(shell which zeda-deb-gen 2> /dev/null)
 
-.PHONY: doc test example
+.PHONY: cpp doc test example
 
 all:
 ifeq ($(MAKEFILEGEN),)
@@ -9,6 +9,8 @@ ifeq ($(MAKEFILEGEN),)
 else
 	@$(MAKEFILEGEN) | make -f -
 endif
+cpp:
+	@$(MAKEFILEGEN) | make -f - cpp
 test:
 	@$(MAKEFILEGEN) | make -f - test
 doc:

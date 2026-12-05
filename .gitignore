@@ -1,6 +1,8 @@
 config
 include/*/*_export.h
+include/*/*_export.h.tmp
 src/*.o
+src/*.d
 lib/*
 !lib/.gitkeep
 tools/*

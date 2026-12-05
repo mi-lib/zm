@@ -1,2 +1,3 @@
 PREFIX=${HOME}/usr
 STD=c89
+CXXSTD=c++17
