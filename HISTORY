@@ -1,3 +1,7 @@
+2026.12.08. Added a test of zTensor and zTensorRing. [test]
+2026.12.08. Added zTensorRing. [zm_tensor]
+2026.12.08. Added zTensorFromZTK, zTensorCopyFromZTK, zTensorFScan, zTensorFPrint, zTensorFWriteZBD, zTensorFReadZBD, and zTensorCopyFReadZBD. [zm_tensor]
+2026.12.08. Added zTensor. [zm_tensor]
 2026.12.05. Reflected new specification of zeda-makefile-gen.
 2026.12.03. Modified _zIPAccLinear to find a section within a tolerance relative to the whole time span, and also the next section. [zm_ip_lin]
 2026.12.03. Modified _zIPSecAccLinear to regard the difference of slopes relatively smaller than zTOL as zero. [zm_ip_lin]
