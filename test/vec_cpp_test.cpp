@@ -12,12 +12,12 @@ void assert_vec_clone()
 {
   const int size = 10;
   zVec src  = new zVecStruct{size};
-  zVec dest = new zVecStruct{size};
+  zVec dest;
   src->randUniform( -10, 10 );
   dest = src->clone();
   zAssert( C++::zVec (clone), zVecMatch( src, dest ) );
   delete src;
-  delete dest;
+  zVecFree( dest ); /* a clone is allocated by zVecClone(), not by new */
 }
 
 void assert_vec_get_put()
@@ -102,7 +102,9 @@ void assert_vec_shift()
     for(int j=0; j<error->size; j++ )
       if( !zEqual( error->buf[j], shift, zTOL ) ) result = false;
   }
-  zVecFreeAtOnce( 3, src, dest, error );
+  delete src;
+  delete dest;
+  delete error;
   zAssert( C++::zVec (shift), result );
 }
 
@@ -151,7 +153,10 @@ void assert_vec_scale()
     }
   }
   zAssert( C++::zVec (scaleUniform), result );
-  zVecFreeAtOnce( 4, min, max, src, dest );
+  delete min;
+  delete max;
+  delete src;
+  delete dest;
 }
 
 void assert_vec_normalize()
@@ -168,7 +173,8 @@ void assert_vec_normalize()
   for(int i=0; i<size; i++ )
     if( !zIsTiny( test_vec1->buf[i]/test_vec2->buf[i] - norm ) ) result = false;
   zAssert( C++::zVec (norm), result );
-  zVecFreeAtOnce( 2, test_vec1, test_vec2 );
+  delete test_vec1;
+  delete test_vec2;
 }
 
 int main()

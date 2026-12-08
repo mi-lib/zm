@@ -61,7 +61,7 @@ zVec zVecCreateList(int size, ... )
 void zVecFree(zVec v)
 {
   if( !v ) return;
-  zFree( zVecBufNC( v ) );
+  zArrayFree( v ); /* a borrowed buffer is not freed */
   free( v );
 }
 

@@ -38,6 +38,7 @@ bool generate_lcp(int n, zMat *m, zVec *p, zVec *w_ans, zVec *z_ans)
   ret = true;
  TERMINATE:
   zVecFree( mz );
+  zMatFree( r );
   if( !ret ){
     zMatFree( *m );
     zVecFreeAtOnce( 3, *p, *w_ans, *z_ans );

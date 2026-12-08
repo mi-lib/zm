@@ -22,6 +22,7 @@ typedef zVecStruct* zVec;
 struct zVecStruct : public _zVecStruct {
   zVecStruct() {}
   zVecStruct(int _size) : _zVecStruct( _size ) {}
+  zVecStruct(int _size, double *_buf) : _zVecStruct( _size, _buf ) {}
   ~zVecStruct() {}
   void assignArray(int _size, double *_buf);
   double &operator[](int pos);
@@ -91,7 +92,12 @@ __BEGIN_DECLS
 #define zVecBufNC(v)           zArrayBuf(v)
 #define zVecBuf(v)             ( (v) ? zArrayBuf(v) : NULL )
 
-/*! \brief assign a buffer of double-precision floating-point values to a vector. */
+/*! \brief assign a buffer of double-precision floating-point values to a vector.
+ *
+ * zVecAssignArray() makes a vector \a vec borrow a buffer \a buf of \a size values. The buffer is
+ * neither freed by zVecFree() nor by the destructor in C++, and the vector cannot be reallocated.
+ * In C++, zVecStruct(size, buf) also makes a vector that borrows a buffer.
+ */
 #define zVecAssignArray(vec,size,buf) zArrayAssign( vec, size, buf )
 
 /*! \brief get an element of a vector without checking size. */
@@ -168,6 +174,10 @@ __ZM_EXPORT zVec zVecSetElemList(zVec v, ...);
  * other, anything might happen.
  * If it is not urgent and you are not hasty, you would better
  * use zVecCopy() for safety.
+ *
+ * In C++, a vector created by zVecClone(), zVecCloneArray() or the member function clone()
+ * has to be freed by zVecFree(), not by delete, while a vector created by new has to be freed
+ * by delete.
  *
  * Because of a specification of glibc, the following call
  * does not work as expected.

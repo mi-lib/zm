@@ -27,7 +27,7 @@ zCVec zCVecAlloc(int size)
 void zCVecFree(zCVec v)
 {
   if( !v ) return;
-  zFree( zArrayBuf(v) );
+  zArrayFree( v ); /* a borrowed buffer is not freed */
   free( v );
 }
 

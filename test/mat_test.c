@@ -125,6 +125,8 @@ void assert_mat_diag(void)
   result6 = zMatDiag( m, diag ) && zMatIsDiag( m, zTOL );
   zMatFree( m );
 
+  zVecFree( diag );
+
   zAssert( zMatDiagNC + zMatIsDiag (rowsize > colsize), result1 );
   zAssert( zMatDiagNC + zMatIsDiag (rowsize < colsize), result2 );
   zAssert( zMatDiagNC + zMatIsDiag (rowsize = colsize), result3 );

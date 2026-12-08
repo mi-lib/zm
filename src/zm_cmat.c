@@ -27,7 +27,7 @@ zCMat zCMatAlloc(int rowsize, int colsize)
 void zCMatFree(zCMat m)
 {
   if( m ){
-    zFree( zCMatBufNC(m) );
+    zArray2Free( m ); /* a borrowed buffer is not freed */
     free( m );
   }
 }

@@ -79,8 +79,8 @@ void assert_raw_mat_rand(void)
   zRawMatZero( m, colcapacity, rowcapacity, colcapacity );
   for( i=0; i<rowsize; i++ )
     for( j=0; j<colsize; j++ ){
-      mmin[i*colcapacity*j] = i*colcapacity + j;
-      mmax[i*colcapacity*j] = mmin[i*colcapacity*j] + 5;
+      mmin[i*colcapacity+j] = i*colcapacity + j;
+      mmax[i*colcapacity+j] = mmin[i*colcapacity+j] + 5;
     }
   for( result1=true, k=0; k<n; k++ ){
     zRawMatRand( m, colcapacity, mmin, colcapacity, mmax, colcapacity, rowsize, colsize );

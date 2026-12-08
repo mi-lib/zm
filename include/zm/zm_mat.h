@@ -20,6 +20,7 @@ typedef zMatStruct* zMat;
 struct zMatStruct : public _zMatStruct {
   zMatStruct() {}
   zMatStruct(int _rowsize, int _colsize) : _zMatStruct( _rowsize, _colsize ) {}
+  zMatStruct(int _rowsize, int _colsize, double *_buf) : _zMatStruct( _rowsize, _colsize, _buf ) {}
   ~zMatStruct() {}
   bool isSqr();
   void assignArray(int _rowsize, int _colsize, double *_buf);
@@ -128,7 +129,12 @@ __BEGIN_DECLS
 #define zMatRowBufNC(m,r) zArray2RowBufNC( m, r )
 #define zMatRowBuf(m,r)   ( (m) ? zArray2RowBuf( m, r ) : NULL )
 
-/*! \brief assign a buffer of double-precision floating-point values to a matrix. */
+/*! \brief assign a buffer of double-precision floating-point values to a matrix.
+ *
+ * zMatAssignArray() makes a matrix \a mat borrow a buffer \a array of \a rowsize x \a colsize values.
+ * The buffer is neither freed by zMatFree() nor by the destructor in C++, and the matrix cannot be
+ * reallocated. In C++, zMatStruct(rowsize, colsize, buf) also makes a matrix that borrows a buffer.
+ */
 #define zMatAssignArray(mat,rowsize,colsize,array) zArray2Assign(mat,rowsize,colsize,array)
 
 /*! \brief check if the specified row and column of a matrix is valid. */
@@ -247,6 +253,9 @@ __ZM_EXPORT zMat zMatRand(zMat m, const zMat min, const zMat max);
  * Since zMatCopyNC() does not check the size consistency, anything might happen if the sizes of
  * \a src and \a dest are inconsistent. If it is not urgent and you are not hasty, you'd better
  * use zMatCopy() for safety.
+ *
+ * In C++, a matrix created by zMatClone(), zMatCloneArray() or the member function clone() has
+ * to be freed by zMatFree(), not by delete, while a matrix created by new has to be freed by delete.
  */
 __ZM_EXPORT zMat zMatCopyNC(const zMat src, zMat dest);
 __ZM_EXPORT zMat zMatCopy(const zMat src, zMat dest);

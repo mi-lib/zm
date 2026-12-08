@@ -592,7 +592,7 @@ typedef struct{
 
 zVec scaled_f(const zVec var, zVec f, void *util)
 {
-  scaled_problem_t *sp = util;
+  scaled_problem_t *sp = (scaled_problem_t *)util;
   double buf[DBV_DIM*2];
   zVecStruct x;
 

@@ -62,7 +62,7 @@ zMat zMatCreateList(int row, int col, ... )
 void zMatFree(zMat m)
 {
   if( m ){
-    zFree( zMatBufNC(m) );
+    zArray2Free( m ); /* a borrowed buffer is not freed */
     free( m );
   }
 }

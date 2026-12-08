@@ -59,6 +59,8 @@ double zGraphSearchAStar(zGraph *graph, void *start, void *goal, void *util, zGr
       }
     }
   }
+  zListDestroy( zGraphNodeListCell, &list_done );
+  zListDestroy( zGraphNodeListCell, &list_yet );
   /* path */
   zListInit( path );
   for( n=s; ; n=n->to ){

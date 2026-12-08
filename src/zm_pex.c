@@ -167,7 +167,7 @@ static zPex _zPexExp(zVec factor)
   zVecSetSizeNC( factor, hsize );
   p1 = _zPexExp( factor );
   zVecSetSizeNC( factor, size-hsize );
-  memcpy( zVecBufNC(factor), zVecBufNC(factor)+hsize, sizeof(double)*zVecSizeNC(factor) );
+  memmove( zVecBufNC(factor), zVecBufNC(factor)+hsize, sizeof(double)*zVecSizeNC(factor) ); /* overlapped if size is odd */
   p2 = _zPexExp( factor );
   if( !p1 || !p2 ) goto TERMINATE;
   p = zPexMul( p1, p2 );
@@ -210,7 +210,7 @@ static zPex _zPexExpIm(zCVec ifactor)
   zVecSetSizeNC( ifactor, ( hsize = hhsize * 2 ) );
   p1 = _zPexExpIm( ifactor );
   zVecSetSizeNC( ifactor, size-hsize );
-  memcpy( (void *)zCVecBufNC(ifactor), (const void *)( zCVecBufNC(ifactor)+hsize ), sizeof(zComplex)*zCVecSizeNC(ifactor) );
+  memmove( (void *)zCVecBufNC(ifactor), (const void *)( zCVecBufNC(ifactor)+hsize ), sizeof(zComplex)*zCVecSizeNC(ifactor) ); /* overlapped if size-hsize > hsize */
   p2 = _zPexExpIm( ifactor );
   if( !p1 || !p2 ) goto TERMINATE;
   p = zPexMul( p1, p2 );
