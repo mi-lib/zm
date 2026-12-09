@@ -1,3 +1,5 @@
+2026.12.09. Added tests of zPexRgl, zPexDiv of divisible polynomials, zPexAdd and zPexSub of which the results vanish, and zPexMul by zero. [test]
+2026.12.09. Fixed zPexRgl to stop at dimension zero. [zm_pex]
 2026.12.09. Added a test of zLPMegiddoDyerSolve to solve a problem every time a constraint is added. [test]
 2026.12.09. Added tests of zLPMegiddoDyerSolve to find the extreme points of convex polygons, where the edges are given in the order along the boundary and in a random order. [test]
 2026.12.09. Fixed zLPMegiddoDyerWriteFileASCII to write the lowerbounds instead of writing the upperbounds twice. [zm_opt_lp_megiddodyer]

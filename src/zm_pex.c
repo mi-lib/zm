@@ -11,13 +11,13 @@
  * polynomial expression class
  * ********************************************************** */
 
-/* regulate polynomial. */
+/* regulate polynomial. The zero polynomial is regulated to the one of dimension zero. */
 zPex zPexRgl(zPex *p)
 {
   int size;
   zPex newp;
 
-  for( size=zPexDim(*p); zPexCoeff(*p,size)==0; size-- );
+  for( size=zPexDim(*p); size>0 && zPexCoeff(*p,size)==0; size-- );
   if( size != zPexDim(*p) ){
     zPexSetDim( *p, size );
     if( !( newp = zPexAlloc( size ) ) ) return NULL;

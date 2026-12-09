@@ -123,6 +123,79 @@ void assert_pex_div(void)
 /* check if the residuals of a polynomial at the roots are not greater than tol times the scales of
  * the rounding errors of the values, sum_k |a_k| |z|^k. */
 #define TOL_PEX_EQ ( 100 * DBL_EPSILON ) /* tentative */
+/* check if a polynomial is the zero polynomial regulated to dimension zero. */
+bool pex_is_regulated_zero(const zPex p)
+{
+  return p && zPexDim(p) == 0 && zPexCoeff(p,0) == 0;
+}
+
+void assert_pex_rgl(void)
+{
+  zPex p, f, q, r, g;
+  int i, j;
+  bool result_rgl = true, result_div = true, result_addsub = true, result_mul = true;
+
+  /* regulation of polynomials with zero coefficients of high dimensions */
+  for( i=0; i<=DIM; i++ ){
+    p = zPexAlloc( DIM );
+    for( j=0; j<i; j++ ) zPexSetCoeff( p, j, zRandF(1,10) );
+    zPexRgl( &p );
+    if( i == 0 ){
+      if( !pex_is_regulated_zero( p ) ) result_rgl = false;
+    } else
+    if( !p || zPexDim(p) != i - 1 ) result_rgl = false;
+    zPexFree( p );
+  }
+  /* divisible polynomials: (4s^2+6s+2)/(2s^2+3s+1) */
+  p = zPexAlloc( 2 );
+  zPexSetCoeff( p, 0, 2 ); zPexSetCoeff( p, 1, 6 ); zPexSetCoeff( p, 2, 4 );
+  f = zPexAlloc( 2 );
+  zPexSetCoeff( f, 0, 1 ); zPexSetCoeff( f, 1, 3 ); zPexSetCoeff( f, 2, 2 );
+  zPexDiv( p, f, &q, &r );
+  if( !q || zPexDim(q) != 0 || zPexCoeff(q,0) != 2 || !pex_is_regulated_zero( r ) ) result_div = false;
+  zPexFree( p ); zPexFree( f ); zPexFree( q ); zPexFree( r );
+  /* divisible polynomials: (random f)*(random q)/f */
+  f = zPexAlloc( 3 );
+  g = zPexAlloc( 2 );
+  for( i=0; i<N; i++ ){
+    zVecRandUniform( f, 1, 10 ); /* positive coefficients so that the product is exactly divisible */
+    zVecRandUniform( g, 1, 10 );
+    for( j=0; j<=zPexDim(f); j++ ) zPexSetCoeff( f, j, floor( zPexCoeff(f,j) ) );
+    for( j=0; j<=zPexDim(g); j++ ) zPexSetCoeff( g, j, floor( zPexCoeff(g,j) ) );
+    zPexSetCoeff( f, zPexDim(f), 1 ); /* monic in order for the division to be exact */
+    p = zPexMul( f, g );
+    zPexDiv( p, f, &q, &r );
+    if( !zPexEqual( q, g, zTOL ) || !pex_is_regulated_zero( r ) ) result_div = false;
+    zPexFree( p ); zPexFree( q ); zPexFree( r );
+  }
+  zPexFree( f );
+  zPexFree( g );
+  /* sum and difference which vanish, and product by zero */
+  p = zPexAlloc( DIM );
+  f = zPexAlloc( DIM );
+  r = zPexAlloc( 0 );
+  for( i=0; i<N; i++ ){
+    zVecRandUniform( p, -10, 10 );
+    zVecMul( p, -1, f );
+    g = zPexSub( p, p );
+    if( !pex_is_regulated_zero( g ) ) result_addsub = false;
+    zPexFree( g );
+    g = zPexAdd( p, f );
+    if( !pex_is_regulated_zero( g ) ) result_addsub = false;
+    zPexFree( g );
+    g = zPexMul( p, r );
+    if( !pex_is_regulated_zero( g ) ) result_mul = false;
+    zPexFree( g );
+  }
+  zPexFree( p );
+  zPexFree( f );
+  zPexFree( r );
+  zAssert( zPexRgl, result_rgl );
+  zAssert( zPexDiv (divisible cases), result_div );
+  zAssert( zPexAdd + zPexSub (vanishing cases), result_addsub );
+  zAssert( zPexMul (product by zero), result_mul );
+}
+
 bool check_pex_roots(const zPex a, const zCVec ans, double tol)
 {
   int i, k;
@@ -381,6 +454,7 @@ int main(void)
   assert_pex_val();
   assert_pex_cval();
   assert_pex_div();
+  assert_pex_rgl();
   assert_peqsolve();
   assert_peqsolve_scale();
   assert_pe_solve_compare();

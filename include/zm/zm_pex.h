@@ -49,7 +49,9 @@ __BEGIN_DECLS
  *
  * zPexRgl() regulates the polynomial expression \a p.
  * The dimension of \a p is reduced so that the coefficient
- * of the greatest dimension is non-zero.
+ * of the greatest dimension is non-zero. If all coefficients
+ * of \a p are zero, \a p is reduced to the polynomial of
+ * dimension zero, the coefficient of which is zero.
  * \return
  * zPexRgl() returns a pointer \a p.
  */
