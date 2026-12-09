@@ -10,7 +10,7 @@ enum{
   SEQMOD_COUNT,
   SEQMOD_IP,
   SEQMOD_REV,
-  SEQMOD_APPEND,
+  SEQMOD_APPEND
 };
 zOption option[] = {
   { "h", "help",        NULL, "display this messages", NULL, false },

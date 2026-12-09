@@ -10,7 +10,7 @@ enum{
   ZM_KMEANS_KMAX,
   ZM_KMEANS_TRY_N,
   ZM_KMEANS_CLUSTER_FILENAME,
-  ZM_KMEANS_SILHOUETTE_FILENAME,
+  ZM_KMEANS_SILHOUETTE_FILENAME
 };
 zOption option[] = {
   { "h",    "help",    NULL, "display this messages", NULL, false },

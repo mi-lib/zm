@@ -456,7 +456,7 @@ typedef enum{
   ZM_LP_MEGIDDO_DYER_UPDATE_XMIN,
   ZM_LP_MEGIDDO_DYER_UPDATE_XMAX,
   ZM_LP_MEGIDDO_DYER_UNSOLVABLE,
-  ZM_LP_MEGIDDO_DYER_FOUND_OPTIMUM,
+  ZM_LP_MEGIDDO_DYER_FOUND_OPTIMUM
 } zLPMegiddoDyerUpdateCode;
 
 static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXMin(zLPMegiddoDyer *lp, double xm)

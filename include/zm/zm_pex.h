@@ -42,8 +42,8 @@ __BEGIN_DECLS
 #define zPexClone(p)             zVecClone( p )
 #define zPexCloneArray(a,n)      zVecCloneArray( a, (n)+1 )
 
-#define zPexSetCoeffList(p, ...) zVecSetElemList( p, ##__VA_ARGS__ )
-#define zPexCreateList(s, ...)   zVecCreateList( (s)+1, ##__VA_ARGS__ )
+#define zPexSetCoeffList(p, ...) zVecSetElemList( p, __VA_ARGS__ )
+#define zPexCreateList(s, ...)   zVecCreateList( (s)+1, __VA_ARGS__ )
 
 /*! \brief regulate polynomial.
  *

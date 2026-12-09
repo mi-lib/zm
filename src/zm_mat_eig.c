@@ -635,8 +635,10 @@ static void _zMatSymEigBisecRec(const zMat a, double emin, int nmin, double emax
   int n;
   double e;
 
-  if( nmin - nmax == 1 )
-    return _zMatSymEigBisecOne( a, emin, nmin, emax, pivmin, eig );
+  if( nmin - nmax == 1 ){
+    _zMatSymEigBisecOne( a, emin, nmin, emax, pivmin, eig );
+    return;
+  }
   if( !( ( e = 0.5 * ( emax + emin ) ) > emin && e < emax ) ){
     /* the interval cannot be bisected any more, where multiple eigenvalues are regarded as the same. */
     for( n=0; n<nmin-nmax; n++ ) eig[n] = e;

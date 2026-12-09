@@ -12,8 +12,8 @@ static void _zGNGEdgeDataFPrint(FILE *fp, zGNGEdgeData *edge)
 {
   fprintf( fp, "(edge)\n" );
   fprintf( fp, " age = %d\n", edge->age );
-  fprintf( fp, " unit1 = %p\n", edge->unit1 );
-  fprintf( fp, " unit2 = %p\n", edge->unit2 );
+  fprintf( fp, " unit1 = %p\n", (void *)edge->unit1 );
+  fprintf( fp, " unit2 = %p\n", (void *)edge->unit2 );
 }
 
 /* unit */
@@ -66,12 +66,12 @@ static void _zGNGUnitFPrint(FILE *fp, zGNGUnit *unit)
 {
   zGNGEdgePtr *ep;
 
-  fprintf( fp, "(unit) %p\n", unit );
+  fprintf( fp, "(unit) %p\n", (void *)unit );
   fprintf( fp, " vec: " );
   zVecFPrint( fp, unit->data.v );
   fprintf( fp, " number of neighbors = %d\n", zListSize(&unit->data.eplist) );
   zListForEach( &unit->data.eplist, ep ){
-    fprintf( fp, "  %p <- -> %p\n", ep->data->unit1, ep->data->unit2 );
+    fprintf( fp, "  %p <- -> %p\n", (void *)ep->data->unit1, (void *)ep->data->unit2 );
   }
 }
 

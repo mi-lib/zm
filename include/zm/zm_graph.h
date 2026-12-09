@@ -34,7 +34,7 @@ ZEDA_DEF_LIST_CLASS( zGraphArcList, zGraphArcListCell, zGraphArc );
 /*! \struct zGraphNode
  * \brief graph node class.
  */
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGraphNode ){
+ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zGraphNode ){
   double val;        /*!< \brief value of node */
   double hval;       /*!< \brief heuristic estimation value of node */
   void *data;        /*!< \brief data assigned to node */

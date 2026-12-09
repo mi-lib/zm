@@ -88,7 +88,7 @@ enum{
   ZRRT_EXT_ADVANCED,   /* succeed to extend tree */
   ZRRT_EXT_REACHED,    /* reached to the node */
   ZRRT_EXT_TRAPPED,    /* failure to extend tree due to the violation of constraints */
-  ZRRT_EXT_ALLOCERROR, /* failure to allocate new node */
+  ZRRT_EXT_ALLOCERROR  /* failure to allocate new node */
 };
 
 /* create a new node and test if it is collision-free. */

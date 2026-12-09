@@ -3,7 +3,7 @@
 enum{
   HISTOGRAM_HELP = 0,
   HISTOGRAM_NUM,
-  HISTOGRAM_OUTPUT,
+  HISTOGRAM_OUTPUT
 };
 zOption option[] = {
   { "h",    "help",     NULL, "display this messages",    NULL, false },

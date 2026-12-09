@@ -98,8 +98,12 @@ static void _zODEAcceptERK(zODE *ode, zVec x, void *util, void *tableau)
 /* directly integrate variable by ODE based on embedded Runge-Kutta method. */
 static zVec _zODEUpdateERK(zODE *ode, double t, zVec x, double dt, double a[], double bc[], double bf[], double c[], void *util)
 {
-  _zODE_ERKTableau tableau = { a, bc, bf, c };
+  _zODE_ERKTableau tableau;
 
+  tableau.a = a;
+  tableau.bc = bc;
+  tableau.bf = bf;
+  tableau.c = c;
   return _zODEUpdateAdaptive( ode, t, x, dt, ZM_ODE_ERK_ERR_ORDER, _zODETrialERK, _zODEAcceptERK, util, &tableau );
 }
 

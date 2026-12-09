@@ -15,7 +15,7 @@
 /*! \defgroup GNG
  * \{ *//* ************************************************** */
 
-ZDECL_STRUCT( zGNGUnit );
+ZEDA_DECL_LIST_CLASS( zGNGUnitList, zGNGUnit );
 
 /*! \brief edge class */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGNGEdgeData ){
@@ -34,7 +34,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGNGUnitData ){
   zGNGEdgePtrList eplist;
 };
 
-ZEDA_DEF_LIST_CLASS( zGNGUnitList, zGNGUnit, zGNGUnitData );
+ZEDA_DEF_DECLED_LIST_CLASS( zGNGUnitList, zGNGUnit, zGNGUnitData );
 
 #define ZM_GNG_DEFAULT_BATCH_TRIAL_SIZE         100
 #define ZM_GNG_DEFAULT_LIFETIME                  50

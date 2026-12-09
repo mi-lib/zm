@@ -1028,7 +1028,7 @@ double ode2_history_order(zODE2 *ode, int num, bool is_create, double *t0)
 
   e1 = ode2_history_error( ode, num, is_create, 0.025, t0 );
   e2 = ode2_history_error( ode, num, is_create, 0.0125, t0 );
-  return log2( e1 / e2 );
+  return log( e1 / e2 ) / log( 2 );
 }
 
 /* 19. order of accuracy of second-order ODE solvers with the history created */

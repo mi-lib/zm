@@ -53,7 +53,7 @@ typedef enum{
   ZM_PARSE_FUNC_SQRT,
   ZM_PARSE_FUNC_DEG,
   ZM_PARSE_FUNC_RAD,
-  ZM_PARSE_FUNC_USER,
+  ZM_PARSE_FUNC_USER
 } zmParseFuncID;
 
 typedef struct{
@@ -79,7 +79,7 @@ typedef enum{
   ZM_PARSE_OP_COMMA,
   ZM_PARSE_OP_SEP,
   ZM_PARSE_OP_RAT,
-  ZM_PARSE_OP_LET,
+  ZM_PARSE_OP_LET
 } zmParseOpType;
 
 typedef enum{
@@ -87,7 +87,7 @@ typedef enum{
   ZM_PARSE_OP_PREFIX,
   ZM_PARSE_OP_INFIX,
   ZM_PARSE_OP_PREINFIX,
-  ZM_PARSE_OP_POSTFIX,
+  ZM_PARSE_OP_POSTFIX
 } zmParseOpSpec;
 
 #define ZM_PARSE_MAX_PRIORITY 999
@@ -122,7 +122,7 @@ typedef enum{
   ZM_PARSE_CELL_OP,
   ZM_PARSE_CELL_FUNC,
   ZM_PARSE_CELL_PAR,
-  ZM_PARSE_CELL_CHUNK, /* partially parsed cell */
+  ZM_PARSE_CELL_CHUNK /* partially parsed cell */
 } zmParseCellType;
 
 typedef struct _zmParseCell{
@@ -150,7 +150,7 @@ typedef enum{
   ZM_PARSE_IN_BRACKET,
   ZM_PARSE_OUT_BRACKET,
   ZM_PARSE_IN_FUNC,
-  ZM_PARSE_OUT_FUNC,
+  ZM_PARSE_OUT_FUNC
 } zmParseStatus;
 
 typedef struct _zmParseTok{
