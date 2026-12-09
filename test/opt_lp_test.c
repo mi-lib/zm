@@ -196,6 +196,79 @@ void assert_lp_simplex_degenerate(void)
   zAssert( zLPSolveSimplex (degenerate case), result );
 }
 
+/* the dual problem of finding the Chebyshev center of a convex polyhedron given by planes n_i^T p <= b_i:
+ *  min_y sum_i b_i y_i subject to sum_i n_i y_i = 0, sum_i y_i = 1, y >= 0,
+ * which is always feasible and bounded, while the first stage is highly degenerate due to the zero
+ * right-hand sides. The planes are given in the orders with which the first stage had failed. */
+bool check_lp_simplex_phase1_degenerate(double plane[][4], int m, double cost_ans)
+{
+  zMat a;
+  zVec b, c, y;
+  double cost;
+  int i, k;
+  bool result;
+
+  a = zMatAlloc( 4, m );
+  b = zVecAlloc( 4 );
+  c = zVecAlloc( m );
+  y = zVecAlloc( m );
+  for( i=0; i<m; i++ ){
+    for( k=0; k<3; k++ ) zMatSetElemNC( a, k, i, plane[i][k] );
+    zMatSetElemNC( a, 3, i, 1 );
+    zVecSetElemNC( c, i, plane[i][3] );
+  }
+  zVecSetElemNC( b, 3, 1 );
+  result = zLPSolveSimplex( a, b, c, y, &cost ) && zIsTol( cost - cost_ans, 1.0e-9 );
+  zMatFree( a );
+  zVecFreeAtOnce( 3, b, c, y );
+  return result;
+}
+
+void assert_lp_simplex_phase1_degenerate(void)
+{
+  /* sum of artificial variables slightly negative due to round-off errors at the end of the first stage */
+  double plane_a[][4] = {
+    { 0.96494313882324723, 0.2622336092626032, -0.010875339583111678, 6.2079195191897485 },
+    { 0.26245631420925014, -0.96429270582924209, 0.035443766958578427, 3.6267152327226619 },
+    { 0.0011924636982437577, 0.037055521283540199, 0.99931249685608026, 2.7163377369242627 },
+    { -0.96494313882320759, -0.26223360926273737, 0.010875339583383747, 1.2597660690754349 },
+    { -0.26245631420928095, 0.96429270582923488, -0.03544376695854614, 3.8409703555421162 },
+    { -0.0011924636982493381, -0.037055521283536889, -0.99931249685608048, 4.7513478513408289 },
+    { 0.26245631420913257, -0.9642927058292764, 0.035443766958515865, 3.8409703555418813 },
+    { 0.96494313882321614, 0.262233609262711, -0.010875339583265196, 1.2597660690780996 },
+    { 0.0011924636981276433, 0.037055521283503978, 0.99931249685608181, 4.7513478513416496 },
+    { -0.96494313882324678, -0.26223360926259448, 0.010875339583346556, 6.207919519186877 },
+    { -0.0011924636981317173, -0.037055521283505088, -0.99931249685608181, 2.7163377369234478 },
+    { -0.2624563142091636, 0.96429270582926252, -0.03544376695866483, 3.6267152327236136 },
+  };
+  /* cost of the first stage accumulated through the iteration vanishing earlier than the actual one */
+  double plane_b[][4] = {
+    { -0.88633949936337286, 0.46303591761415197, 0.00017569150749438214, 1.3136506596329022e-06 },
+    { -0.88633949936337286, 0.46303591761415203, 0.00017569150749423526, 1.7278006597093337e-06 },
+    { -0.88633949936337286, 0.46303591761415203, 0.00017569150749440992, 1.3136506596329025e-06 },
+    { -0.88633949936337286, 0.46303591761415208, 0.00017569150749430687, 1.7278006597093339e-06 },
+    { -0.46303595080848536, -0.88633944453814451, -0.00031195303412649586, 4.974630830350837e-07 },
+    { -0.46303595080848525, -0.88633944453814451, -0.00031195303412648187, 2.543988236307153e-06 },
+    { -0.4630359508084852, -0.88633944453814451, -0.00031195303412651586, 4.974630830350836e-07 },
+    { -1.1276853753298784e-05, 0.00035784778031415363, -0.99999993590889735, 9.3515173810113384e-07 },
+    { -1.1276853753279256e-05, 0.00035784778031417358, -0.99999993590889735, 2.1062995812411026e-06 },
+    { 1.1276853753311428e-05, -0.00035784778031411183, 0.99999993590889735, 9.3515173810113405e-07 },
+    { 1.127685375334088e-05, -0.00035784778031420583, 0.99999993590889735, 2.106299581241103e-06 },
+    { 0.46303595080848525, 0.88633944453814428, 0.00031195303412648632, 4.9746308303508392e-07 },
+    { 0.46303595080848525, 0.88633944453814451, 0.00031195303412642197, 2.543988236307153e-06 },
+    { 0.46303595080848547, 0.88633944453814451, 0.00031195303412640853, 4.9746308303508402e-07 },
+    { 0.46303595080848553, 0.88633944453814451, 0.00031195303412661539, 2.5439882363071534e-06 },
+    { 0.88633949936337286, -0.46303591761415219, -0.00017569150749427212, 1.7278006597093346e-06 },
+    { 0.88633949936337286, -0.46303591761415203, -0.00017569150749428822, 1.3136506596329031e-06 },
+    { 0.88633949936337308, -0.46303591761415197, -0.00017569150749397337, 1.727800659709335e-06 },
+  };
+
+  zAssert( zLPSolveSimplex (degenerate first stage with negative sum of artificial variables),
+    check_lp_simplex_phase1_degenerate( plane_a, sizeof(plane_a)/sizeof(*plane_a), 1.2597660690770649 ) );
+  zAssert( zLPSolveSimplex (degenerate first stage with inaccurate accumulated cost),
+    check_lp_simplex_phase1_degenerate( plane_b, sizeof(plane_b)/sizeof(*plane_b), 4.974630830350836e-07 ) );
+}
+
 /* inequality constraints a x >= b on free variables x with many more constraints than variables, which
  * are converted to equality constraints [a -a -I] [x+ x- s]^T = b on non-negative variables, as the
  * active set method for quadratic programming does. the first stage needs many more iterations than the
@@ -618,6 +691,7 @@ int main(void)
   assert_lp_simplex();
   assert_lp_simplex_redundant();
   assert_lp_simplex_degenerate();
+  assert_lp_simplex_phase1_degenerate();
   assert_lp_feasible_base_many_constraints();
   assert_lp_pdip();
   assert_lp_megiddo_dyer();

@@ -195,16 +195,6 @@ static void _zLPTableauSwapPivot(zLPTableau *tab, int np, int na)
 /* index from which artificial variables are numbered in the first stage. */
 #define _zLPTableauArtIndex(tab) ( zVecSizeNC((tab)->c) - zVecSizeNC((tab)->b) )
 
-/* number of artificial variables in the bases. */
-static int _zLPTableauNumArt(const zLPTableau *tab)
-{
-  int i, n = 0;
-
-  for( i=0; i<zIndexSizeNC(tab->ib); i++ )
-    if( zIndexElemNC(tab->ib,i) >= _zLPTableauArtIndex(tab) ) n++;
-  return n;
-}
-
 /* sum of values of artificial variables in the bases, which is the cost of the first stage.
  * It is computed directly from the bases instead of the cost accumulated through the
  * iteration, which suffers from round-off errors. */
@@ -230,15 +220,14 @@ static double _zLPTableauSumArtVal(const zLPTableau *tab)
  *   Ib= [1 ... m], In= [m+1 ... n+m]
  */
 static bool _zLPTableauSimplex(zLPTableau *tab, double tol)
-{ /* if tol >= 0 (the first stage), the iteration terminates as soon as all artificial variables
-   * leave the bases or the cost becomes smaller than tol in the absolute value. */
-  int iter = 0, na, np, n_art = 0;
+{ /* if tol >= 0 (the first stage), the iteration terminates as soon as the sum of artificial variables
+   * in the bases, which is zero if no artificial variable remains, becomes not greater than tol. */
+  int iter = 0, na, np;
   double ctol; /* tolerance for reduced costs relative to the given cost coefficients */
 
   ctol = ZM_LP_SIMPLEX_TOL * ( 1 + _zVecElemAbsMax( tab->c, NULL ) );
-  if( tol >= 0 ) n_art = _zLPTableauNumArt( tab );
   _zLPTableauSweepC( tab );
-  while( !( tol >= 0 && ( n_art == 0 || zIsTol( tab->d, tol ) ) ) &&
+  while( !( tol >= 0 && _zLPTableauSumArtVal( tab ) <= tol ) &&
          ( na = _zLPTableauFindNA( tab, ctol ) ) >= 0 ){
     /* the iteration never cycles by Bland's rule in theory, but it is regarded as trapped if the number
      * of iterations exceeds five times the number of columns (the number of constraints plus the number
@@ -252,10 +241,6 @@ static bool _zLPTableauSimplex(zLPTableau *tab, double tol)
       return false;
     }
     _zLPTableauSweepA( tab, np, na );
-    if( tol >= 0 ){ /* count artificial variables in the bases */
-      if( zIndexElemNC(tab->ib,np) >= _zLPTableauArtIndex(tab) ) n_art--;
-      if( zIndexElemNC(tab->in,na) >= _zLPTableauArtIndex(tab) ) n_art++;
-    }
     _zLPTableauSwapPivot( tab, np, na );
     _zLPTableauSweepC1( tab, np );
   }
@@ -322,7 +307,8 @@ bool zLPTableauFindFeasibleBase(zLPTableau *tab)
    * the first stage has a degenerate optimum, at which the round-off errors of reduced
    * costs would let the iteration go astray. */
   if( !_zLPTableauSimplex( tab, zTOL * scale ) ) return false;
-  if( !zIsTol( _zLPTableauSumArtVal( tab ), zTOL * scale ) ){ /* infeasible case */
+  /* the sum of artificial variables is non-negative except for round-off errors. */
+  if( _zLPTableauSumArtVal( tab ) > zTOL * scale ){ /* infeasible case */
     ZRUNWARN( ZM_ERR_OPT_UNSOLVABLE );
     return false;
   }

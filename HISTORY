@@ -1,3 +1,7 @@
+2026.12.10. Added tests of zLPSolveSimplex for problems with highly degenerate first stages, which had failed. [test]
+2026.12.10. Fixed zLPTableauFindFeasibleBase to regard a problem as infeasible only if the sum of artificial variables after the first stage is positive beyond the tolerance. [zm_opt_lp_simplex]
+2026.12.10. Removed _zLPTableauNumArt. [zm_opt_lp_simplex]
+2026.12.10. Fixed _zLPTableauSimplex to terminate the first stage by the sum of artificial variables computed directly from the bases by _zLPTableauSumArtVal. [zm_opt_lp_simplex]
 2026.12.09. Added tests of zPexRgl, zPexDiv of divisible polynomials, zPexAdd and zPexSub of which the results vanish, and zPexMul by zero. [test]
 2026.12.09. Fixed zPexRgl to stop at dimension zero. [zm_pex]
 2026.12.09. Added a test of zLPMegiddoDyerSolve to solve a problem every time a constraint is added. [test]
