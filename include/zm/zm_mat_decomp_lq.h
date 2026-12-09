@@ -29,7 +29,7 @@ __ZM_EXPORT double _zMatScalePow2(zMat m);
  * I - 2 \a nu \a nu^T that maps an \a n-dimensional vector \a x to \a s e1, where |\a s|=|\a x|.
  * The sign of \a s is chosen to be opposite to that of the first component of \a x in order to avoid
  * cancellation. \a x is scaled by its absolute maximum component to avoid overflow and underflow.
- * \a x and \a nu must not overlap.
+ * \a nu can be the same with \a x, in which case \a x is overwritten by \a nu.
  *
  * _zMatHouseholderL() applies the reflection to rows from the \a r0-th to the (\a r0+\a n-1)-th of a
  * matrix \a m from the left side, where only columns from the \a c0-th to the \a c1-th are modified.
@@ -37,14 +37,22 @@ __ZM_EXPORT double _zMatScalePow2(zMat m);
  *
  * _zMatHouseholderR() applies the reflection to columns from the \a c0-th to the (\a c0+\a n-1)-th of a
  * matrix \a m from the right side, where only rows from the \a r0-th to the \a r1-th are modified.
+ *
+ * _zMatHouseholderRowR() maps the components of the \a row-th row of a matrix \a m from the \a col-th
+ * column to the last to (s, 0, ..., 0) by the reflection from the right side, where |s| is the norm of
+ * the components. The reflection is also applied to rows from the \a r0-th to the \a r1-th. The unit
+ * normal vector is stored in \a nu, which has to have the size of the column size of \a m minus \a col.
+ * \a nu can point to the \a col-th component of the \a row-th row, in which case the unit normal vector
+ * is lost.
  * \return
- * _zMatHouseholderUnitNormal() returns the false value if \a x is the zero vector, for which no
- * reflection is needed. Otherwise, it returns the true value.
+ * _zMatHouseholderUnitNormal() and _zMatHouseholderRowR() return the false value if \a x or the components
+ * of the row are zero, for which no reflection is needed. Otherwise, they return the true value.
  * _zMatHouseholderL() and _zMatHouseholderR() return no value.
  */
 __ZM_EXPORT bool _zMatHouseholderUnitNormal(const double *x, int n, double *nu, double *s);
 __ZM_EXPORT void _zMatHouseholderL(zMat m, const double *nu, int n, int r0, int c0, int c1, double *w);
 __ZM_EXPORT void _zMatHouseholderR(zMat m, const double *nu, int n, int c0, int r0, int r1);
+__ZM_EXPORT bool _zMatHouseholderRowR(zMat m, int row, int col, double *nu, int r0, int r1);
 
 /*! \brief LQ decomposition of a matrix.
  *
@@ -127,6 +135,19 @@ __ZM_EXPORT int zMatDecompLQFullAlloc(const zMat m, zMat *l, zMat *q, zIndex *in
  * the index vector.
  */
 __ZM_EXPORT int zMatDecompLQNull(const zMat m, zMat l, zMat q, zMat qnull, zIndex index);
+
+/*! \brief lower triangular factor of the LQ decomposition of a matrix.
+ *
+ * zMatDecompLQ_LDST() directly transforms a matrix \a m to the lower triangular matrix L of the LQ
+ * decomposition L Q = \a m based on Householder's method without pivoting, and discards Q. If \a m is
+ * with the size of r x c, the components of \a m on the right side of the diagonal are zeros, and the
+ * diagonal components are the norms of the residuals of the rows of \a m orthogonalized against the
+ * preceding rows, multiplied by signs.
+ * It does not allocate any internal memory.
+ * \return
+ * zMatDecompLQ_LDST() returns a pointer \a m.
+ */
+__ZM_EXPORT zMat zMatDecompLQ_LDST(zMat m);
 
 /*! \brief QR decomposition of a matrix.
  *

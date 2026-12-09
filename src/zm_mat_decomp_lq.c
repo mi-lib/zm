@@ -24,7 +24,8 @@ double _zMatScalePow2(zMat m)
   return scale;
 }
 
-/* unit normal vector nu of the Householder reflection. */
+/* unit normal vector nu of the Householder reflection. x is not referred after copied to nu, so that
+ * nu can be the same with x. */
 bool _zMatHouseholderUnitNormal(const double *x, int n, double *nu, double *s)
 {
   double scale, r = 0, d;
@@ -36,9 +37,9 @@ bool _zMatHouseholderUnitNormal(const double *x, int n, double *nu, double *s)
     r += nu[i] * nu[i];
   }
   r = sqrt( r );
-  *s = x[0] >= 0 ? -r : r;
-  nu[0] -= *s; /* |nu|^2 = 2 r ( r + |x0| ) */
-  d = sqrt( 2 * r * ( r + fabs( x[0] / scale ) ) );
+  *s = nu[0] >= 0 ? -r : r;
+  d = sqrt( 2 * r * ( r + fabs( nu[0] ) ) ); /* |nu|^2 = 2 r ( r + |x0| ) */
+  nu[0] -= *s;
   for( i=0; i<n; i++ ) nu[i] /= d;
   *s *= scale;
   return true;
@@ -71,6 +72,23 @@ void _zMatHouseholderR(zMat m, const double *nu, int n, int c0, int r0, int r1)
     p = &zMatElemNC(m,i,c0);
     zRawVecCatDRC( p, -2*zRawVecInnerProd( p, nu, n ), nu, n );
   }
+}
+
+/* map the trailing components of a row to (s, 0, ..., 0) by a Householder reflection, which is also
+ * applied to other rows from the right side. nu can be the trailing part of the row itself, which is
+ * overwritten after the reflection is applied to the other rows. */
+bool _zMatHouseholderRowR(zMat m, int row, int col, double *nu, int r0, int r1)
+{
+  double *u, s;
+  int n;
+
+  u = &zMatElemNC(m,row,col);
+  n = zMatColSizeNC(m) - col;
+  if( !_zMatHouseholderUnitNormal( u, n, nu, &s ) ) return false;
+  if( r0 <= r1 ) _zMatHouseholderR( m, nu, n, col, r0, r1 );
+  u[0] = s;
+  zRawVecZero( u + 1, n - 1 );
+  return true;
 }
 
 /* the maximum norm of row vectors of a matrix. */
@@ -181,7 +199,7 @@ static int _zMatDecompLQDST_Q(zMat l, zMat q, zIndex index, bool reorth) /* q ha
 static int _zMatDecompLQFullDST(zMat m, zMat q, zIndex index) /* m has to be initially set for the original matrix. */
 {
   double scale, s, norm, norm_max, tol;
-  double *u, *nu;
+  double *nu;
   int i, p, colsize, rank;
 
   scale = _zMatScalePow2( m );
@@ -200,13 +218,10 @@ static int _zMatDecompLQFullDST(zMat m, zMat q, zIndex index) /* m has to be ini
       }
     if( !( norm_max > tol ) ) break; /* the remaining components of all the remaining rows are negligible. */
     zIndexSwapNC( index, rank, p );
-    u = &zMatElemNC(m,zIndexElemNC(index,rank),rank);
     nu = &zMatElemNC(q,rank,rank);
-    _zMatHouseholderUnitNormal( u, colsize, nu, &s );
+    _zMatHouseholderRowR( m, zIndexElemNC(index,rank), rank, nu, 0, -1 ); /* the other rows follow */
     for( i=rank+1; i<zMatRowSizeNC(m); i++ )
       _zMatHouseholderR( m, nu, colsize, rank, zIndexElemNC(index,i), zIndexElemNC(index,i) );
-    *u = s;
-    zRawVecZero( u + 1, colsize - 1 );
   }
   for( i=rank; i<zMatRowSizeNC(m); i++ ) /* the remaining components of linearly dependent rows are discarded. */
     zRawVecZero( &zMatElemNC(m,zIndexElemNC(index,i),rank), zMatColSizeNC(m) - rank );
@@ -335,6 +350,23 @@ int zMatDecompLQNull(const zMat m, zMat l, zMat q, zMat qnull, zIndex index)
     zMatSetRowSizeNC( q, rank );
   }
   return rank;
+}
+
+/* lower triangular factor of the LQ decomposition based on Householder method without pivoting, where
+ * the orthogonal factor is discarded. the unit normal vector of each reflection is stored in the trailing
+ * part of the reflected row itself, which is overwritten after the reflection is applied to the following
+ * rows, so that no workspace is needed. */
+zMat zMatDecompLQ_LDST(zMat m)
+{
+  double scale;
+  int i, k;
+
+  scale = _zMatScalePow2( m );
+  k = zMatMinSizeNC( m );
+  for( i=0; i<k; i++ )
+    _zMatHouseholderRowR( m, i, i, &zMatElemNC(m,i,i), i+1, zMatRowSizeNC(m)-1 );
+  zMatMulDRC( m, scale );
+  return m;
 }
 
 /* QR decomposition. */

@@ -950,10 +950,7 @@ int zMatSVD(const zMat m, zMat u, zVec sv, zMat v)
   for( i=0; i<k; i++ ){
     nu = zMatRowBufNC( hv, i ) + i;
     if( r <= c ){ /* the i-th row is mapped to s e_i from the right side */
-      if( !_zMatHouseholderUnitNormal( zMatRowBufNC(a,i)+i, c-i, nu, &d ) ) continue;
-      if( i < r-1 ) _zMatHouseholderR( a, nu, c-i, i, i+1, r-1 );
-      zMatSetElemNC( a, i, i, d );
-      for( j=i+1; j<c; j++ ) zMatSetElemNC( a, i, j, 0 );
+      _zMatHouseholderRowR( a, i, i, nu, i+1, r-1 );
     } else{ /* the i-th column is mapped to s e_i from the left side */
       for( j=i; j<r; j++ ) zVecSetElemNC( w, j, zMatElemNC(a,j,i) );
       if( !_zMatHouseholderUnitNormal( zVecBuf(w)+i, r-i, nu, &d ) ) continue;
@@ -1048,4 +1045,45 @@ double zMatCondNum(const zMat m)
   c = rank > 0 && rank == zMatMinSizeNC(m) ? zVecElemNC(sv,0) / zVecElemNC(sv,rank-1) : HUGE_VAL;
   zVecFree( sv );
   return c;
+}
+
+/* volume of the parallelotope spanned by the row vectors of a matrix. (destructive)
+ * each row is exactly scaled by a power of two so that its absolute maximum component is in [1,2), since
+ * the volume is proportional to the scale of each row. it prevents rows of small scales from underflowing
+ * in the uniform scaling of the whole matrix in zMatDecompLQ_LDST(). the volume of the scaled rows is the
+ * product of the absolute values of the diagonal components of the lower triangular factor of the LQ
+ * decomposition, which is multiplied in the form of a mantissa and an exponent of two to avoid overflow
+ * and underflow in the course of the multiplication. */
+double zMatRowVolumeDST(zMat m)
+{
+  double v = 1, s;
+  int i, e, exponent = 0;
+
+  if( zMatRowSizeNC(m) > zMatColSizeNC(m) ) return 0; /* the row vectors are linearly dependent */
+  for( i=0; i<zMatRowSizeNC(m); i++ ){
+    s = zRawVecAbsMaxPow2( zMatRowBufNC(m,i), zMatColSizeNC(m) );
+    if( s == 0 || !_zIsFinite( s ) ) return s; /* a zero row, or a non-finite component */
+    zRawVecDivDRC( zMatRowBufNC(m,i), s, zMatColSizeNC(m) );
+    frexp( s, &e );
+    exponent += e - 1; /* s = 2^(e-1) */
+  }
+  zMatDecompLQ_LDST( m );
+  for( i=0; i<zMatRowSizeNC(m); i++ ){
+    if( ( v *= fabs( zMatElemNC(m,i,i) ) ) == 0 ) return 0;
+    v = frexp( v, &e );
+    exponent += e;
+  }
+  return ldexp( v, exponent );
+}
+
+/* volume of the parallelotope spanned by the row vectors of a matrix. */
+double zMatRowVolume(const zMat m)
+{
+  zMat mcp;
+  double v;
+
+  if( !( mcp = zMatClone( m ) ) ) return NAN;
+  v = zMatRowVolumeDST( mcp );
+  zMatFree( mcp );
+  return v;
 }

@@ -1,3 +1,8 @@
+2026.12.09. Added tests of zMatDecompLQ_LDST, zMatRowVolume and zMatRowVolumeDST. [test]
+2026.12.09. Added zMatRowVolume and zMatRowVolumeDST to compute the volume spanned by the row vectors of a matrix. [zm_mat_eig]
+2026.12.09. Added zMatDecompLQ_LDST to transform a matrix to the lower triangular factor of the LQ decomposition destructively. [zm_mat_decomp_lq]
+2026.12.09. Added _zMatHouseholderRowR to map a row to the first axis by a Householder reflection. [zm_mat_decomp_lq, zm_mat_eig]
+2026.12.09. Modified _zMatHouseholderUnitNormal to accept the same array for the input vector and the unit normal vector. [zm_mat_decomp_lq]
 2026.12.09. Modified ode_test to compute the binary logarithm by log instead of log2. [test]
 2026.12.09. Fixed _zGNGEdgeDataFPrint and _zGNGUnitFPrint to cast the pointers to units to the void pointer. [zm_gng]
 2026.12.09. Modified _zODEUpdateERK not to initialize a struct by non-constant values. [zm_ode_erk]

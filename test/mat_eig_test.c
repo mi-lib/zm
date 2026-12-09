@@ -1308,6 +1308,143 @@ void assert_mat_svd_minmax(void)
   zAssert( zMatSingularValueMax & zMatSingularValueMin, result );
 }
 
+/* sum of the squares of the r x r minors of an r x c matrix (r=2,3), which is the squared volume by
+ * the Cauchy-Binet formula. */
+double row_volume_cauchy_binet_sqr(zMat m)
+{
+  zMat minor;
+  double s = 0, d;
+  int c[3], i, k, r;
+
+  r = zMatRowSizeNC(m);
+  minor = zMatAllocSqr( r );
+  for( c[0]=0; c[0]<zMatColSizeNC(m); c[0]++ )
+    for( c[1]=c[0]+1; c[1]<zMatColSizeNC(m); c[1]++ )
+      for( c[2]=( r > 2 ? c[1]+1 : zMatColSizeNC(m)-1 ); c[2]<zMatColSizeNC(m); c[2]++ ){
+        for( i=0; i<r; i++ )
+          for( k=0; k<r; k++ ) zMatSetElemNC( minor, i, k, zMatElemNC(m,i,c[k]) );
+        d = zMatDet( minor );
+        s += d * d;
+      }
+  zMatFree( minor );
+  return s;
+}
+
+void assert_mat_row_volume(void)
+{
+  zMat m, mcp, u, v, q;
+  double sv[6], vol, ref, norm;
+  int i, j, k, r, c, t, e;
+  bool result_det = true, result_sv = true, result_scale = true, result_cb = true, result_inv = true, result_dst = true, result_deg = true;
+
+  for( t=0; t<N; t++ ){
+    /* square matrices */
+    r = zRandI( 1, 8 );
+    m = zMatAllocSqr( r );
+    zMatRandUniform( m, -1, 1 );
+    vol = zMatRowVolume( m );
+    ref = fabs( zMatDet( m ) );
+    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+      eprintf( "%d x %d: volume = %.17g, |det| = %.17g\n", r, r, vol, ref );
+      result_det = false;
+    }
+    zMatFree( m );
+    /* products of singular values */
+    r = zRandI( 1, 6 );
+    c = zRandI( r, 10 );
+    m = zMatAlloc( r, c );
+    u = zMatAllocSqr( r );
+    v = zMatAllocSqr( c );
+    rand_orthogonal( u );
+    rand_orthogonal( v );
+    norm = pow( 10, zRandI( -40, 40 ) ); /* the scale of the whole matrix */
+    for( k=0; k<r; k++ ) sv[k] = norm * pow( 10, zRandF( -2, 2 ) );
+    for( i=0; i<r; i++ )
+      for( j=0; j<c; j++ ){
+        for( vol=0, k=0; k<r; k++ ) vol += zMatElemNC(u,i,k) * sv[k] * zMatElemNC(v,k,j);
+        zMatSetElemNC( m, i, j, vol );
+      }
+    for( ref=1, k=0; k<r; k++ ) ref *= sv[k];
+    vol = zMatRowVolume( m );
+    if( !( fabs( vol - ref ) <= 1.0e-10 * ref ) ){
+      eprintf( "%d x %d: volume = %.17g, product of singular values = %.17g\n", r, c, vol, ref );
+      result_sv = false;
+    }
+    zMatFreeAtOnce( 3, m, u, v );
+    /* rows of extremely different scales, exactly scaled by powers of two */
+    r = zRandI( 2, 6 );
+    c = zRandI( r, 10 );
+    m = zMatAlloc( r, c );
+    zMatRandUniform( m, -1, 1 );
+    ref = zMatRowVolume( m );
+    for( e=0, i=0; i<r; i++ ){
+      k = i % 2 == 0 ? zRandI( 600, 700 ) : -zRandI( 600, 700 );
+      if( i == r-1 ) k = _zLimit( -e, -700, 700 ); /* the volume is kept representable */
+      zRawVecMulDRC( zMatRowBufNC(m,i), ldexp( 1, k ), c );
+      e += k;
+    }
+    ref = ldexp( ref, e );
+    vol = zMatRowVolume( m );
+    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+      eprintf( "%d x %d: volume = %.17g, expected = %.17g (2^%d)\n", r, c, vol, ref, e );
+      result_scale = false;
+    }
+    zMatFree( m );
+    /* Cauchy-Binet formula */
+    r = zRandI( 2, 3 );
+    c = zRandI( r, 6 );
+    m = zMatAlloc( r, c );
+    zMatRandUniform( m, -1, 1 );
+    vol = zMatRowVolume( m );
+    ref = sqrt( row_volume_cauchy_binet_sqr( m ) );
+    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+      eprintf( "%d x %d: volume = %.17g, by Cauchy-Binet = %.17g\n", r, c, vol, ref );
+      result_cb = false;
+    }
+    zMatFree( m );
+    /* invariance against swaps of rows and orthogonal transformations from the right side */
+    r = zRandI( 2, 6 );
+    c = zRandI( r, 10 );
+    m = zMatAlloc( r, c );
+    mcp = zMatAlloc( r, c );
+    q = zMatAllocSqr( c );
+    zMatRandUniform( m, -1, 1 );
+    rand_orthogonal( q );
+    ref = zMatRowVolume( m );
+    zMulMatMatNC( m, q, mcp );
+    zMatSwapRowNC( mcp, 0, r-1 );
+    vol = zMatRowVolume( mcp );
+    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+      eprintf( "%d x %d: volume = %.17g, after transformation = %.17g\n", r, c, ref, vol );
+      result_inv = false;
+    }
+    /* destructive version */
+    zMatCopyNC( m, mcp );
+    if( zMatRowVolumeDST( mcp ) != ref ) result_dst = false;
+    zMatFreeAtOnce( 3, m, mcp, q );
+  }
+  /* row-long, rank-deficient and zero matrices */
+  m = zMatAlloc( 4, 3 );
+  zMatRandUniform( m, -1, 1 );
+  if( zMatRowVolume( m ) != 0 ) result_deg = false;
+  zMatFree( m );
+  m = zMatAlloc( 3, 5 );
+  zMatRandUniform( m, -1, 1 );
+  for( j=0; j<5; j++ ) zMatSetElemNC( m, 2, j, zMatElemNC(m,0,j) - 2 * zMatElemNC(m,1,j) );
+  for( norm=1, i=0; i<3; i++ ) norm *= zRawVecNorm( zMatRowBufNC(m,i), 5 );
+  if( !( zMatRowVolume( m ) <= 1.0e-14 * norm ) ) result_deg = false;
+  zMatZero( m );
+  if( zMatRowVolume( m ) != 0 ) result_deg = false;
+  zMatFree( m );
+  zAssert( zMatRowVolume (absolute determinants of square matrices), result_det );
+  zAssert( zMatRowVolume (products of singular values), result_sv );
+  zAssert( zMatRowVolume (rows of extremely different scales), result_scale );
+  zAssert( zMatRowVolume (Cauchy-Binet formula), result_cb );
+  zAssert( zMatRowVolume (invariance against row swaps and orthogonal transformations), result_inv );
+  zAssert( zMatRowVolumeDST, result_dst );
+  zAssert( zMatRowVolume (row-long, rank-deficient and zero matrices), result_deg );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
@@ -1331,5 +1468,6 @@ int main(int argc, char *argv[])
   assert_mat_eig_power();
   assert_mat_eig_power_reproducible();
   assert_mat_singular_value();
+  assert_mat_row_volume();
   return 0;
 }

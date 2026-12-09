@@ -984,6 +984,57 @@ bool assert_mat_decomp_lucp(int rowsize, int colsize, int n)
   return result;
 }
 
+/* the lower triangular factor l of m = l q satisfies l l^T = m m^T, as q is orthogonal. */
+bool check_mat_decomp_lq_l(zMat m, double tol)
+{
+  zMat l;
+  double norm2 = 0, d, s;
+  int i, j, k;
+  bool result = true;
+
+  l = zMatClone( m );
+  zMatDecompLQ_LDST( l );
+  for( i=0; i<zMatRowSizeNC(m); i++ ){
+    for( j=i+1; j<zMatColSizeNC(m); j++ )
+      if( zMatElemNC(l,i,j) != 0 ) result = false;
+    if( ( d = zRawVecSqrNorm( zMatRowBufNC(m,i), zMatColSizeNC(m) ) ) > norm2 ) norm2 = d;
+  }
+  for( i=0; i<zMatRowSizeNC(m); i++ )
+    for( j=0; j<=i; j++ ){
+      for( s=0, k=0; k<zMatColSizeNC(m); k++ )
+        s += zMatElemNC(l,i,k) * zMatElemNC(l,j,k) - zMatElemNC(m,i,k) * zMatElemNC(m,j,k);
+      if( fabs( s ) > tol * norm2 ) result = false;
+    }
+  zMatFree( l );
+  return result;
+}
+
+bool assert_mat_decomp_lq_l(int n)
+{
+  const double scale[] = { 1.0e-150, 1.0, 1.0e150 };
+  const int size[][2] = { { 5, 8 }, { 8, 5 }, { 8, 8 }, { 1, 8 }, { 8, 1 } };
+  zMat m;
+  int i, ks, kz;
+  bool result = true;
+
+  for( kz=0; kz<(int)( sizeof(size)/sizeof(size[0]) ); kz++ ){
+    m = zMatAlloc( size[kz][0], size[kz][1] );
+    for( i=0; i<n; i++ )
+      for( ks=0; ks<(int)( sizeof(scale)/sizeof(double) ); ks++ ){
+        zMatRandUniform( m, -scale[ks], scale[ks] );
+        if( !check_mat_decomp_lq_l( m, 1.0e-13 ) ) result = false;
+      }
+    if( zMatRowSizeNC(m) >= 3 ){
+      generate_matrix_nearly_dependent_row( m, 0 ); /* dependent rows */
+      if( !check_mat_decomp_lq_l( m, 1.0e-13 ) ) result = false;
+    }
+    zMatZero( m );
+    if( !check_mat_decomp_lq_l( m, 0 ) ) result = false;
+    zMatFree( m );
+  }
+  return result;
+}
+
 int main(void)
 {
   const int size_large = 8;
@@ -1022,6 +1073,7 @@ int main(void)
   zAssert( zMatDecompLQFull + zMatDecompLQNull (scale-independent rank detection), assert_mat_decomp_lq_full_scale() );
   zAssert( zMatDecompLQNull (5x8), assert_mat_decomp_lq_nullspace( size_small, size_large, rank, n ) );
   zAssert( zMatDecompLQNull (8x5), assert_mat_decomp_lq_nullspace( size_large, size_small, rank, n ) );
+  zAssert( zMatDecompLQ_LDST, assert_mat_decomp_lq_l( n ) );
   zAssert( zMatDecompQR (5x8), assert_mat_decomp_qr( size_small, size_large, size_small, n ) );
   zAssert( zMatDecompQR (8x5), assert_mat_decomp_qr( size_large, size_small, size_small, n ) );
   return 0;

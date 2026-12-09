@@ -209,6 +209,28 @@ __ZM_EXPORT double zMatSingularValueMax(const zMat m);
 __ZM_EXPORT double zMatSingularValueMin(const zMat m);
 __ZM_EXPORT double zMatCondNum(const zMat m);
 
+/*! \brief volume spanned by the row vectors of a matrix.
+ *
+ * zMatRowVolume() calculates the volume of the parallelotope spanned by the row vectors of a matrix \a m,
+ * namely, the square root of the determinant of \a m \a m^T. If the row size of \a m is not greater than
+ * the column size, it is the product of the singular values of \a m, which is zero if the row vectors are
+ * linearly dependent. Otherwise, it is zero since the row vectors are always linearly dependent. It is one
+ * if \a m has no rows. It is computed from the lower triangular factor of the LQ decomposition by
+ * zMatDecompLQ_LDST() instead of the determinant of \a m \a m^T, the condition number of which is the
+ * square of that of \a m.
+ * zMatRowVolumeDST() does the same computation with zMatRowVolume() without allocating internal memory,
+ * where \a m is destroyed.
+ *
+ * The volume for a Jacobian matrix of a robot is known as the manipulability:
+ *  T. Yoshikawa, Manipulability of Robotic Mechanisms, The International Journal of Robotics Research,
+ *  4(2):3-9, 1985.
+ * \return
+ * zMatRowVolume() and zMatRowVolumeDST() return the volume. zMatRowVolume() returns NaN if it fails to
+ * allocate internal memory.
+ */
+__ZM_EXPORT double zMatRowVolumeDST(zMat m);
+__ZM_EXPORT double zMatRowVolume(const zMat m);
+
 __END_DECLS
 
 #endif /* __ZM_MAT_EIG_H__ */
