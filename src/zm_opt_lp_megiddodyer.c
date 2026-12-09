@@ -30,99 +30,219 @@ static bool _zLPMegiddoDyerConstraintIntersection(const zLPMegiddoDyerConstraint
   return true;
 }
 
-/* list of inequality constraints. */
-
-static double _zLPMegiddoDyerConstraintListVal(const zLPMegiddoDyerConstraintList *list, double x, bool (* cmp)(double,double), double val_init)
-{
-  zLPMegiddoDyerConstraintListCell *cp;
-  double val, tmp;
-
-  val = val_init;
-  zListForEach( list, cp )
-    if( cmp( ( tmp = _zLPMegiddoDyerConstraintVal( &cp->data, x ) ), val ) ) val = tmp;
-  return val;
-}
-
 /* magnitude of the terms of a boundary line at x, to which round-off errors of the value are proportional. */
 static double _zLPMegiddoDyerConstraintScale(const zLPMegiddoDyerConstraint *constraint, double x)
 {
   return fabs( constraint->m * x ) + fabs( constraint->y0 );
 }
 
-static double _zLPMegiddoDyerConstraintListValGrad(const zLPMegiddoDyerConstraintList *list, double x, bool (* cmp)(double,double), double val_init, double *m_min, double *m_max)
+/* array of pointers to inequality constraints.
+ * zLPMegiddoDyerSolve() and zLPMegiddoDyerSolveDirect() work on arrays of pointers to the constraints
+ * in the lists of a problem, from which redundant constraints are removed, so that the problem is kept. */
+
+static double _zLPMegiddoDyerConstraintArrayVal(const zLPMegiddoDyerConstraint **c, int n, double x, bool (* cmp)(double,double), double val_init)
 {
-  zLPMegiddoDyerConstraintListCell *cp;
+  double val, tmp;
+  int i;
+
+  val = val_init;
+  for( i=0; i<n; i++ )
+    if( cmp( ( tmp = _zLPMegiddoDyerConstraintVal( c[i], x ) ), val ) ) val = tmp;
+  return val;
+}
+
+static double _zLPMegiddoDyerConstraintArrayValGrad(const zLPMegiddoDyerConstraint **c, int n, double x, bool (* cmp)(double,double), double val_init, double *m_min, double *m_max)
+{
   double val, tmp, scale, val_scale = 0;
+  int i;
 
   *m_min = HUGE_VAL;
   *m_max =-HUGE_VAL;
   val = val_init;
-  zListForEach( list, cp ){
-    tmp = _zLPMegiddoDyerConstraintVal( &cp->data, x );
-    scale = _zLPMegiddoDyerConstraintScale( &cp->data, x );
+  for( i=0; i<n; i++ ){
+    tmp = _zLPMegiddoDyerConstraintVal( c[i], x );
+    scale = _zLPMegiddoDyerConstraintScale( c[i], x );
     /* boundaries are regarded as active at the same time if their values coincide within the
      * tolerance relative to their magnitudes, since a steep boundary amplifies round-off errors. */
     if( zEqual( tmp, val, zTOL * ( 1 + _zMax( scale, val_scale ) ) ) ){
-      if( cp->data.m > *m_max ) *m_max = cp->data.m;
-      if( cp->data.m < *m_min ) *m_min = cp->data.m;
+      if( c[i]->m > *m_max ) *m_max = c[i]->m;
+      if( c[i]->m < *m_min ) *m_min = c[i]->m;
     } else
     if( cmp( tmp, val ) ){
       val = tmp;
       val_scale = scale;
-      *m_min = *m_max = cp->data.m;
+      *m_min = *m_max = c[i]->m;
     }
   }
   return val;
 }
 
-/* list of pairs of linear inequality constraints. */
-
-static bool _zLPMegiddoDyerConstraintPairListCreate(zLPMegiddoDyerConstraintPairList *pairlist, zLPMegiddoDyerConstraintPtrList *constraintpool, zLPMegiddoDyerConstraintList *constraintlist, bool (* discard_rule)(double,double))
+/* check if a point (x,y) satisfies all constraints in an array, where sgn=1 for upperbounds
+ * and sgn=-1 for lowerbounds. The tolerance of each constraint is relative to the magnitudes
+ * of the terms, since a steep boundary amplifies round-off errors. */
+static bool _zLPMegiddoDyerConstraintArrayIsFeasible(const zLPMegiddoDyerConstraint **c, int n, double x, double y, double sgn)
 {
-  zLPMegiddoDyerConstraintPtrListCell *cpp1, *cpp2;
-  zLPMegiddoDyerConstraintPairListCell *pp;
-  double x, y;
+  int i;
 
-  while( zListSize(constraintpool) >= 2 ){
-    zListDeleteHead( constraintpool, &cpp1 );
-    zListDeleteHead( constraintpool, &cpp2 );
-    if( !_zLPMegiddoDyerConstraintIntersection( &cpp1->data->data, &cpp2->data->data, &x, &y ) ){
-      if( !discard_rule( cpp1->data->data.y0, cpp2->data->data.y0 ) )
-        zSwap( zLPMegiddoDyerConstraintPtrListCell*, cpp1, cpp2 ); /* cpp1 -> to discard, cpp2 -> to revert */
-      zListPurge( constraintlist, cpp1->data );
-      free( cpp1->data );
-      free( cpp1 );
-      zListInsertHead( constraintpool, cpp2 );
-      continue;
-    }
-    if( !( pp = zAlloc( zLPMegiddoDyerConstraintPairListCell, 1 ) ) ){
-      ZALLOCERROR();
-      /* push back cells in order to avoid memory-leakage */
-      zListInsertHead( constraintpool, cpp1 );
-      zListInsertHead( constraintpool, cpp2 );
-      return false;
-    }
-    pp->data.cp1 = cpp1;
-    pp->data.cp2 = cpp2;
-    pp->data.x = x;
-    pp->data.y = y;
-    zListInsertHead( pairlist, pp );
-  }
-  return zListSize(pairlist);
+  for( i=0; i<n; i++ )
+    if( sgn * ( y - _zLPMegiddoDyerConstraintVal( c[i], x ) ) > zTOL * ( 1 + _zLPMegiddoDyerConstraintScale( c[i], x ) ) ) return false;
+  return true;
 }
 
-ZEDA_DEF_LIST_QUICKSORT( zLPMegiddoDyerConstraintPairList, zLPMegiddoDyerConstraintPairListCell )
-
-static int _zLPMegiddoDyerConstraintPairCompare(zLPMegiddoDyerConstraintPairListCell *c1, zLPMegiddoDyerConstraintPairListCell *c2, void *dummy)
+/* the constraint of a pair (c1,c2) to be kept in the region on the right (to_right=true) or left
+ * (to_right=false) of their intersection, where the other is redundant. cmp is zIsGreater for
+ * upperbounds and zIsLess for lowerbounds. */
+static const zLPMegiddoDyerConstraint *_zLPMegiddoDyerConstraintPairRemain(const zLPMegiddoDyerConstraint *c1, const zLPMegiddoDyerConstraint *c2, bool to_right, bool (* cmp)(double,double))
 {
-  if( c1->data.x > c2->data.x ) return 1;
-  if( c1->data.x < c2->data.x ) return -1;
+  return ( to_right ? cmp( c1->m, c2->m ) : cmp( c2->m, c1->m ) ) ? c2 : c1;
+}
+
+/* make pairs of constraints in an array c of n constraints, which are put as (c[0],c[1]), (c[2],c[3]), ...
+ * at the head of the array, and the x-coordinates of their intersections are put to pair_x. A pair of
+ * parallel constraints and a pair intersecting outside of the region (x_min,x_max) are resolved at once
+ * by discarding the redundant one, and the other is paired again. A discarded constraint is replaced by
+ * the last one in the array. cmp is zIsGreater for upperbounds and zIsLess for lowerbounds.
+ * It returns the number of pairs. At most one constraint remains unpaired. */
+static int _zLPMegiddoDyerConstraintArrayPair(const zLPMegiddoDyerConstraint **c, int *n, double *pair_x, double x_min, double x_max, bool (* cmp)(double,double))
+{
+  int i, np = 0;
+  double x, y;
+
+  while( *n - ( i = 2 * np ) >= 2 ){
+    if( !_zLPMegiddoDyerConstraintIntersection( c[i], c[i+1], &x, &y ) ){
+      if( cmp( c[i]->y0, c[i+1]->y0 ) ) c[i] = c[i+1];
+    } else
+    if( x <= x_min ){
+      c[i] = _zLPMegiddoDyerConstraintPairRemain( c[i], c[i+1], true, cmp );
+    } else
+    if( x >= x_max ){
+      c[i] = _zLPMegiddoDyerConstraintPairRemain( c[i], c[i+1], false, cmp );
+    } else{
+      pair_x[np++] = x;
+      continue;
+    }
+    c[i+1] = c[--(*n)];
+  }
+  return np;
+}
+
+/* discard the redundant constraint of each pair intersecting on the left (to_right=true) or right
+ * (to_right=false) of xm, and dissolve all pairs. */
+static void _zLPMegiddoDyerConstraintArrayDiscard(const zLPMegiddoDyerConstraint **c, int *n, int np, const double *pair_x, double xm, bool to_right, bool (* cmp)(double,double))
+{
+  int i, k = 0;
+
+  for( i=0; i<np; i++ ){
+    if( to_right ? pair_x[i] <= xm : pair_x[i] >= xm )
+      c[k++] = _zLPMegiddoDyerConstraintPairRemain( c[2*i], c[2*i+1], to_right, cmp );
+    else{
+      c[k++] = c[2*i];
+      c[k++] = c[2*i+1];
+    }
+  }
+  for( i=2*np; i<*n; i++ ) c[k++] = c[i];
+  *n = k;
+}
+
+/* workspace of Megiddo-Dyer algorithm. */
+typedef struct{
+  const zLPMegiddoDyerConstraint **upperbound;
+  const zLPMegiddoDyerConstraint **lowerbound;
+  int nu; /* number of upperbounds */
+  int nl; /* number of lowerbounds */
+  int npu; /* number of pairs of upperbounds */
+  int npl; /* number of pairs of lowerbounds */
+  double x_min;
+  double x_max;
+  double *pair_x; /* x-coordinates of intersections of pairs of upperbounds followed by those of lowerbounds */
+  double *median_x; /* copy of pair_x to find the median */
+} _zLPMegiddoDyerWork;
+
+/* create a workspace of Megiddo-Dyer algorithm, which has pointers to constraints of a problem. */
+static bool _zLPMegiddoDyerWorkCreate(_zLPMegiddoDyerWork *work, const zLPMegiddoDyer *lp)
+{
+  zLPMegiddoDyerConstraintListCell *cp;
+  int n;
+
+  work->nu = zListSize( &lp->upperbound );
+  work->nl = zListSize( &lp->lowerbound );
+  work->npu = work->npl = 0;
+  work->x_min = lp->x_min;
+  work->x_max = lp->x_max;
+  /* the number of pairs is at most a half of the number of constraints. */
+  n = ( work->nu + work->nl ) / 2 + 1;
+  work->upperbound = zAlloc( const zLPMegiddoDyerConstraint*, work->nu + work->nl + 1 );
+  work->pair_x = zAlloc( double, n );
+  work->median_x = zAlloc( double, n );
+  if( !work->upperbound || !work->pair_x || !work->median_x ){
+    ZALLOCERROR();
+    zFree( work->upperbound );
+    zFree( work->pair_x );
+    zFree( work->median_x );
+    return false;
+  }
+  work->lowerbound = work->upperbound + work->nu;
+  n = 0;
+  zListForEach( &lp->upperbound, cp ) work->upperbound[n++] = &cp->data;
+  n = 0;
+  zListForEach( &lp->lowerbound, cp ) work->lowerbound[n++] = &cp->data;
+  return true;
+}
+
+/* destroy a workspace of Megiddo-Dyer algorithm. */
+static void _zLPMegiddoDyerWorkDestroy(_zLPMegiddoDyerWork *work)
+{
+  zFree( work->upperbound );
+  zFree( work->pair_x );
+  zFree( work->median_x );
+}
+
+static double _zLPMegiddoDyerWorkLowerboundVal(const _zLPMegiddoDyerWork *work, double x)
+{
+  return _zLPMegiddoDyerConstraintArrayVal( work->lowerbound, work->nl, x, zIsGreater,-HUGE_VAL );
+}
+static double _zLPMegiddoDyerWorkUpperboundValGrad(const _zLPMegiddoDyerWork *work, double x, double *m_min, double *m_max)
+{
+  return _zLPMegiddoDyerConstraintArrayValGrad( work->upperbound, work->nu, x, zIsLess, HUGE_VAL, m_min, m_max );
+}
+static double _zLPMegiddoDyerWorkLowerboundValGrad(const _zLPMegiddoDyerWork *work, double x, double *m_min, double *m_max)
+{
+  return _zLPMegiddoDyerConstraintArrayValGrad( work->lowerbound, work->nl, x, zIsGreater,-HUGE_VAL, m_min, m_max );
+}
+
+/* make pairs of upperbounds and lowerbounds. */
+static void _zLPMegiddoDyerWorkPair(_zLPMegiddoDyerWork *work)
+{
+  work->npu = _zLPMegiddoDyerConstraintArrayPair( work->upperbound, &work->nu, work->pair_x, work->x_min, work->x_max, zIsGreater );
+  work->npl = _zLPMegiddoDyerConstraintArrayPair( work->lowerbound, &work->nl, work->pair_x + work->npu, work->x_min, work->x_max, zIsLess );
+}
+
+/* comparison of x-coordinates of intersections of pairs for the median selection. */
+static int _zLPMegiddoDyerCompareX(void *x1, void *x2, void *dummy)
+{
+  if( *(double *)x1 > *(double *)x2 ) return 1;
+  if( *(double *)x1 < *(double *)x2 ) return -1;
   return 0;
 }
 
-static zLPMegiddoDyerConstraintPairListCell *_zLPMegiddoDyerConstraintPairListMedian(zLPMegiddoDyerConstraintPairList *pairlist)
+/* the median of x-coordinates of intersections of all pairs of upperbounds and lowerbounds.
+ * zQuickMedian() takes linear time also for values sorted in advance or in a V-shape, which come
+ * from constraints along the boundary of a convex polygon. */
+static double _zLPMegiddoDyerWorkPairMedian(_zLPMegiddoDyerWork *work)
 {
-  return zLPMegiddoDyerConstraintPairListQuickMedian( pairlist, _zLPMegiddoDyerConstraintPairCompare, NULL );
+  int n;
+
+  memcpy( work->median_x, work->pair_x, sizeof(double) * ( n = work->npu + work->npl ) );
+  return *(double *)zQuickMedian( work->median_x, n, sizeof(double), _zLPMegiddoDyerCompareX, NULL );
+}
+
+/* discard redundant constraints of pairs intersecting on the left (to_right=true) or right
+ * (to_right=false) of xm, and dissolve all pairs. */
+static void _zLPMegiddoDyerWorkDiscard(_zLPMegiddoDyerWork *work, double xm, bool to_right)
+{
+  _zLPMegiddoDyerConstraintArrayDiscard( work->upperbound, &work->nu, work->npu, work->pair_x, xm, to_right, zIsGreater );
+  _zLPMegiddoDyerConstraintArrayDiscard( work->lowerbound, &work->nl, work->npl, work->pair_x + work->npu, xm, to_right, zIsLess );
+  work->npu = work->npl = 0;
 }
 
 #define ZM_LP_MEGIDDO_DYER_X_POSITIVE_BOUNDED 0x01
@@ -136,10 +256,6 @@ void zLPMegiddoDyerInit(zLPMegiddoDyer *lp)
 {
   zListInit( &lp->upperbound );
   zListInit( &lp->lowerbound );
-  zListInit( &lp->upperboundpool );
-  zListInit( &lp->lowerboundpool );
-  zListInit( &lp->upperboundpair );
-  zListInit( &lp->lowerboundpair );
   lp->cost_c1 = lp->cost_c2 = 0;
   lp->x_min =-HUGE_VAL;
   lp->x_max = HUGE_VAL;
@@ -148,27 +264,11 @@ void zLPMegiddoDyerInit(zLPMegiddoDyer *lp)
   lp->feasibility_flag = 0;
 }
 
-/* destroy a list of pairs of constraints, including the pointer cells held by the pairs. */
-static void _zLPMegiddoDyerConstraintPairListDestroy(zLPMegiddoDyerConstraintPairList *pairlist)
-{
-  zLPMegiddoDyerConstraintPairListCell *pp;
-
-  zListForEach( pairlist, pp ){
-    free( pp->data.cp1 );
-    free( pp->data.cp2 );
-  }
-  zListDestroy( zLPMegiddoDyerConstraintPairListCell, pairlist );
-}
-
 /* destroy properties for Megiddo-Dyer algorithm. */
 void zLPMegiddoDyerDestroy(zLPMegiddoDyer *lp)
 {
   zListDestroy( zLPMegiddoDyerConstraintListCell, &lp->upperbound );
   zListDestroy( zLPMegiddoDyerConstraintListCell, &lp->lowerbound );
-  zListDestroy( zLPMegiddoDyerConstraintPtrListCell, &lp->upperboundpool );
-  zListDestroy( zLPMegiddoDyerConstraintPtrListCell, &lp->lowerboundpool );
-  _zLPMegiddoDyerConstraintPairListDestroy( &lp->upperboundpair );
-  _zLPMegiddoDyerConstraintPairListDestroy( &lp->lowerboundpair );
 }
 
 /* set coefficients of cost function for Megiddo-Dyer algorithm. */
@@ -182,7 +282,7 @@ bool zLPMegiddoDyerSetCostCoefficient(zLPMegiddoDyer *lp, double c1, double c2)
   return true;
 }
 
-static double _zLPMegiddoDyerXYToX2(zLPMegiddoDyer *lp, double x, double y)
+static double _zLPMegiddoDyerXYToX2(const zLPMegiddoDyer *lp, double x, double y)
 {
   return ( y - lp->cost_c1 * x ) / lp->cost_c2;
 }
@@ -191,7 +291,6 @@ static double _zLPMegiddoDyerXYToX2(zLPMegiddoDyer *lp, double x, double y)
 bool zLPMegiddoDyerAddConstraint(zLPMegiddoDyer *lp, double a1, double a2, double b)
 {
   zLPMegiddoDyerConstraintListCell *cp;
-  zLPMegiddoDyerConstraintPtrListCell *cpp;
   double x_tmp;
 
   if( zIsTiny( a2 ) ){
@@ -219,27 +318,20 @@ bool zLPMegiddoDyerAddConstraint(zLPMegiddoDyer *lp, double a1, double a2, doubl
     ZRUNERROR( ZM_ERR_OPT_LP2_INVALID_COSTFUNC );
     return false;
   }
-  cp  = zAlloc( zLPMegiddoDyerConstraintListCell, 1 );
-  cpp = zAlloc( zLPMegiddoDyerConstraintPtrListCell, 1 );
-  if( !cp || !cpp ){
+  if( !( cp = zAlloc( zLPMegiddoDyerConstraintListCell, 1 ) ) ){
     ZALLOCERROR();
-    free( cp );
-    free( cpp );
     return false;
   }
-  cpp->data = cp;
   a2 /= lp->cost_c2;
   if( !zIsTiny( cp->data.m = lp->cost_c1 - a1 / a2 ) )
     lp->feasibility_flag |= ZM_LP_MEGIDDO_DYER_DETERMINATE;
   cp->data.y0 = b / a2;
   if( a2 > 0 ){
     zListInsertHead( &lp->upperbound, cp );
-    zListInsertHead( &lp->upperboundpool, cpp );
     if( cp->data.m > lp->mu_max ) lp->mu_max = cp->data.m;
     if( cp->data.m < lp->mu_min ) lp->mu_min = cp->data.m;
   } else{
     zListInsertHead( &lp->lowerbound, cp );
-    zListInsertHead( &lp->lowerboundpool, cpp );
     if( cp->data.m > lp->ml_max ) lp->ml_max = cp->data.m;
     if( cp->data.m < lp->ml_min ) lp->ml_min = cp->data.m;
   }
@@ -255,29 +347,18 @@ bool zLPMegiddoDyerAddConstraint(zLPMegiddoDyer *lp, double a1, double a2, doubl
   return true;
 }
 
-static double _zLPMegiddoDyerLowerboundVal(const zLPMegiddoDyer *lp, double x )
-{
-  return _zLPMegiddoDyerConstraintListVal( &lp->lowerbound, x, zIsGreater,-HUGE_VAL );
-}
-static double _zLPMegiddoDyerUpperboundValGrad(const zLPMegiddoDyer *lp, double x, double *m_min, double *m_max)
-{
-  return _zLPMegiddoDyerConstraintListValGrad( &lp->upperbound, x, zIsLess, HUGE_VAL, m_min, m_max );
-}
-static double _zLPMegiddoDyerLowerboundValGrad(const zLPMegiddoDyer *lp, double x, double *m_min, double *m_max)
-{
-  return _zLPMegiddoDyerConstraintListValGrad( &lp->lowerbound, x, zIsGreater,-HUGE_VAL, m_min, m_max );
-}
-
-static bool _zLPMegiddoDyerCreateUpperboundPairList(zLPMegiddoDyer *lp)
-{
-  return _zLPMegiddoDyerConstraintPairListCreate( &lp->upperboundpair, &lp->upperboundpool, &lp->upperbound, zIsGreater );
-}
-static bool _zLPMegiddoDyerCreateLowerboundPairList(zLPMegiddoDyer *lp)
-{
-  return _zLPMegiddoDyerConstraintPairListCreate( &lp->lowerboundpair, &lp->lowerboundpool, &lp->lowerbound, zIsLess );
-}
-
 #if DEBUG == 1 /* -v-v-v- for debug -v-v-v- */
+
+static double _zLPMegiddoDyerConstraintListVal(const zLPMegiddoDyerConstraintList *list, double x, bool (* cmp)(double,double), double val_init)
+{
+  zLPMegiddoDyerConstraintListCell *cp;
+  double val, tmp;
+
+  val = val_init;
+  zListForEach( list, cp )
+    if( cmp( ( tmp = _zLPMegiddoDyerConstraintVal( &cp->data, x ) ), val ) ) val = tmp;
+  return val;
+}
 
 static void _zLPMegiddoDyerOutputBoundaryLine(FILE *fp, zLPMegiddoDyerConstraint *constraint, double x_left, double x_right, double y_bottom, double y_top)
 {
@@ -329,32 +410,6 @@ static void _zLPMegiddoDyerOutputBoundary(zLPMegiddoDyer *lp, double x_left, dou
   _zLPMegiddoDyerOutputBoundaryFunc( &lp->lowerbound, x_left, x_right, div, zIsGreater,-HUGE_VAL, "lb" );
 }
 
-static void _zLPMegiddoDyerOutputBoundaryPair(zLPMegiddoDyerConstraintPairList *pairlist, double x_left, double x_right, double y_bottom, double y_top, const char *filename)
-{
-  zLPMegiddoDyerConstraintPairListCell *cp;
-  FILE *fp;
-
-  if( zListIsEmpty( pairlist ) ) return;
-  fp = fopen( filename, "w" );
-  zListForEach( pairlist, cp ){
-    _zLPMegiddoDyerOutputBoundaryLine( fp, &cp->data.cp1->data->data, x_left, x_right, y_bottom, y_top );
-    _zLPMegiddoDyerOutputBoundaryLine( fp, &cp->data.cp2->data->data, x_left, x_right, y_bottom, y_top );
-  }
-  fclose( fp );
-}
-
-static void _zLPMegiddoDyerOutputIntersection(zLPMegiddoDyerConstraintPairList *pairlist, const char *filename)
-{
-  zLPMegiddoDyerConstraintPairListCell *cp;
-  FILE *fp;
-
-  if( zListIsEmpty( pairlist ) ) return;
-  fp = fopen( filename, "w" );
-  zListForEach( pairlist, cp )
-    fprintf( fp, "%g %g\n", cp->data.x, cp->data.y );
-  fclose( fp );
-}
-
 static void _zLPMegiddoDyerOutputPoint(double x, double y, const char *filename)
 {
   FILE *fp;
@@ -381,197 +436,126 @@ static void _zLPMegiddoDyerOutputValGrad(double x, double y, double m_min, doubl
 
 #endif /* DEBUG */ /* -^-^-^- for debug -^-^-^- */
 
-/* check if a point (x,y) satisfies all constraints in a list, where sgn=1 for upperbounds
- * and sgn=-1 for lowerbounds. The tolerance of each constraint is relative to the magnitudes
- * of the terms, since a steep boundary amplifies round-off errors. */
-static bool _zLPMegiddoDyerConstraintListIsFeasible(const zLPMegiddoDyerConstraintList *list, double x, double y, double sgn)
+static bool _zLPMegiddoDyerWorkXYIsFeasible(const _zLPMegiddoDyerWork *work, double x, double y)
 {
-  zLPMegiddoDyerConstraintListCell *cp;
-
-  zListForEach( list, cp )
-    if( sgn * ( y - _zLPMegiddoDyerConstraintVal( &cp->data, x ) ) > zTOL * ( 1 + _zLPMegiddoDyerConstraintScale( &cp->data, x ) ) ) return false;
-  return true;
+  return x >= work->x_min - zTOL && x <= work->x_max + zTOL &&
+         _zLPMegiddoDyerConstraintArrayIsFeasible( work->upperbound, work->nu, x, y, 1 ) &&
+         _zLPMegiddoDyerConstraintArrayIsFeasible( work->lowerbound, work->nl, x, y, -1 );
 }
 
-static bool _zLPMegiddoDyerXYIsFeasible(const zLPMegiddoDyer *lp, double x, double y)
+static bool _zLPMegiddoDyerTestAndUpdateDirect(const _zLPMegiddoDyerWork *work, double *x, double *y, double test_x, double test_y)
 {
-  return x >= lp->x_min - zTOL && x <= lp->x_max + zTOL &&
-         _zLPMegiddoDyerConstraintListIsFeasible( &lp->upperbound, x, y, 1 ) &&
-         _zLPMegiddoDyerConstraintListIsFeasible( &lp->lowerbound, x, y, -1 );
-}
-
-static bool _zLPMegiddoDyerTestAndUpdateDirect(const zLPMegiddoDyer *lp, double *x, double *y, double test_x, double test_y)
-{
-  if( !_zLPMegiddoDyerXYIsFeasible( lp, test_x, test_y ) || test_y > *y ) return false;
+  if( !_zLPMegiddoDyerWorkXYIsFeasible( work, test_x, test_y ) || test_y > *y ) return false;
   *x = test_x;
   *y = test_y;
   return true;
 }
 
-static bool _zLPMegiddoDyerSolveDirect(const zLPMegiddoDyer *lp, double *x, double *y)
+/* solve a problem directly by checking all intersections of the remaining constraints. */
+static bool _zLPMegiddoDyerSolveDirect(const _zLPMegiddoDyerWork *work, double *x, double *y)
 {
-  zLPMegiddoDyerConstraintListCell *cp1, *cp2;
   double _x, _y;
+  int i, j;
   bool has_solution = false;
 
   *x = NAN;
   *y = HUGE_VAL;
   /* upperbound vs lowerbound */
-  zListForEach( &lp->upperbound, cp1 ){
-    zListForEach( &lp->lowerbound, cp2 ){
-      if( !_zLPMegiddoDyerConstraintIntersection( &cp1->data, &cp2->data, &_x, &_y ) ) continue;
-      if( _zLPMegiddoDyerTestAndUpdateDirect( lp, x, y, _x, _y ) ){
-        has_solution = true;
-      }
+  for( i=0; i<work->nu; i++ )
+    for( j=0; j<work->nl; j++ ){
+      if( !_zLPMegiddoDyerConstraintIntersection( work->upperbound[i], work->lowerbound[j], &_x, &_y ) ) continue;
+      if( _zLPMegiddoDyerTestAndUpdateDirect( work, x, y, _x, _y ) ) has_solution = true;
     }
-  }
   /* lowerbound vs lowerbound */
-  zListForEach( &lp->lowerbound, cp1 ){
-    for( cp2=zListCellNext(cp1); cp2!=zListRoot(&lp->lowerbound); cp2=zListCellNext(cp2) ){
-      if( !_zLPMegiddoDyerConstraintIntersection( &cp1->data, &cp2->data, &_x, &_y ) ) continue;
-      if( _zLPMegiddoDyerTestAndUpdateDirect( lp, x, y, _x, _y ) ){
-        has_solution = true;
-      }
+  for( i=0; i<work->nl; i++ )
+    for( j=i+1; j<work->nl; j++ ){
+      if( !_zLPMegiddoDyerConstraintIntersection( work->lowerbound[i], work->lowerbound[j], &_x, &_y ) ) continue;
+      if( _zLPMegiddoDyerTestAndUpdateDirect( work, x, y, _x, _y ) ) has_solution = true;
     }
-  }
   /* minimum x-boundary */
-  if( ( _x = lp->x_min ) != -HUGE_VAL ){
-    _y = _zLPMegiddoDyerLowerboundVal( lp, _x );
-    if( _zLPMegiddoDyerTestAndUpdateDirect( lp, x, y, _x, _y ) ){
-      has_solution = true;
-    }
+  if( ( _x = work->x_min ) != -HUGE_VAL ){
+    _y = _zLPMegiddoDyerWorkLowerboundVal( work, _x );
+    if( _zLPMegiddoDyerTestAndUpdateDirect( work, x, y, _x, _y ) ) has_solution = true;
   }
   /* maximum x-boundary */
-  if( ( _x = lp->x_max ) != HUGE_VAL ){
-    _y = _zLPMegiddoDyerLowerboundVal( lp, _x );
-    if( _zLPMegiddoDyerTestAndUpdateDirect( lp, x, y, _x, _y ) ){
-      has_solution = true;
-    }
+  if( ( _x = work->x_max ) != HUGE_VAL ){
+    _y = _zLPMegiddoDyerWorkLowerboundVal( work, _x );
+    if( _zLPMegiddoDyerTestAndUpdateDirect( work, x, y, _x, _y ) ) has_solution = true;
   }
   return has_solution;
 }
 
 typedef enum{
-  ZM_LP_MEGIDDO_DYER_INVALID = -1,
   ZM_LP_MEGIDDO_DYER_UPDATE_XMIN,
   ZM_LP_MEGIDDO_DYER_UPDATE_XMAX,
   ZM_LP_MEGIDDO_DYER_UNSOLVABLE,
-  ZM_LP_MEGIDDO_DYER_FOUND_OPTIMUM
+  ZM_LP_MEGIDDO_DYER_FOUND_OPTIMUM,
+  ZM_LP_MEGIDDO_DYER_FEW_CONSTRAINTS /* at most one upperbound and one lowerbound remain unpaired */
 } zLPMegiddoDyerUpdateCode;
 
-static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXMin(zLPMegiddoDyer *lp, double xm)
+/* narrow the region to the right of xm, and discard redundant constraints in the region. */
+static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXMin(_zLPMegiddoDyerWork *work, double xm)
 {
-  lp->x_min = xm;
+  _zLPMegiddoDyerWorkDiscard( work, ( work->x_min = xm ), true );
   return ZM_LP_MEGIDDO_DYER_UPDATE_XMIN;
 }
 
-static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXMax(zLPMegiddoDyer *lp, double xm)
+/* narrow the region to the left of xm, and discard redundant constraints in the region. */
+static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXMax(_zLPMegiddoDyerWork *work, double xm)
 {
-  lp->x_max = xm;
+  _zLPMegiddoDyerWorkDiscard( work, ( work->x_max = xm ), false );
   return ZM_LP_MEGIDDO_DYER_UPDATE_XMAX;
 }
 
-static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerFoundOptimum(zLPMegiddoDyer *lp, double *x, double *y, double xo, double yo)
+static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerFoundOptimum(double *x, double *y, double xo, double yo)
 {
   *x = xo;
   *y = yo;
   return ZM_LP_MEGIDDO_DYER_FOUND_OPTIMUM;
 }
 
-static void _zLPMegiddoDyerDiscardConstraintSmallerX(zLPMegiddoDyer *lp);
-static void _zLPMegiddoDyerDiscardConstraintGreaterX(zLPMegiddoDyer *lp);
-
-static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXRegion(zLPMegiddoDyer *lp, double *x, double *y)
+/* one iteration of Megiddo-Dyer algorithm. The test point is the median of x-coordinates of intersections
+ * of all pairs of upperbounds and lowerbounds, so that at least a quarter of the constraints are discarded.
+ * Pairs of parallel constraints and pairs intersecting outside the current region, the latter of which are
+ * resolved beforehand since the median has to be chosen within the region, are resolved at once by
+ * discarding one of them in making pairs. */
+static zLPMegiddoDyerUpdateCode _zLPMegiddoDyerUpdateXRegion(_zLPMegiddoDyerWork *work, double *x, double *y)
 {
-  zLPMegiddoDyerConstraintPairListCell *median;
-  double yu, yl, mu_min, mu_max, ml_min, ml_max;
+  double xm, yu, yl, mu_min, mu_max, ml_min, ml_max;
 
-  _zLPMegiddoDyerCreateUpperboundPairList( lp );
-  _zLPMegiddoDyerCreateLowerboundPairList( lp );
-  /* pairs intersecting outside the current region are resolved beforehand, since the median
-   * has to be chosen within the region. */
-  _zLPMegiddoDyerDiscardConstraintSmallerX( lp );
-  _zLPMegiddoDyerDiscardConstraintGreaterX( lp );
-  if( !( median = _zLPMegiddoDyerConstraintPairListMedian( &lp->lowerboundpair ) ) ){
-    if( !( median = _zLPMegiddoDyerConstraintPairListMedian( &lp->upperboundpair ) ) ){
-      ZRUNWARN( ZM_ERR_OPT_LP2_NO_CONSTRAINT_PAIR );
-      return ZM_LP_MEGIDDO_DYER_INVALID;
-    }
-  }
-  yu = _zLPMegiddoDyerUpperboundValGrad( lp, median->data.x, &mu_min, &mu_max );
-  yl = _zLPMegiddoDyerLowerboundValGrad( lp, median->data.x, &ml_min, &ml_max );
+  _zLPMegiddoDyerWorkPair( work );
+  if( work->npu == 0 && work->npl == 0 ) return ZM_LP_MEGIDDO_DYER_FEW_CONSTRAINTS;
+  xm = _zLPMegiddoDyerWorkPairMedian( work );
+  yu = _zLPMegiddoDyerWorkUpperboundValGrad( work, xm, &mu_min, &mu_max );
+  yl = _zLPMegiddoDyerWorkLowerboundValGrad( work, xm, &ml_min, &ml_max );
   if( yl > yu ){
     if( ml_max < mu_min ){
-      return _zLPMegiddoDyerUpdateXMin( lp, median->data.x );
+      return _zLPMegiddoDyerUpdateXMin( work, xm );
     } else
     if( ml_min > mu_max ){
-      return _zLPMegiddoDyerUpdateXMax( lp, median->data.x );
+      return _zLPMegiddoDyerUpdateXMax( work, xm );
     }
     return ZM_LP_MEGIDDO_DYER_UNSOLVABLE;
   } else
   if( yl < yu ){
     if( ml_max < 0 ){
-      return _zLPMegiddoDyerUpdateXMin( lp, median->data.x );
+      return _zLPMegiddoDyerUpdateXMin( work, xm );
     } else
     if( ml_min > 0 ){
-      return _zLPMegiddoDyerUpdateXMax( lp, median->data.x );
+      return _zLPMegiddoDyerUpdateXMax( work, xm );
     }
-    return _zLPMegiddoDyerFoundOptimum( lp, x, y, median->data.x, yl );
+    return _zLPMegiddoDyerFoundOptimum( x, y, xm, yl );
   }
   if( ml_max < 0 && ml_max <= mu_min ){
-    return _zLPMegiddoDyerUpdateXMin( lp, median->data.x );
+    return _zLPMegiddoDyerUpdateXMin( work, xm );
   } else
   if( ml_min > 0 && ml_min >= mu_max ){
-    return _zLPMegiddoDyerUpdateXMax( lp, median->data.x );
+    return _zLPMegiddoDyerUpdateXMax( work, xm );
   }
-  return _zLPMegiddoDyerFoundOptimum( lp, x, y, median->data.x, yl );
+  return _zLPMegiddoDyerFoundOptimum( x, y, xm, yl );
 }
 
-static void _zLPMegiddoDyerConstraintPairDiscard(zLPMegiddoDyerConstraintList *list, zLPMegiddoDyerConstraintPtrList *pool, zLPMegiddoDyerConstraintPtrListCell *to_discard, zLPMegiddoDyerConstraintPtrListCell *to_revert)
-{
-  zListPurge( list, to_discard->data );
-  free( to_discard->data );
-  free( to_discard );
-  zListInsertHead( pool, to_revert );
-}
-
-static void _zLPMegiddoDyerDiscardConstraint(zLPMegiddoDyer *lp, double xm, bool (* cmp_x)(double,double), bool (* cmp_grad1)(double,double), bool (* cmp_grad2)(double,double))
-{
-  zLPMegiddoDyerConstraintPairListCell *cp, *cp_tmp;
-
-  zListForEach( &lp->upperboundpair, cp ){
-    if( cmp_x( cp->data.x, xm ) ) continue;
-    if( cmp_grad1( cp->data.cp1->data->data.m, cp->data.cp2->data->data.m ) )
-     _zLPMegiddoDyerConstraintPairDiscard( &lp->upperbound, &lp->upperboundpool, cp->data.cp1, cp->data.cp2 );
-    else
-     _zLPMegiddoDyerConstraintPairDiscard( &lp->upperbound, &lp->upperboundpool, cp->data.cp2, cp->data.cp1 );
-    cp = zListCellPrev(cp);
-    zListDeleteNext( &lp->upperboundpair, cp, &cp_tmp );
-    free( cp_tmp );
-  }
-  zListForEach( &lp->lowerboundpair, cp ){
-    if( cmp_x( cp->data.x, xm ) ) continue;
-    if( cmp_grad2( cp->data.cp1->data->data.m, cp->data.cp2->data->data.m ) )
-     _zLPMegiddoDyerConstraintPairDiscard( &lp->lowerbound, &lp->lowerboundpool, cp->data.cp1, cp->data.cp2 );
-    else
-     _zLPMegiddoDyerConstraintPairDiscard( &lp->lowerbound, &lp->lowerboundpool, cp->data.cp2, cp->data.cp1 );
-    cp = zListCellPrev(cp);
-    zListDeleteNext( &lp->lowerboundpair, cp, &cp_tmp );
-    free( cp_tmp );
-  }
-}
-
-static void _zLPMegiddoDyerDiscardConstraintSmallerX(zLPMegiddoDyer *lp)
-{
-  _zLPMegiddoDyerDiscardConstraint( lp, lp->x_min, zIsGreater, zIsGreater, zIsLess );
-}
-
-static void _zLPMegiddoDyerDiscardConstraintGreaterX(zLPMegiddoDyer *lp)
-{
-  _zLPMegiddoDyerDiscardConstraint( lp, lp->x_max, zIsLess, zIsLess, zIsGreater );
-}
-
-static bool _zLPMegiddoDyerCheckFeasibility(zLPMegiddoDyer *lp)
+static bool _zLPMegiddoDyerCheckFeasibility(const zLPMegiddoDyer *lp)
 {
   if( ( lp->feasibility_flag & ZM_LP_MEGIDDO_DYER_X_BOUNDED ) != ZM_LP_MEGIDDO_DYER_X_BOUNDED ){
     ZRUNERROR( ZM_ERR_OPT_INFINITESOLUTION );
@@ -585,51 +569,57 @@ static bool _zLPMegiddoDyerCheckFeasibility(zLPMegiddoDyer *lp)
 }
 
 /* solve a linear programming problem by Megiddo-Dyer algorithm. */
-bool zLPMegiddoDyerSolve(zLPMegiddoDyer *lp, double *x1, double *x2, double *cost)
+bool zLPMegiddoDyerSolve(const zLPMegiddoDyer *lp, double *x1, double *x2, double *cost)
 {
+  _zLPMegiddoDyerWork work;
   double _cost;
+  bool ret = false;
 
   *x1 = *x2 = NAN;
   if( !_zLPMegiddoDyerCheckFeasibility( lp ) ) return false;
   if( !cost ) cost = &_cost;
-  while( zListSize(&lp->upperbound) + zListSize( &lp->lowerbound ) > 4 ){
-    switch( _zLPMegiddoDyerUpdateXRegion( lp, x1, cost ) ){
+  if( !_zLPMegiddoDyerWorkCreate( &work, lp ) ) return false;
+  while( work.nu + work.nl > 4 ){
+    switch( _zLPMegiddoDyerUpdateXRegion( &work, x1, cost ) ){
     case ZM_LP_MEGIDDO_DYER_FOUND_OPTIMUM:
       goto ZM_LP_MEGIDDO_DYER_FOUND_SOLUTION;
-    case ZM_LP_MEGIDDO_DYER_UPDATE_XMIN:
-      _zLPMegiddoDyerDiscardConstraintSmallerX( lp );
-      break;
-    case ZM_LP_MEGIDDO_DYER_UPDATE_XMAX:
-      _zLPMegiddoDyerDiscardConstraintGreaterX( lp );
-      break;
     case ZM_LP_MEGIDDO_DYER_UNSOLVABLE:
       ZRUNERROR( ZM_ERR_OPT_UNSOLVABLE );
-      return false;
-    default: /* ZM_LP_MEGIDDO_DYER_INVALID */
+      goto TERMINATE;
+    case ZM_LP_MEGIDDO_DYER_FEW_CONSTRAINTS:
       goto ZM_LP_MEGIDDO_DYER_SOLVE_DIRECTLY;
+    default: ;
     }
   }
  ZM_LP_MEGIDDO_DYER_SOLVE_DIRECTLY:
-  if( !_zLPMegiddoDyerSolveDirect( lp, x1, cost ) ) return false;
+  if( !_zLPMegiddoDyerSolveDirect( &work, x1, cost ) ) goto TERMINATE;
  ZM_LP_MEGIDDO_DYER_FOUND_SOLUTION:
   *x2 = _zLPMegiddoDyerXYToX2( lp, *x1, *cost );
-  return true;
+  ret = true;
+ TERMINATE:
+  _zLPMegiddoDyerWorkDestroy( &work );
+  return ret;
 }
 
 /* solve a linear programming problem directly by checking all intersections of boundaries of linear inequality constraints. */
-bool zLPMegiddoDyerSolveDirect(zLPMegiddoDyer *lp, double *x1, double *x2, double *cost)
+bool zLPMegiddoDyerSolveDirect(const zLPMegiddoDyer *lp, double *x1, double *x2, double *cost)
 {
+  _zLPMegiddoDyerWork work;
   double _cost;
+  bool ret = false;
 
   *x1 = *x2 = NAN;
   if( !_zLPMegiddoDyerCheckFeasibility( lp ) ) return false;
   if( !cost ) cost = &_cost;
-  if( !_zLPMegiddoDyerSolveDirect( lp, x1, cost ) ){
+  if( !_zLPMegiddoDyerWorkCreate( &work, lp ) ) return false;
+  if( !_zLPMegiddoDyerSolveDirect( &work, x1, cost ) ){
     ZRUNERROR( ZM_ERR_OPT_UNSOLVABLE );
-    return false;
+  } else{
+    *x2 = _zLPMegiddoDyerXYToX2( lp, *x1, *cost );
+    ret = true;
   }
-  *x2 = _zLPMegiddoDyerXYToX2( lp, *x1, *cost );
-  return true;
+  _zLPMegiddoDyerWorkDestroy( &work );
+  return ret;
 }
 
 #if DEBUG == 1
@@ -712,7 +702,7 @@ zLPMegiddoDyer *zLPMegiddoDyerWriteFileASCII(zLPMegiddoDyer *lp, const char *fil
   zListForEach( &lp->upperbound, cp ){
     fprintf( fp, "%g 1.0 %g\n", -cp->data.m, cp->data.y0 );
   }
-  zListForEach( &lp->upperbound, cp ){
+  zListForEach( &lp->lowerbound, cp ){
     fprintf( fp, "%g -1.0 %g\n", cp->data.m,-cp->data.y0 );
   }
   fclose( fp );

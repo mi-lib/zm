@@ -132,7 +132,6 @@
 
 #define ZM_ERR_OPT_LP2_INVALID_COSTFUNC    "invalid coefficient of cost function. c2 has to be non-zero"
 #define ZM_ERR_OPT_LP2_INVALID_CONSTRAINT  "invalid constraint, both coefficients are too small"
-#define ZM_ERR_OPT_LP2_NO_CONSTRAINT_PAIR  "paired constraints vanished"
 
 #define ZM_ERR_MVA_INVALID_SIZE            "invalid size of vector for clustering: %d"
 #define ZM_ERR_MVA_EMPTYSET                "empty set assigned"

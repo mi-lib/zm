@@ -485,6 +485,113 @@ bool test_lp_megiddo_dyer_simplex(int num_test, int num_constraint)
   return ret;
 }
 
+/* the extreme point of a convex polygon inscribed in a circle in a direction, where the edges of the
+ * polygon are given as constraints in the order along the boundary (shuffle=false) or in a random order
+ * (shuffle=true). Pairs of constraints are often resolved at once by the region of x, after which the
+ * remaining constraints have to be paired again. The solution is compared with that by the direct method. */
+bool test_lp_megiddo_dyer_polygon(int num_test, int num_vert, bool shuffle)
+{
+  zLPMegiddoDyer lp;
+  double theta[100], edge[100][3], r, phi, x1, x2, cost, x1_ans, x2_ans, cost_ans;
+  int i, j, k;
+  bool result, result_ans;
+  const double tol = 1.0e-10;
+
+  for( i=0; i<num_test; i++ ){
+    for( j=0; j<num_vert; j++ ) theta[j] = zRandF( -zPI, zPI );
+    for( j=1; j<num_vert; j++ ) /* vertices in counterclockwise order */
+      for( k=j; k>0 && theta[k-1]>theta[k]; k-- ) zSwap( double, theta[k-1], theta[k] );
+    r = zRandF( 0.5, 2 );
+    for( j=0; j<num_vert; j++ ){ /* the edge from the j-th vertex to the next */
+      phi = 0.5 * ( theta[j] + theta[(j+1)%num_vert] + ( j == num_vert-1 ? zPIx2 : 0 ) );
+      edge[j][0] = cos( phi );
+      edge[j][1] = sin( phi );
+      edge[j][2] = r * cos( phi - theta[j] );
+    }
+    if( shuffle )
+      for( j=num_vert-1; j>0; j-- ){
+        k = zRandI( 0, j );
+        zSwap( double, edge[j][0], edge[k][0] );
+        zSwap( double, edge[j][1], edge[k][1] );
+        zSwap( double, edge[j][2], edge[k][2] );
+      }
+    for( k=0; k<2; k++ ){
+      zLPMegiddoDyerInit( &lp );
+      zLPMegiddoDyerSetCostCoefficient( &lp, zRandF(-1,1), k == 0 ? 1 : -1 );
+      for( j=0; j<num_vert; j++ )
+        zLPMegiddoDyerAddConstraint( &lp, edge[j][0], edge[j][1], edge[j][2] );
+      result_ans = zLPMegiddoDyerSolveDirect( &lp, &x1_ans, &x2_ans, &cost_ans );
+      result = zLPMegiddoDyerSolve( &lp, &x1, &x2, &cost );
+      zLPMegiddoDyerDestroy( &lp );
+      if( !result && !result_ans ) continue; /* unbounded polygon */
+      if( result != result_ans || !zEqual( cost, cost_ans, tol ) ){
+        eprintf( "solution         : (x1*,x2*)=(%g,%g) (cost = %g)\n", x1, x2, cost );
+        eprintf( "solution (direct): (x1*,x2*)=(%g,%g) (cost = %g)\n", x1_ans, x2_ans, cost_ans );
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/* the extreme point of a convex polygon inscribed in a circle, where the problem is solved every time
+ * an edge is added as a constraint in a random order. The constraints are initially an equilateral
+ * triangle containing the circle in order for the problem to be bounded. Since the problem is kept by
+ * the solver, the solution has to be the same with that by the direct method of the same problem and
+ * that of the second trial. */
+bool test_lp_megiddo_dyer_incremental(int num_test, int num_vert)
+{
+  zLPMegiddoDyer lp;
+  double theta[100], edge[100][3], r, phi, x1, x2, cost, x1_ans, x2_ans, cost_ans, x1_2, x2_2, cost_2;
+  int i, j, k;
+  bool result, result_ans, result_2;
+  const double tol = 1.0e-10;
+
+  for( i=0; i<num_test; i++ ){
+    for( j=0; j<num_vert; j++ ) theta[j] = zRandF( -zPI, zPI );
+    for( j=1; j<num_vert; j++ ) /* vertices in counterclockwise order */
+      for( k=j; k>0 && theta[k-1]>theta[k]; k-- ) zSwap( double, theta[k-1], theta[k] );
+    r = zRandF( 0.5, 2 );
+    for( j=0; j<num_vert; j++ ){ /* the edge from the j-th vertex to the next */
+      phi = 0.5 * ( theta[j] + theta[(j+1)%num_vert] + ( j == num_vert-1 ? zPIx2 : 0 ) );
+      edge[j][0] = cos( phi );
+      edge[j][1] = sin( phi );
+      edge[j][2] = r * cos( phi - theta[j] );
+    }
+    for( j=num_vert-1; j>0; j-- ){
+      k = zRandI( 0, j );
+      zSwap( double, edge[j][0], edge[k][0] );
+      zSwap( double, edge[j][1], edge[k][1] );
+      zSwap( double, edge[j][2], edge[k][2] );
+    }
+    zLPMegiddoDyerInit( &lp );
+    zLPMegiddoDyerSetCostCoefficient( &lp, zRandF(-1,1), zRandI(0,1) ? 1 : -1 );
+    phi = zRandF( -zPI, zPI );
+    for( j=0; j<3; j++ )
+      zLPMegiddoDyerAddConstraint( &lp, cos( phi + zPIx2*j/3 ), sin( phi + zPIx2*j/3 ), 2 * r );
+    for( j=0; j<num_vert; j++ ){
+      zLPMegiddoDyerAddConstraint( &lp, edge[j][0], edge[j][1], edge[j][2] );
+      result = zLPMegiddoDyerSolve( &lp, &x1, &x2, &cost );
+      result_2 = zLPMegiddoDyerSolve( &lp, &x1_2, &x2_2, &cost_2 );
+      result_ans = zLPMegiddoDyerSolveDirect( &lp, &x1_ans, &x2_ans, &cost_ans );
+      if( zListSize(&lp.upperbound) + zListSize(&lp.lowerbound) != j + 4 ){
+        eprintf( "constraints lost: %d / %d\n", zListSize(&lp.upperbound) + zListSize(&lp.lowerbound), j + 4 );
+        zLPMegiddoDyerDestroy( &lp );
+        return false;
+      }
+      if( !result || !result_ans || !result_2 || !zEqual( cost, cost_ans, tol ) || cost != cost_2 ){
+        eprintf( "solution         : (x1*,x2*)=(%g,%g) (cost = %g)\n", x1, x2, cost );
+        eprintf( "solution (again) : (x1*,x2*)=(%g,%g) (cost = %g)\n", x1_2, x2_2, cost_2 );
+        eprintf( "solution (direct): (x1*,x2*)=(%g,%g) (cost = %g)\n", x1_ans, x2_ans, cost_ans );
+        zLPMegiddoDyerDestroy( &lp );
+        return false;
+      }
+    }
+    zLPMegiddoDyerDestroy( &lp );
+  }
+  return true;
+}
+
 void assert_lp_megiddo_dyer(void)
 {
   bool result;
@@ -497,6 +604,12 @@ void assert_lp_megiddo_dyer(void)
   zAssert( zLPMegiddoDyer (comparison with simplex method), result );
   result = test_lp_megiddo_dyer_simplex( 10, 5 );
   zAssert( zLPMegiddoDyer (comparison with simplex method in likely unsolvable cases), result );
+  result = test_lp_megiddo_dyer_polygon( 1000, 20, false );
+  zAssert( zLPMegiddoDyer (extreme points of convex polygons with ordered edges), result );
+  result = test_lp_megiddo_dyer_polygon( 1000, 20, true );
+  zAssert( zLPMegiddoDyer (extreme points of convex polygons with shuffled edges), result );
+  result = test_lp_megiddo_dyer_incremental( 200, 30 );
+  zAssert( zLPMegiddoDyer (solved every time a constraint is added), result );
 }
 
 int main(void)

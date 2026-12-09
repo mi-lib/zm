@@ -22,26 +22,6 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPMegiddoDyerConstraint ){
  */
 ZEDA_DEF_LIST_CLASS( zLPMegiddoDyerConstraintList, zLPMegiddoDyerConstraintListCell, zLPMegiddoDyerConstraint );
 
-/*! \struct zLPMegiddoDyerConstraintPtrList
- * \brief list pointers to inequality constraints.
- */
-ZEDA_DEF_LIST_CLASS( zLPMegiddoDyerConstraintPtrList, zLPMegiddoDyerConstraintPtrListCell, zLPMegiddoDyerConstraintListCell* );
-
-/*! \struct zLPMegiddoDyerConstraintPair
- * \brief a pair of linear inequality constraints.
- */
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPMegiddoDyerConstraintPair ){
-  zLPMegiddoDyerConstraintPtrListCell *cp1;
-  zLPMegiddoDyerConstraintPtrListCell *cp2;
-  double x;
-  double y;
-};
-
-/*! \struct zLPMegiddoDyerConstraintPairList
- * \brief list of pairs of linear inequality constraints.
- */
-ZEDA_DEF_LIST_CLASS( zLPMegiddoDyerConstraintPairList, zLPMegiddoDyerConstraintPairListCell, zLPMegiddoDyerConstraintPair );
-
 /*! \struct zLPMegiddoDyer
  * \brief a linear programming problem solver by Megiddo-Dyer algorithm.
  *
@@ -54,6 +34,8 @@ ZEDA_DEF_LIST_CLASS( zLPMegiddoDyerConstraintPairList, zLPMegiddoDyerConstraintP
  *  ...
  *  zLPMegiddoDyerSolve( &lp, &x1, &x2, &cost );
  *  zLPMegiddoDyerDestroy( &lp );
+ * zLPMegiddoDyerSolve() and zLPMegiddoDyerSolveDirect() do not modify the problem, so that constraints can
+ * be added to the problem to be solved again.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPMegiddoDyer ){
   double cost_c1; /*!< \brief a coefficient of the first variable of cost function */
@@ -63,10 +45,6 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPMegiddoDyer ){
   /*! \cond */
   zLPMegiddoDyerConstraintList upperbound;
   zLPMegiddoDyerConstraintList lowerbound;
-  zLPMegiddoDyerConstraintPtrList upperboundpool;
-  zLPMegiddoDyerConstraintPtrList lowerboundpool;
-  zLPMegiddoDyerConstraintPairList upperboundpair;
-  zLPMegiddoDyerConstraintPairList lowerboundpair;
   /* to check boundedness of feasible region */
   double mu_min; /* minimum gradient of upperbound segments */
   double mu_max; /* maximum gradient of upperbound segments */
@@ -91,10 +69,10 @@ __ZM_EXPORT bool zLPMegiddoDyerSetCostCoefficient(zLPMegiddoDyer *lp, double c1,
 __ZM_EXPORT bool zLPMegiddoDyerAddConstraint(zLPMegiddoDyer *lp, double a1, double a2, double b);
 
 /*! \brief solve a linear programming problem by Megiddo-Dyer algorithm. */
-__ZM_EXPORT bool zLPMegiddoDyerSolve(zLPMegiddoDyer *lp, double *x1, double *x2, double *cost);
+__ZM_EXPORT bool zLPMegiddoDyerSolve(const zLPMegiddoDyer *lp, double *x1, double *x2, double *cost);
 
 /*! \brief solve a linear programming problem directly by checking all intersections of boundaries of linear inequality constraints. */
-__ZM_EXPORT bool zLPMegiddoDyerSolveDirect(zLPMegiddoDyer *lp, double *x1, double *x2, double *cost);
+__ZM_EXPORT bool zLPMegiddoDyerSolveDirect(const zLPMegiddoDyer *lp, double *x1, double *x2, double *cost);
 
 #if DEBUG == 1
 /*! \brief read a linear programming problem from file for Megiddo-Dyer algorithm. */
