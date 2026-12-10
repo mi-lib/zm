@@ -68,6 +68,10 @@
 #define ZM_ERR_MAT_SINGULAR                "matrix is singular"
 #define ZM_ERR_MAT_NOTPOSITIVESEMIDEFINITE "matrix is not positive-semidefinite"
 #define ZM_ERR_LE_NONPOSITIVEWEIGHT        "weights have to be positive"
+#define ZM_ERR_RICCATI_DIVERGED            "solution of Riccati equation diverged"
+#define ZM_ERR_RICCATI_STAGNATED           "residual of Riccati equation stagnated at %g"
+#define ZM_ERR_RICCATI_UNCONTROLLABLE      "failed to stabilize the system for Riccati equation, which might be uncontrollable"
+#define ZM_ERR_RICCATI_HAMILTONIAN         "Hamiltonian matrix of Riccati equation has eigenvalues on the imaginary axis"
 
 #define ZM_ERR_VEC_SIZENOTFOUND            "vector size not specified"
 #define ZM_ERR_MAT_SIZENOTFOUND            "matrix size not specified"

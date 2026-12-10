@@ -7,31 +7,9 @@
 #ifndef __ZM_MAT_EIG_H__
 #define __ZM_MAT_EIG_H__
 
-#include <zm/zm_cmat.h>
 #include <zm/zm_le.h>
 
 __BEGIN_DECLS
-
-/*! \brief transform a matrix to a Hessenberg matrix.
- *
- * zMatToHessenberg() transforms a matrix \a m to an upper Hessenberg matrix using Householder's method:
- *  A. S. Householder, Unitary Triangularization of a Nonsymmetric Matrix, Journal of the ACM,
- *  5(4):339-342, 1958.
- * The result is put into \a h.
- * Particularly, \a h will be a tridiagonal matrix when \a m is symmetric.
- *
- * If \a h is the null pointer, \a m is directly transformed into an upper Hessenberg matrix.
- *
- * When \a p is not the null pointer, the transformation matrix is put into \a p, namely,
- *  \a p \a h \a p^T = \a m
- * Each Householder reflection is skipped only if the column to be reduced is exactly zero, so that
- * the result does not depend on the scale of \a m.
- * \return
- * zMatToHessenberg() returns a pointer \a h, or \a m if \a h is the null pointer. If \a m is not
- * a square matrix, the sizes of matrices mismatch, or it fails to allocate internal working memory,
- * the null pointer is returned.
- */
-__ZM_EXPORT zMat zMatToHessenberg(const zMat m, zMat h, zMat p);
 
 /*! \brief eigenvalues and eigenvectors of a real square matrix.
  *

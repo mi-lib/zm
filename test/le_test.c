@@ -1047,66 +1047,6 @@ void assert_tridiagonal_equation(void)
   zAssert( zLETridiagSolve, result );
 }
 
-void assert_lyapnov_equation(void)
-{
-  zMat a, b, x, tmp1, tmp2;
-  const int size = 10, testnum = 100;
-  const double tol = 1.0e-14; /* tolerance of the normwise backward error */
-  int k;
-  double err;
-  bool result = true;
-
-  a = zMatAllocSqr( size );
-  b = zMatAllocSqr( size );
-  x = zMatAllocSqr( size );
-  tmp1 = zMatAllocSqr( size );
-  tmp2 = zMatAllocSqr( size );
-  for( k=0; k<testnum; k++ ){
-    zMatRandUniform( a, -10, 10 );
-    zMatRandUniform( b, -10, 10 );
-    zLELyapnovSolve( a, b, x );
-    zMulMatMat( x, a, tmp1 );
-    zMulMatTMat( a, x, tmp2 );
-    zMatAddDRC( tmp1, tmp2 );
-    zMatSubDRC( tmp1, b );
-    /* normwise backward error of x a + a^T x = b */
-    if( ( err = zMatInfNorm( tmp1 ) / ( 2 * zMatInfNorm( a ) * zMatInfNorm( x ) + zMatInfNorm( b ) ) ) > tol ){
-      eprintf( "case #%d: backward error = %g\n", k, err );
-      result = false;
-    }
-  }
-  zMatFreeAtOnce( 5, a, b, x, tmp1, tmp2 );
-  zAssert( zLELyapnovSolve, result );
-}
-
-void assert_lyapnov_equation_capacity(void)
-{
-  zMat a, b, x, xc;
-  const int size = 10, testnum = 100;
-  int i, k;
-  bool result = true;
-
-  a = zMatAllocSqr( size );
-  b = zMatAllocSqr( size );
-  x = zMatAllocSqr( size );
-  xc = zMatAlloc( size, size*2 );
-  zMatSetColSize( xc, size ); /* the column capacity is larger than the column size */
-  for( k=0; k<testnum; k++ ){
-    zMatRandUniform( a, -10, 10 );
-    zMatRandUniform( b, -10, 10 );
-    zLELyapnovSolve( a, b, x );
-    zLELyapnovSolve( a, b, xc );
-    for( i=0; i<size; i++ )
-      if( memcmp( zMatRowBufNC(x,i), zMatRowBufNC(xc,i), sizeof(double)*size ) != 0 ){
-        eprintf( "case #%d: the solution differs at the %dth row\n", k, i );
-        result = false;
-        break;
-      }
-  }
-  zMatFreeAtOnce( 4, a, b, x, xc );
-  zAssert( zLELyapnovSolve (more-capacity case), result );
-}
-
 /* matrix inversion */
 
 void assert_mat_inv(void)
@@ -1945,8 +1885,6 @@ int main(void)
   assert_le_mpnull();
   assert_le_ref_norm_min();
   assert_tridiagonal_equation();
-  assert_lyapnov_equation();
-  assert_lyapnov_equation_capacity();
   assert_mat_mul_inv();
   assert_mat_mul_inv_capacity();
   assert_mat_mul_inv_mat_vec();

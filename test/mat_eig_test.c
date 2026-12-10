@@ -498,6 +498,106 @@ void assert_mat_eig_dqr_scalar(void)
   zAssert( zMatEigDQR (perturbed scalar matrices), result );
 }
 
+/* check if m = u t u^T, u^T u = I, and t is quasi-upper triangular with 2x2 diagonal blocks only for
+ * pairs of complex conjugate eigenvalues. */
+bool check_mat_decomp_schur(const zMat m, const zMat t, const zMat u, double tol)
+{
+  zMat ut, utu;
+  int i, j, n;
+  double norm, a, b, c, d;
+  bool result = true;
+
+  n = zMatRowSizeNC(m);
+  ut = zMatAllocSqr( n );
+  utu = zMatAllocSqr( n );
+  if( ( norm = zMatNorm( m ) ) == 0 ) norm = 1;
+  zMulMatMat( u, t, ut );
+  zMulMatMatT( ut, u, utu );
+  zMatSubDRC( utu, m );
+  if( !( zMatNorm( utu ) <= tol * n * DBL_EPSILON * norm ) ){ /* negated to reject NaN */
+    eprintf( "relative residual = %g\n", zMatNorm(utu) / norm );
+    result = false;
+  }
+  zMulMatTMat( u, u, utu );
+  for( i=0; i<n; i++ ) zMatElemNC(utu,i,i) -= 1;
+  if( !( zMatNorm( utu ) <= tol * n * DBL_EPSILON ) ){
+    eprintf( "Schur vectors not orthonormal: |U^T U - I| = %g\n", zMatNorm(utu) );
+    result = false;
+  }
+  for( i=0; i<n; i++ )
+    for( j=0; j<i-1; j++ )
+      if( zMatElemNC(t,i,j) != 0 ) result = false;
+  for( i=0; i<n-1; i++ ){
+    if( zMatElemNC(t,i+1,i) == 0 ) continue;
+    if( i < n-2 && zMatElemNC(t,i+2,i+1) != 0 ){
+      eprintf( "consecutive nonzero subdiagonal components at %d\n", i );
+      result = false;
+    }
+    a = zMatElemNC(t,i,i);   b = zMatElemNC(t,i,i+1);
+    c = zMatElemNC(t,i+1,i); d = zMatElemNC(t,i+1,i+1);
+    if( !( zSqr( 0.5*(a-d) ) + b*c < 0 ) ){
+      eprintf( "2x2 block at %d has real eigenvalues\n", i );
+      result = false;
+    }
+  }
+  zMatFreeAtOnce( 2, ut, utu );
+  return result;
+}
+
+/* real Schur decomposition of random matrices of various scales, perturbed scalar matrices and
+ * special matrices. */
+void assert_mat_decomp_schur(void)
+{
+  const double scale[] = { 1.0e-8, 1.0, 1.0e8 };
+  zMat m, t, u;
+  int i, j, k, n;
+  bool result = true, result_scalar = true, result_special = true;
+
+  for( i=0; i<N; i++ )
+    for( k=0; k<(int)(sizeof(scale)/sizeof(double)); k++ ){
+      n = zRandI( 1, 30 );
+      m = zMatAllocSqr( n );
+      t = zMatAllocSqr( n );
+      u = zMatAllocSqr( n );
+      zMatRandUniform( m, -scale[k], scale[k] );
+      if( !zMatDecompSchur( m, t, u, 0 ) || !check_mat_decomp_schur( m, t, u, TOL_EIG ) ){
+        eprintf( "failed for a %d x %d matrix of scale %g\n", n, n, scale[k] );
+        result = false;
+      }
+      zMatFreeAtOnce( 3, m, t, u );
+    }
+  for( i=0; i<N; i++ ){
+    n = zRandI( 2, 10 );
+    m = zMatAllocSqr( n );
+    t = zMatAllocSqr( n );
+    u = zMatAllocSqr( n );
+    for( j=0; j<n; j++ )
+      for( k=0; k<n; k++ )
+        zMatSetElemNC( m, j, k, ( j == k ? 2.5 : 0 ) + zRandF(-10,10) * DBL_EPSILON );
+    if( !zMatDecompSchur( m, t, u, 0 ) || !check_mat_decomp_schur( m, t, u, 10*TOL_EIG ) )
+      result_scalar = false;
+    zMatFreeAtOnce( 3, m, t, u );
+  }
+  /* zero matrix, a rotation matrix with a pair of purely imaginary eigenvalues, and size mismatch */
+  m = zMatAllocSqr( 3 );
+  t = zMatAllocSqr( 3 );
+  u = zMatAllocSqr( 3 );
+  if( !zMatDecompSchur( m, t, u, 0 ) || !zMatIsTol( t, 0 ) || !check_mat_decomp_schur( m, t, u, TOL_EIG ) )
+    result_special = false;
+  zMatSetElemNC( m, 0, 1, -1 );
+  zMatSetElemNC( m, 1, 0, 1 );
+  zMatSetElemNC( m, 2, 2, 1 );
+  if( !zMatDecompSchur( m, t, u, 0 ) || !check_mat_decomp_schur( m, t, u, TOL_EIG ) )
+    result_special = false;
+  zMatFree( u );
+  u = zMatAllocSqr( 2 );
+  if( zMatDecompSchur( m, t, u, 0 ) ) result_special = false;
+  zMatFreeAtOnce( 3, m, t, u );
+  zAssert( zMatDecompSchur (random), result );
+  zAssert( zMatDecompSchur (perturbed scalar matrices), result_scalar );
+  zAssert( zMatDecompSchur (special cases), result_special );
+}
+
 /* check if m eigbase = eigbase diag{eigval} and eigbase^T eigbase = I with relative errors. */
 bool check_mat_sym_eig_rel(zMat m, zVec eigval, zMat eigbase, double tol)
 {
@@ -1454,6 +1554,7 @@ int main(int argc, char *argv[])
   assert_mat_eig_special();
   assert_mat_eig_random();
   assert_mat_eig_dqr_scalar();
+  assert_mat_decomp_schur();
   assert_mat_sym_eig();
   assert_mat_sym_eig_random();
   assert_mat_sym_eig_bisec_special();

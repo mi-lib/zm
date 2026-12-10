@@ -7,7 +7,7 @@
 #ifndef __ZM_LE_GEN_H__
 #define __ZM_LE_GEN_H__
 
-/* NOTE: never include this header file in user programs. */
+#include <zm/zm_mat_eig.h>
 
 /*! \brief workspace for generalized linear equation solvers. */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLEWorkspace ){

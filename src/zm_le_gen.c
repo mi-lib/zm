@@ -4,8 +4,7 @@
  * zm_le_gen - linear equation: generalized inverse matrix and Moore-Penrose inverse matrix.
  */
 
-#include <zm/zm_le.h>
-#include <zm/zm_mat_eig.h> /* for MP-inverse and SVD */
+#include <zm/zm_le_gen.h>
 
 /* initialize workspace for generalized linear equation solver. */
 void zLEWorkspaceInit(zLEWorkspace *workspace)

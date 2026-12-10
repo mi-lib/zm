@@ -199,7 +199,5 @@ __END_DECLS
 
 #include <zm/zm_le_mat_inv.h>   /* determinant and inverse matrix */
 #include <zm/zm_le_tridiag.h>   /* tridiagonal equation */
-#include <zm/zm_le_gen.h>       /* generalized linear equation */
-#include <zm/zm_le_lyapnov.h>   /* Lyapnov equation */
 
 #endif /* __ZM_LE_H__ */

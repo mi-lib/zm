@@ -10,6 +10,7 @@
 #define __ZM_IP_H__
 
 #include <zm/zm_seq.h>
+#include <zm/zm_le_gen.h>
 
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPKnotCell ){
   double t;     /*!< time stamp */

@@ -7,7 +7,7 @@
 #ifndef __ZM_OPT_H__
 #define __ZM_OPT_H__
 
-#include <zm/zm_le.h>
+#include <zm/zm_le_gen.h>
 
 #include <zm/zm_opt_line.h>           /* line search */
 #include <zm/zm_opt_lp.h>             /* linear programming */

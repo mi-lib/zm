@@ -12,9 +12,10 @@
  - complex number (arithmetics, quadratic/cubic equation solvers)
  - vectors and matrices of real numbers and complex numbers
  - polynomial expression and equation solver
- - linear equation solvers (generalized, tridiagonal, Lyapunov)
- - matrix decompositions (LU, Choresky, LQ/QR)
+ - linear equation solvers (generalized, tridiagonal)
+ - matrix decompositions (LU, Cholesky, LQ/QR, real Schur)
  - eigenvalue analysis
+ - matrix equation solvers (Lyapunov, algebraic Riccati)
  - finite Fourier series and Fast Fourier Transform
  - kd-tree
  - vector sequence and interpolations (linear, Lagrange, spline, Akima, PCHIP, polynomial fitting, NURBS)
@@ -37,6 +38,8 @@
 #include <zm/zm_rand.h>
 #include <zm/zm_sf.h>
 #include <zm/zm_mva.h>
+#include <zm/zm_mat_eq.h>
+#include <zm/zm_le_gen.h>
 #include <zm/zm_pex.h>
 #include <zm/zm_fourier.h>
 #include <zm/zm_nle.h>
