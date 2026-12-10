@@ -251,16 +251,18 @@ static void _zRiccatiSymmetrize(zMat p)
 }
 
 /* check the termination of an iterative solver of Riccati equation by the residual err relative to
- * the magnitude of the terms scale, where err_old is the residual at the previous step. It returns 1
- * if the iteration converges, -1 if the iteration fails, and 0 if the iteration continues. */
-static int _zRiccatiCheckTermination(double err, double err_old, double scale, double tol)
+ * the magnitude of the terms scale, where err_old is the residual at the previous step. If monotone is
+ * true, the residual is expected to decrease monotonically, and the iteration is regarded to stagnate
+ * as soon as the residual stops decreasing. It returns 1 if the iteration converges, -1 if the
+ * iteration fails, and 0 if the iteration continues. */
+static int _zRiccatiCheckTermination(double err, double err_old, double scale, double tol, bool monotone)
 {
   if( err < tol * scale ) return 1;
   if( !( err < HUGE_VAL ) ){ /* diverged, including the case of NaN */
     ZRUNERROR( ZM_ERR_RICCATI_DIVERGED );
     return -1;
   }
-  if( fabs( err - err_old ) <= zTOL * err ){ /* stagnated */
+  if( fabs( err - err_old ) <= zTOL * err || ( monotone && err >= err_old ) ){ /* stagnated */
     ZRUNERROR( ZM_ERR_RICCATI_STAGNATED, err );
     return -1;
   }
@@ -301,14 +303,17 @@ static zMat _zRiccatiInitBass(const zMat a, const zMat g, zMat p, zMat w1, zMat 
   return p;
 }
 
-/* solve Riccati equation by Kleinman's method. */
-zMat zRiccatiSolveKleinman(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p)
+/* Kleinman's (Newton's) iteration for Riccati equation from an initial solution P_0 that makes
+ * A - G P_0 stable, which solves Lyapunov equations (A - G P_k)^T P_k+1 + P_k+1 (A - G P_k) + P_k G P_k + Q = 0
+ * until the residual becomes relatively smaller than tol. monotone has to be true if P_0 is so close
+ * to the solution that the residual is expected to decrease monotonically (see
+ * _zRiccatiCheckTermination()). */
+static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, double tol, int iter, bool monotone, zMat p)
 {
   zMat ak, qk, res, w1, w2;
   double err, err_old = HUGE_VAL, scale;
   int k, ret;
 
-  if( !_zRiccatiCheckSize( a, g, q, p ) ) return NULL;
   ak = zMatAllocSqr( zMatRowSizeNC(a) );
   qk = zMatAllocSqr( zMatRowSizeNC(a) );
   res = zMatAllocSqr( zMatRowSizeNC(a) );
@@ -319,11 +324,18 @@ zMat zRiccatiSolveKleinman(const zMat a, const zMat g, const zMat q, double tol,
     goto TERMINATE;
   }
   ZITERINIT( iter );
-  if( !_zRiccatiInitBass( a, g, p, w1, w2 ) ){
-    p = NULL;
-    goto TERMINATE;
-  }
   for( k=0; ; k++ ){
+    err = _zRiccatiResidual( a, g, q, p, res, w1, w2, &scale );
+    if( ( ret = _zRiccatiCheckTermination( err, err_old, scale, tol, monotone ) ) != 0 ){
+      if( ret < 0 ) p = NULL;
+      break;
+    }
+    if( k >= iter ){
+      ZITERWARN( iter );
+      p = NULL;
+      break;
+    }
+    err_old = err;
     /* A_k = A - G P_k, Q_k = -( P_k G P_k + Q ) */
     zMulMatMatNC( g, p, w1 );
     zMatSubNC( a, w1, ak );
@@ -335,72 +347,93 @@ zMat zRiccatiSolveKleinman(const zMat a, const zMat g, const zMat q, double tol,
       break;
     }
     _zRiccatiSymmetrize( p );
-    err = _zRiccatiResidual( a, g, q, p, res, w1, w2, &scale );
-    if( ( ret = _zRiccatiCheckTermination( err, err_old, scale, tol ) ) != 0 ){
-      if( ret < 0 ) p = NULL;
-      break;
-    }
-    if( k >= iter ){
-      ZITERWARN( iter );
-      p = NULL;
-      break;
-    }
-    err_old = err;
   }
  TERMINATE:
   zMatFreeAtOnce( 5, ak, qk, res, w1, w2 );
   return p;
 }
 
+/* solve Riccati equation by Kleinman's method. */
+zMat zRiccatiSolveKleinman(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p)
+{
+  zMat w1, w2;
+
+  if( !_zRiccatiCheckSize( a, g, q, p ) ) return NULL;
+  if( tol == 0 ) tol = ZM_RICCATI_TOL_DEFAULT;
+  w1 = zMatAllocSqr( zMatRowSizeNC(a) );
+  w2 = zMatAllocSqr( zMatRowSizeNC(a) );
+  if( !w1 || !w2 || !_zRiccatiInitBass( a, g, p, w1, w2 ) )
+    p = NULL;
+  zMatFreeAtOnce( 2, w1, w2 );
+  return p ? _zRiccatiUpdateKleinman( a, g, q, tol, iter, false, p ) : NULL;
+}
+
 /* solve Riccati equation by Arimoto-Potter's method. */
 zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p)
 {
-  zMat h, u1, u2;
+  zMat h, u, uq, ur, u1, u2, svl, svr;
+  zVec sv;
+  zIndex index;
   zCVec eigval;
   zCMat eigbase;
   zComplex *z;
+  double s, eps;
   int n, i, j, k;
 
   if( !_zRiccatiCheckSize( a, g, q, p ) ) return NULL;
+  if( tol == 0 ) tol = ZM_RICCATI_TOL_DEFAULT;
   n = zMatRowSizeNC(a);
   h = zMatAllocSqr( 2*n );
+  u = zMatAlloc( 2*n, n );
+  uq = zMatAlloc( 2*n, n );
+  ur = zMatAllocSqr( n );
   u1 = zMatAllocSqr( n );
   u2 = zMatAllocSqr( n );
+  svl = zMatAllocSqr( n );
+  svr = zMatAllocSqr( n );
+  sv = zVecAlloc( n );
+  index = zIndexCreate( n );
   eigval = zCVecAlloc( 2*n );
   eigbase = zCMatAllocSqr( 2*n );
-  if( !h || !u1 || !u2 || !eigval || !eigbase ){
+  if( !h || !u || !uq || !ur || !u1 || !u2 || !svl || !svr || !sv || !index || !eigval || !eigbase ){
     p = NULL;
     goto TERMINATE;
   }
-  /* Hamiltonian matrix H = [ A -G; -Q -A^T ] */
+  /* Hamiltonian matrix H = [ A -G/s; -s Q -A^T ] balanced by s = sqrt(|G|/|Q|), the stabilizing
+   * solution of which is s P. */
+  s = zMatNorm( g ) > 0 && zMatNorm( q ) > 0 ? sqrt( zMatNorm( g ) / zMatNorm( q ) ) : 1;
   for( i=0; i<n; i++ )
     for( j=0; j<n; j++ ){
       zMatSetElemNC( h, i,   j,    zMatElemNC(a,i,j) );
-      zMatSetElemNC( h, i,   j+n, -zMatElemNC(g,i,j) );
-      zMatSetElemNC( h, i+n, j,   -zMatElemNC(q,i,j) );
+      zMatSetElemNC( h, i,   j+n, -zMatElemNC(g,i,j) / s );
+      zMatSetElemNC( h, i+n, j,   -zMatElemNC(q,i,j) * s );
       zMatSetElemNC( h, i+n, j+n, -zMatElemNC(a,j,i) );
     }
+  eps = tol * zMatNorm( h );
   if( !zMatEigDQR( h, eigval, eigbase, iter ) ){
     p = NULL;
     goto TERMINATE;
   }
   /* eigenvectors associated with the stable eigenvalues, where a pair of complex conjugate
    * eigenvectors, the one with the positive imaginary part of which comes first, is replaced
-   * with the real and imaginary parts of the first, which span the same subspace. */
+   * with the real and imaginary parts of the first, which span the same subspace. An eigenvalue,
+   * the real part of which is not greater than tol |H| in the absolute value, is regarded to be on
+   * the imaginary axis. */
   for( j=0, k=0; k<2*n; k++ ){
+    if( fabs( zCVecElemNC(eigval,k)->re ) <= eps ){
+      j = -1;
+      break;
+    }
     if( !( zCVecElemNC(eigval,k)->re < 0 ) ) continue;
     if( zCVecElemNC(eigval,k)->im < 0 ) continue; /* the conjugate of the previous one */
     if( j + ( zCVecElemNC(eigval,k)->im > 0 ? 2 : 1 ) > n ){
-      j = n + 1;
+      j = -1;
       break;
     }
-    for( i=0; i<n; i++ ){
+    for( i=0; i<2*n; i++ ){
       z = zCMatElemNC(eigbase,i,k);
-      zMatSetElemNC( u1, i, j, z->re );
-      if( zCVecElemNC(eigval,k)->im > 0 ) zMatSetElemNC( u1, i, j+1, z->im );
-      z = zCMatElemNC(eigbase,i+n,k);
-      zMatSetElemNC( u2, i, j, z->re );
-      if( zCVecElemNC(eigval,k)->im > 0 ) zMatSetElemNC( u2, i, j+1, z->im );
+      zMatSetElemNC( u, i, j, z->re );
+      if( zCVecElemNC(eigval,k)->im > 0 ) zMatSetElemNC( u, i, j+1, z->im );
     }
     j += zCVecElemNC(eigval,k)->im > 0 ? 2 : 1;
   }
@@ -409,14 +442,41 @@ zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int i
     p = NULL;
     goto TERMINATE;
   }
-  /* P = U2 U1^-1 */
+  /* orthonormal basis [ U1; U2 ] of the stable invariant subspace */
+  if( zMatDecompQR( u, uq, ur, index ) < n ){
+    ZRUNERROR( ZM_ERR_RICCATI_EIGVEC );
+    p = NULL;
+    goto TERMINATE;
+  }
+  for( i=0; i<n; i++ )
+    for( j=0; j<n; j++ ){
+      zMatSetElemNC( u1, i, j, zMatElemNC(uq,i,  j) );
+      zMatSetElemNC( u2, i, j, zMatElemNC(uq,i+n,j) );
+    }
+  /* U1 is regarded to be singular if its smallest singular value is not greater than tol, which
+   * is 1/sqrt(1+|s P|^2) for the 2-norm |s P| of the solution. */
+  if( zMatSVD( u1, svl, sv, svr ) < 0 ){
+    p = NULL;
+    goto TERMINATE;
+  }
+  if( !( zVecElemNC(sv,n-1) > tol ) ){
+    ZRUNERROR( ZM_ERR_RICCATI_UNSTABILIZABLE );
+    p = NULL;
+    goto TERMINATE;
+  }
+  /* P = U2 U1^-1 / s */
   if( !zMulMatInvMat( u2, u1, p ) ){
     p = NULL;
     goto TERMINATE;
   }
+  zMatDivDRC( p, s );
   _zRiccatiSymmetrize( p );
+  /* refinement by Kleinman's iteration */
+  p = _zRiccatiUpdateKleinman( a, g, q, tol, iter, true, p );
  TERMINATE:
-  zMatFreeAtOnce( 3, h, u1, u2 );
+  zMatFreeAtOnce( 8, h, u, uq, ur, u1, u2, svl, svr );
+  zVecFree( sv );
+  zIndexFree( index );
   zCVecFree( eigval );
   zCMatFree( eigbase );
   return p;

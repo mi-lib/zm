@@ -72,6 +72,8 @@
 #define ZM_ERR_RICCATI_STAGNATED           "residual of Riccati equation stagnated at %g"
 #define ZM_ERR_RICCATI_UNCONTROLLABLE      "failed to stabilize the system for Riccati equation, which might be uncontrollable"
 #define ZM_ERR_RICCATI_HAMILTONIAN         "Hamiltonian matrix of Riccati equation has eigenvalues on the imaginary axis"
+#define ZM_ERR_RICCATI_EIGVEC             "eigenvectors of Hamiltonian matrix of Riccati equation are not linearly independent"
+#define ZM_ERR_RICCATI_UNSTABILIZABLE     "no stabilizing solution of Riccati equation, where the system might be unstabilizable"
 
 #define ZM_ERR_VEC_SIZENOTFOUND            "vector size not specified"
 #define ZM_ERR_MAT_SIZENOTFOUND            "matrix size not specified"

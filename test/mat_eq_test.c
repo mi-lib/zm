@@ -210,7 +210,7 @@ void assert_riccati_lqr(void)
 {
   zMat a, g, q, p;
   int j;
-  bool result[NUM_SOLVER], result_default;
+  bool result[NUM_SOLVER], result_default, result_tol = true;
   const double ans[] = { 3*sqrt(2)-3, 3*sqrt(2)-4, 3*sqrt(2)-4, 3*sqrt(2)-4 };
 
   a = zMatAllocSqr( 2 );
@@ -228,14 +228,19 @@ void assert_riccati_lqr(void)
       zIsTol( zMatElemNC(p,1,0) - ans[2], TOL ) && zIsTol( zMatElemNC(p,1,1) - ans[3], TOL );
   }
   result_default = zRiccatiSolve( a, g, q, TOL_RES, 0, p ) && zIsTol( zMatElemNC(p,0,0) - ans[0], TOL );
+  for( j=0; j<NUM_SOLVER; j++ ) /* the default tolerance */
+    if( !solver[j]( a, g, q, 0, 0, p ) ||
+        !zIsTol( zMatElemNC(p,0,0) - ans[0], TOL ) || !zIsTol( zMatElemNC(p,0,1) - ans[1], TOL ) ||
+        !zIsTol( zMatElemNC(p,1,0) - ans[2], TOL ) || !zIsTol( zMatElemNC(p,1,1) - ans[3], TOL ) ) result_tol = false;
   zMatFreeAtOnce( 4, a, g, q, p );
   zAssert( zRiccatiSolve (default solver), result_default );
+  zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (default tolerance), result_tol );
   zAssert( zRiccatiSolveKleinman (second-order system), result[0] );
   zAssert( zRiccatiSolveAP (second-order system), result[1] );
 }
 
 /* random systems with multiple inputs, G = B B^T and Q = C^T C. Nearly uncontrollable systems, the
- * solutions of which are too large to be accurate, are skipped. */
+ * solutions of which are too large to be accurate, are skipped, for which zRiccatiSolveAP() may fail. */
 void assert_riccati_random(void)
 {
   zMat a, b, c, g, q, p, p0;
@@ -260,8 +265,12 @@ void assert_riccati_random(void)
     zMulMatTMat( c, c, q );
     /* the solution by Arimoto-Potter's method as the reference */
     if( !zRiccatiSolveAP( a, g, q, TOL_RES, 0, p0 ) ){
-      eprintf( "Arimoto-Potter failed (n=%d, m=%d)\n", n, m );
-      result[1] = false;
+      /* allowed if the system is so nearly uncontrollable that Kleinman's method cannot find a
+       * moderate solution, either */
+      if( zRiccatiSolveKleinman( a, g, q, TOL_RES, 0, p ) && zMatNorm(p) <= 1.0e4 ){
+        eprintf( "Arimoto-Potter failed (n=%d, m=%d)\n", n, m );
+        result[1] = false;
+      }
       goto SKIP; /* no reference solution */
     }
     if( zMatNorm(p0) > 1.0e4 ) goto SKIP;
@@ -282,12 +291,48 @@ void assert_riccati_random(void)
 }
 
 /* unstabilizable system: A = 1, G = 0, Q = 1 */
+/* a stabilizable but uncontrollable system:
+ * A = diag(1,-2), G = diag(g,0), Q = diag(q,q), and P = diag((1+sqrt(1+g q))/g,q/4) */
+void assert_riccati_stabilizable(void)
+{
+  zMat a, g, q, p;
+  double gs, qs, ans0, ans1;
+  int i;
+  bool result = true;
+
+  a = zMatAllocSqr( 2 );
+  g = zMatAllocSqr( 2 );
+  q = zMatAllocSqr( 2 );
+  p = zMatAllocSqr( 2 );
+  zMatSetElemNC( a, 0, 0, 1 );
+  zMatSetElemNC( a, 1, 1,-2 );
+  for( i=0; i<N; i++ ){
+    gs = pow( 10, zRandF(-8,8) );
+    qs = pow( 10, zRandF(-8,8) );
+    zMatSetElemNC( g, 0, 0, gs );
+    zMatSetElemNC( q, 0, 0, qs );
+    zMatSetElemNC( q, 1, 1, qs );
+    ans0 = ( 1 + sqrt( 1 + gs*qs ) ) / gs;
+    ans1 = qs / 4;
+    if( !zRiccatiSolveAP( a, g, q, TOL_RES, 0, p ) ||
+        !zIsTol( zMatElemNC(p,0,0) / ans0 - 1, TOL ) || !zIsTol( zMatElemNC(p,1,1) / ans1 - 1, TOL ) ||
+        !zIsTol( zMatElemNC(p,0,1), TOL * zMax(ans0,ans1) ) || !zIsTol( zMatElemNC(p,1,0), TOL * zMax(ans0,ans1) ) ){
+      eprintf( "failed (g=%g, q=%g)\n", gs, qs );
+      result = false;
+    }
+  }
+  zMatFreeAtOnce( 4, a, g, q, p );
+  zAssert( zRiccatiSolveAP (stabilizable uncontrollable system of various scales), result );
+}
+
+/* systems without the stabilizing solution */
 void assert_riccati_unstabilizable(void)
 {
   zMat a, g, q, p;
   int j;
-  bool result = true;
+  bool result = true, result_unstable = true, result_axis = true;
 
+  /* scalar system without input */
   a = zMatAllocSqr( 1 );
   g = zMatAllocSqr( 1 );
   q = zMatAllocSqr( 1 );
@@ -297,7 +342,43 @@ void assert_riccati_unstabilizable(void)
   for( j=0; j<NUM_SOLVER; j++ )
     if( solver[j]( a, g, q, TOL_RES, 0, p ) ) result = false;
   zMatFreeAtOnce( 4, a, g, q, p );
+  /* an unstable mode without input: A = diag(1,2), G = diag(1,0), Q = I */
+  a = zMatAllocSqr( 2 );
+  g = zMatAllocSqr( 2 );
+  q = zMatAllocSqr( 2 );
+  p = zMatAllocSqr( 2 );
+  zMatSetElemNC( a, 0, 0, 1 );
+  zMatSetElemNC( a, 1, 1, 2 );
+  zMatSetElemNC( g, 0, 0, 1 );
+  zMatIdent( q );
+  for( j=0; j<NUM_SOLVER; j++ )
+    if( solver[j]( a, g, q, TOL_RES, 0, p ) ) result_unstable = false;
+  zMatFreeAtOnce( 4, a, g, q, p );
+  /* modes on the imaginary axis: A = diag(1,[0 1; -1 0]), and G = diag(1,0,0) and Q = diag(1,0,0)
+   * (without input), G = diag(1,0,0) and Q = I (without input but observable), or G = I and
+   * Q = diag(1,0,0) (unobservable, only for zRiccatiSolveAP) */
+  a = zMatAllocSqr( 3 );
+  g = zMatAllocSqr( 3 );
+  q = zMatAllocSqr( 3 );
+  p = zMatAllocSqr( 3 );
+  zMatSetElemNC( a, 0, 0, 1 );
+  zMatSetElemNC( a, 1, 2, 1 );
+  zMatSetElemNC( a, 2, 1,-1 );
+  zMatSetElemNC( q, 0, 0, 1 );
+  zMatSetElemNC( g, 0, 0, 1 );
+  for( j=0; j<NUM_SOLVER; j++ )
+    if( solver[j]( a, g, q, TOL_RES, 0, p ) ) result_axis = false;
+  zMatIdent( q );
+  for( j=0; j<NUM_SOLVER; j++ )
+    if( solver[j]( a, g, q, TOL_RES, 0, p ) ) result_axis = false;
+  zMatZero( q );
+  zMatSetElemNC( q, 0, 0, 1 );
+  zMatIdent( g );
+  if( zRiccatiSolveAP( a, g, q, TOL_RES, 0, p ) ) result_axis = false;
+  zMatFreeAtOnce( 4, a, g, q, p );
   zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (unstabilizable system), result );
+  zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (unstable mode without input), result_unstable );
+  zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (modes on the imaginary axis), result_axis );
 }
 
 int main(int argc, char *argv[])
@@ -309,6 +390,7 @@ int main(int argc, char *argv[])
   assert_riccati_scalar();
   assert_riccati_lqr();
   assert_riccati_random();
+  assert_riccati_stabilizable();
   assert_riccati_unstabilizable();
   return EXIT_SUCCESS;
 }

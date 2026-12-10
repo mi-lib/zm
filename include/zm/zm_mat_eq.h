@@ -77,6 +77,9 @@ __ZM_EXPORT zMat (* zLyapunovSolve)(const zMat a, const zMat b, zMat ans);
  */
 __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, const zMat p, zMat res);
 
+/*! \brief the default tolerance of algebraic Riccati equation solvers. */
+#define ZM_RICCATI_TOL_DEFAULT ( 1.0e-10 )
+
 /*! \brief algebraic Riccati equation solvers.
  *
  * zRiccatiSolveKleinman() and zRiccatiSolveAP() find the stabilizing
@@ -103,7 +106,8 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  * For zRiccatiSolveKleinman(), the iteration terminates successfully when the norm of the residual
  * (see zRiccatiResidual()) becomes smaller than \a tol relative to the magnitude of the terms
  * ||Q||+2||P A||+||P G P||, where ||*|| is the Frobenius norm. If the residual stops decreasing at a
- * value not smaller than \a tol, or the iteration is repeated more than \a iter times, it fails. When zero is given for \a iter, Z_MAX_ITER_NUM is adopted instead.
+ * value not smaller than \a tol, or the iteration is repeated more than \a iter times, it fails. When
+ * zero is given for \a iter, Z_MAX_ITER_NUM is adopted instead.
  *
  * zRiccatiSolveAP() finds the solution from the eigenvectors of the Hamiltonian matrix
  *  H = [ A  -G   ]
@@ -114,10 +118,25 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  *  J. E. Potter, Matrix Quadratic Solutions, SIAM Journal on Applied Mathematics, 14(3):496-501, 1966.
  * The eigenvectors [ U1^T U2^T ]^T associated with the eigenvalues with negative real parts give
  * P = U2 U1^-1, where the real and imaginary parts of a complex eigenvector are used instead of a pair
- * of complex conjugate eigenvectors. \a tol is ignored, which is only for the uniformity of the
- * interface. \a iter is the maximum number of iterations to find each eigenvalue of H (see zMatEig()).
- * It fails if H has eigenvalues on the imaginary axis, or the eigenvectors are not linearly
- * independent, which might happen if H has multiple eigenvalues.
+ * of complex conjugate eigenvectors. In advance, H is balanced as
+ *  [ A     -G/s ]
+ *  [ -s Q  -A^T ]
+ * with s = sqrt(||G||/||Q||), the solution of which is s P, so that the result does not depend on the
+ * scales of G and Q. The solution is refined by the same iteration as zRiccatiSolveKleinman() until
+ * the relative residual becomes smaller than \a tol, which usually needs a few steps. \a iter is the
+ * maximum number of iterations to find each eigenvalue of H (see zMatEig()) and of the refinement.
+ * It fails if no stabilizing solution is found, namely,
+ *  - an eigenvalue of H, the real part of which is not greater than \a tol times ||H|| in the absolute
+ *    value, is regarded to be on the imaginary axis,
+ *  - the eigenvectors are not linearly independent, which might happen if H has multiple eigenvalues,
+ *  - U1 for the orthonormal basis [ U1^T U2^T ]^T is regarded to be singular if its smallest singular
+ *    value, which is 1/sqrt(1+||s P||^2) for the 2-norm ||s P||, is not greater than \a tol,
+ *  - the refinement stops decreasing the residual before it becomes smaller than \a tol.
+ * The third happens if the system has an unstable mode that is not controllable. An uncontrollable
+ * mode on the imaginary axis, which might be computed off the axis by about the square root of the
+ * machine epsilon, is detected by the last.
+ *
+ * For both functions, ZM_RICCATI_TOL_DEFAULT is adopted for \a tol when zero is given.
  * \return
  * zRiccatiSolveKleinman() and zRiccatiSolveAP() return a pointer \a p if they succeed. Otherwise, the null pointer is returned.
  * \sa
