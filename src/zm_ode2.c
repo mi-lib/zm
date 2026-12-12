@@ -27,6 +27,7 @@ zODE2 *zODE2CreateRegular(zODE2 *ode, int dim, int num, zVec (* f)(double,zVec,z
     return NULL;
   if( !( ode->_x = zVecAlloc(dim*2) ) ){
     ZALLOCERROR();
+    zODE2DestroyRegular( ode );
     return NULL;
   }
   return ode;
@@ -38,6 +39,7 @@ void zODE2DestroyRegular(zODE2 *ode)
   ode->f = NULL;
   ode->util = NULL;
   zVecFree( ode->_x );
+  ode->_x = NULL;
   zODEDestroy( &ode->_ode );
 }
 
@@ -150,6 +152,7 @@ void zODE2DestroySymplectic(zODE2 *ode)
 {
   ode->f = NULL;
   zVecFree( ode->_a );
+  ode->_a = NULL;
 }
 
 /* update state destructively. */
@@ -183,6 +186,7 @@ void zODE2DestroyLeapfrog(zODE2 *ode)
 {
   ode->f = NULL;
   zVecFreeAtOnce( 3, ode->_x, ode->_v, ode->_a );
+  ode->_x = ode->_v = ode->_a = NULL;
 }
 
 /* update state destructively */

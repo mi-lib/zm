@@ -50,20 +50,20 @@ zODE* zODECreateBK4(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,z
 {
   _zODE_BK4 *ws;
 
-  if( !( ws = zAlloc( _zODE_BK4, 1 ) ) ||
+  if( !( ode->_ws = ws = zAlloc( _zODE_BK4, 1 ) ) ||
       !( ws->v = zVecAlloc( dim ) ) ||
       !( ws->x = zVecAlloc( dim ) ) ||
       !( ws->xt = zVecAlloc( dim ) ) ||
       !( ws->k = zVecAlloc( dim*2 ) ) ||
       !zNLECreate( &ws->nle, dim*2, dim*2, _zODE_BK4_Func, NULL ) ){
     ZALLOCERROR();
+    zODEDestroyBK4( ode );
     return NULL;
   }
   zVecAssignArray( &ws->k1, dim, zVecBufNC(ws->k) );
   zVecAssignArray( &ws->k2, dim, zVecBufNC(ws->k) + dim );
   ws->iter = iter;
   ode->f = f;
-  ode->_ws = (_zODE_BK4 *)ws;
   zNLEAssignNR( &ws->nle );
   return ode;
 }
@@ -73,10 +73,10 @@ void zODEDestroyBK4(zODE *ode)
 {
   _zODE_BK4 *ws;
 
-  ws = (_zODE_BK4 *)ode->_ws;
+  if( !( ws = (_zODE_BK4 *)ode->_ws ) ) return;
   zNLEDestroy( &ws->nle );
   zVecFreeAtOnce( 4, ws->v, ws->x, ws->xt, ws->k );
-  zFree( ws );
+  zFree( ode->_ws );
   ode->f = NULL;
 }
 

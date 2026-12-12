@@ -17,14 +17,14 @@ zODE* zODECreateRKG(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,
 {
   _zODE_RKG *ws;
 
-  if( !( ws = zAlloc( _zODE_RKG, 1 ) ) ||
+  if( !( ode->_ws = ws = zAlloc( _zODE_RKG, 1 ) ) ||
       !( ws->u = zVecAlloc( dim ) ) /* workspace 1 */ ||
       !( ws->v = zVecAlloc( dim ) ) /* workspace 2 */ ){
     ZALLOCERROR();
+    zODEDestroyRKG( ode );
     return NULL;
   }
   ode->f = f;
-  ode->_ws = ws;
   return ode;
 }
 
@@ -33,7 +33,7 @@ void zODEDestroyRKG(zODE *ode)
 {
   _zODE_RKG *ws;
 
-  ws = (_zODE_RKG *)ode->_ws;
+  if( !( ws = (_zODE_RKG *)ode->_ws ) ) return;
   zVecFreeAtOnce( 2, ws->u, ws->v );
   zFree( ode->_ws );
   ode->f = NULL;

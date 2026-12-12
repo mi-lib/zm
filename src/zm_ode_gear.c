@@ -88,7 +88,7 @@ zODE* zODECreateGear(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,
     1, 2.0/3, 6.0/11, 12.0/25, 60.0/137, 20.0/49,
   };
 
-  if( !( ws = zAlloc( _zODE_Gear, 1 ) ) ){
+  if( !( ode->_ws = ws = zAlloc( _zODE_Gear, 1 ) ) ){
     ZALLOCERROR();
     return NULL;
   }
@@ -105,12 +105,12 @@ zODE* zODECreateGear(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,
       !zVecRingAlloc( &ws->hist, dim, step ) ||
       !zNLECreate( &ws->nle, dim, dim, _zODE_Gear_Func, _zODE_Gear_Jacobi ) ){
     ZALLOCERROR();
+    zODEDestroyGear( ode );
     return NULL;
   }
   ws->b = b[step-1];
   ode->order = step;
   ode->f = f;
-  ode->_ws = ws;
   zNLEAssignNR( &ws->nle );
   return ode;
 }
@@ -120,12 +120,12 @@ void zODEDestroyGear(zODE *ode)
 {
   _zODE_Gear *ws;
 
-  ws = (_zODE_Gear *)ode->_ws;
+  if( !( ws = (_zODE_Gear *)ode->_ws ) ) return;
   zNLEDestroy( &ws->nle );
   zVecFreeAtOnce( 3, ws->v, ws->vp, ws->a );
   zVecRingFree( &ws->hist );
-  ode->f = NULL;
   zFree( ode->_ws );
+  ode->f = NULL;
 }
 
 /* initialize the history of states as if the state had stayed at x. */

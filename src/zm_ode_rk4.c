@@ -16,17 +16,17 @@ zODE* zODECreateRK4(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,
 {
   _zODE_RK4 *ws;
 
-  if( !( ws = zAlloc( _zODE_RK4, 1 ) ) ||
+  if( !( ode->_ws = ws = zAlloc( _zODE_RK4, 1 ) ) ||
       !( ws->x = zVecAlloc( dim ) ) /* incremental vector */ ||
       !( ws->k[0] = zVecAlloc( dim ) ) /* step-1 vector */ ||
       !( ws->k[1] = zVecAlloc( dim ) ) /* step-2 vector */ ||
       !( ws->k[2] = zVecAlloc( dim ) ) /* step-3 vector */ ||
       !( ws->k[3] = zVecAlloc( dim ) ) /* step-4 vector */ ){
     ZALLOCERROR();
+    zODEDestroyRK4( ode );
     return NULL;
   }
   ode->f = f;
-  ode->_ws = ws;
   return ode;
 }
 
@@ -35,7 +35,7 @@ void zODEDestroyRK4(zODE *ode)
 {
   _zODE_RK4 *ws;
 
-  ws = (_zODE_RK4 *)ode->_ws;
+  if( !( ws = (_zODE_RK4 *)ode->_ws ) ) return;
   zVecFreeAtOnce( 5, ws->x, ws->k[0], ws->k[1], ws->k[2], ws->k[3] );
   zFree( ode->_ws );
   ode->f = NULL;

@@ -34,17 +34,17 @@ zODE* zODECreateBEuler(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void
 {
   _zODE_BEuler *ws;
 
-  if( !( ws = zAlloc( _zODE_BEuler, 1 ) ) ||
+  if( !( ode->_ws = ws = zAlloc( _zODE_BEuler, 1 ) ) ||
       !( ws->v = zVecAlloc( dim ) ) ||
       !( ws->w = zVecAlloc( dim ) ) ||
       !( ws->x = zVecAlloc( dim ) ) ||
       !( ws->x0 = zVecAlloc( dim ) ) ||
       !zNLECreate( &ws->nle, dim, dim, _zODE_BEuler_Func, NULL ) ){
     ZALLOCERROR();
+    zODEDestroyBEuler( ode );
     return NULL;
   }
   ode->f = f;
-  ode->_ws = ws;
   ws->iter = iter;
   zNLEAssignNR( &ws->nle );
   return ode;
@@ -55,10 +55,10 @@ void zODEDestroyBEuler(zODE *ode)
 {
   _zODE_BEuler *ws;
 
-  ws = (_zODE_BEuler *)ode->_ws;
+  if( !( ws = (_zODE_BEuler *)ode->_ws ) ) return;
   zNLEDestroy( &ws->nle );
   zVecFreeAtOnce( 4, ws->v, ws->w, ws->x, ws->x0 );
-  zFree( ws );
+  zFree( ode->_ws );
   ode->f = NULL;
 }
 

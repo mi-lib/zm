@@ -12,6 +12,7 @@ bool zVecRingAlloc(zVecRing *ring, int dim, int num)
   int i;
 
   zRingAlloc( ring, zVec, num );
+  if( !zRingBuf(ring) ) return false;
   for( i=0; i<num; i++ )
     if( !( *zRingElem(ring,i) = zVecAlloc( dim ) ) ){
       ZALLOCERROR();

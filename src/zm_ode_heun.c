@@ -16,16 +16,16 @@ zODE* zODECreateHeun(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*
 {
   _zODE_Heun *ws;
 
-  if( !( ws = zAlloc( _zODE_Heun, 1 ) ) ||
+  if( !( ode->_ws = ws = zAlloc( _zODE_Heun, 1 ) ) ||
       !( ws->x = zVecAlloc( dim ) ) /* incremental vector */ ||
       !( ws->k[0] = zVecAlloc( dim ) ) /* step-1 vector */ ||
       !( ws->k[1] = zVecAlloc( dim ) ) /* step-2 vector */ ||
       !( ws->k[2] = zVecAlloc( dim ) ) /* step-3 vector */ ){
     ZALLOCERROR();
+    zODEDestroyHeun( ode );
     return NULL;
   }
   ode->f = f;
-  ode->_ws = ws;
   return ode;
 }
 
@@ -34,7 +34,7 @@ void zODEDestroyHeun(zODE *ode)
 {
   _zODE_Heun *ws;
 
-  ws = (_zODE_Heun *)ode->_ws;
+  if( !( ws = (_zODE_Heun *)ode->_ws ) ) return;
   zVecFreeAtOnce( 4, ws->x, ws->k[0], ws->k[1], ws->k[2] );
   zFree( ode->_ws );
   ode->f = NULL;

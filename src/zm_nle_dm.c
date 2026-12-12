@@ -290,7 +290,9 @@ void zNLEDestroy(zNLE *nle)
   nle->jac = NULL;
   nle->util = NULL;
   zVecFreeAtOnce( 7, nle->wn, nle->we, nle->_f, nle->_fw, nle->_fp, nle->_adg, nle->_prg );
+  nle->wn = nle->we = nle->_f = nle->_fw = nle->_fp = nle->_adg = nle->_prg = NULL;
   zMatFree( nle->_j );
+  nle->_j = NULL;
   zOptDMDestroy( &nle->_opt );
 }
 

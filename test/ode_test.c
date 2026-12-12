@@ -1267,6 +1267,42 @@ void assert_ode_implicit_failure(void)
   zAssert( zODEUpdate (failure of implicit methods to solve the nonlinear equation), result );
 }
 
+/* 24. destruction of a solver which is assigned but not created, and repeated destruction */
+void assert_ode_destroy(void)
+{
+  zODE ode;
+  zODE2 ode2;
+  static const method_t method_multistep[] = {
+    METHOD( Adams, 3, 3 ),
+    METHOD( Gear,  3, 3 ),
+  };
+  int k;
+
+  for( k=0; k<METHOD_ONESTEP_NUM+2; k++ ){
+    zODEInit( &ode );
+    method_assign( &ode, k < METHOD_ONESTEP_NUM ? &method_onestep[k] : &method_multistep[k-METHOD_ONESTEP_NUM] );
+    zODEDestroy( &ode );
+    zODEDestroyDC( &ode );
+    zODECreateDC( &ode, 2, 3, circle );
+    zODEDestroyDC( &ode );
+    zODEDestroyDC( &ode );
+  }
+  zODE2Init( &ode2 );
+  zODE2Assign( &ode2, Regular, NULL, NULL, NULL, NULL );
+  zODE2AssignRegular( &ode2, RK4 );
+  zODE2Destroy( &ode2 );
+  zODE2Create( &ode2, 1, 0, oscillator );
+  zODE2Destroy( &ode2 );
+  zODE2Destroy( &ode2 );
+  zODE2Init( &ode2 );
+  zODE2Assign( &ode2, Symplectic, NULL, NULL, NULL, NULL );
+  zODE2Destroy( &ode2 );
+  zODE2Init( &ode2 );
+  zODE2Assign( &ode2, Leapfrog, NULL, NULL, NULL, NULL );
+  zODE2Destroy( &ode2 );
+  zAssert( zODEDestroy + zODEDestroyDC + zODE2Destroy (without creation and repeatedly), true );
+}
+
 int main(void)
 {
   assert_ode_order_onestep();
@@ -1292,5 +1328,6 @@ int main(void)
   assert_ode_gear_boundary();
   assert_ode_implicit_success();
   assert_ode_implicit_failure();
+  assert_ode_destroy();
   return EXIT_SUCCESS;
 }

@@ -21,6 +21,8 @@ typedef struct{
 /* order of accuracy of the error estimation of the embedded Runge-Kutta methods (4:4-5) */
 #define ZM_ODE_ERK_ERR_ORDER 4
 
+static void _zODEDestroyERK(zODE *ode);
+
 /* create an ODE solver based on embedded Runge-Kutta method. */
 static zODE* _zODECreateERK(zODE *ode, int dim, int stepsize, zVec (* f)(double,zVec,void*,zVec))
 {
@@ -28,22 +30,23 @@ static zODE* _zODECreateERK(zODE *ode, int dim, int stepsize, zVec (* f)(double,
   _zODE_ERK *ws;
   bool check = true;
 
-  if( !( ws = zAlloc( _zODE_ERK, 1 ) ) ){
+  if( !( ode->_ws = ws = zAlloc( _zODE_ERK, 1 ) ) ){
     ZALLOCERROR();
     return NULL;
   }
+  ws->stepsize = stepsize;
   if( !( ws->_xc = zVecAlloc( dim ) ) ||
       !( ws->_xf = zVecAlloc( dim ) ) ||
       !( ws->k = zAlloc( zVec, stepsize ) ) ) check = false;
-  for( i=0; i<stepsize; i++ )
-    if( !( ws->k[i] = zVecAlloc( dim ) ) ) check = false;
-  ws->stepsize = stepsize;
+  else
+    for( i=0; i<stepsize; i++ )
+      if( !( ws->k[i] = zVecAlloc( dim ) ) ) check = false;
   if( !check ){
     ZALLOCERROR();
+    _zODEDestroyERK( ode );
     return NULL;
   }
   ode->f = f;
-  ode->_ws = ws;
   ode->_h = 0;
   return ode;
 }
@@ -54,10 +57,11 @@ static void _zODEDestroyERK(zODE *ode)
   int i;
   _zODE_ERK *ws;
 
-  ws = (_zODE_ERK *)ode->_ws;
+  if( !( ws = (_zODE_ERK *)ode->_ws ) ) return;
   zVecFreeAtOnce( 2, ws->_xc, ws->_xf );
-  for( i=0; i<ws->stepsize; i++ )
-    zVecFree( ws->k[i] );
+  if( ws->k )
+    for( i=0; i<ws->stepsize; i++ )
+      zVecFree( ws->k[i] );
   zFree( ws->k );
   zFree( ode->_ws );
   ode->f = NULL;

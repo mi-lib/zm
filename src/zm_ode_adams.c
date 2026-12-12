@@ -21,7 +21,7 @@ static zODE *_zODEAllocAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVe
 {
   _zODE_Adams *ws;
 
-  if( !( ws = zAlloc( _zODE_Adams, 1 ) ) ||
+  if( !( ode->_ws = ws = zAlloc( _zODE_Adams, 1 ) ) ||
       !( ws->dx = zVecAlloc( dim ) ) ||
       !( ws->wb = zVecAlloc( step ) ) ||
       !( ws->wm = zVecAlloc( step ) ) ||
@@ -29,11 +29,11 @@ static zODE *_zODEAllocAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVe
       !( ws->x2 = zVecAlloc( dim ) ) ||
       !zVecRingAlloc( &ws->hist, dim, step ) ){
     ZALLOCERROR();
+    zODEDestroyAdams( ode );
     return NULL;
   }
   ws->step = step;
   ode->f = f;
-  ode->_ws = ws;
   return ode;
 }
 
@@ -89,12 +89,12 @@ void zODEDestroyAdams(zODE *ode)
 {
   _zODE_Adams *ws;
 
-  ws = (_zODE_Adams *)ode->_ws;
+  if( !( ws = (_zODE_Adams *)ode->_ws ) ) return;
   ws->step = 0;
   zVecFreeAtOnce( 5, ws->dx, ws->wb, ws->wm, ws->x1, ws->x2 );
   zVecRingFree( &ws->hist );
-  ode->f = NULL;
   zFree( ode->_ws );
+  ode->f = NULL;
 }
 
 /* directly integrate variable by ODE based on Predictor-Corrector method. */

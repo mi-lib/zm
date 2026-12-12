@@ -838,9 +838,12 @@ zOptDM *zOptDMAssignCG(zOptDM *opt, const char *stepmethod, double scale)
 void zOptDMDestroy(zOptDM *opt)
 {
   zVecFreeAtOnce( 6, opt->_x, opt->_d, opt->_g, opt->_p, opt->_q, opt->_r );
+  opt->_x = opt->_d = opt->_g = opt->_p = opt->_q = opt->_r = NULL;
   zMatFree( opt->_h );
   zMatFree( opt->_hw );
+  opt->_h = opt->_hw = NULL;
   zIndexFree( opt->_idx );
+  opt->_idx = NULL;
   opt->eval = NULL;
   opt->grad = NULL;
   opt->hess = NULL;

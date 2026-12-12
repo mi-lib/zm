@@ -22,6 +22,7 @@ zODE* zODECreateEuler(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void
 void zODEDestroyEuler(zODE *ode)
 {
   zVecFree( (zVec)ode->_ws );
+  ode->_ws = NULL;
   ode->f = NULL;
 }
 

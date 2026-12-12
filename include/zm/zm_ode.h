@@ -101,13 +101,16 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
  * by calling \a f(\a t, \a x,\a util, \a dx), where \a dx is a vector to store the resultant.
  * \a util is for programmer s utility to attach any type of data chunk.
  *
- * zODEDestroy() destroys an instance of solver \a ode.
+ * zODEDestroy() destroys an instance of solver \a ode. It can be called anytime after \a ode is initialized
+ * by zODEInit() and assigned by zODEAssign(), even if zODECreate() has not been called or has failed, and
+ * more than once.
  *
  * zODEUpdate() updates a given vector \a x destructively by \a ode.
  * \a t is the time and \a dt is the quantized integration time step, which has to be nonzero.
  * \a util is for programmer s utility.
  * \return
- * zODECreate() returns a pointer \a ode if it succeeds, or the null pointer otherwise.
+ * zODECreate() returns a pointer \a ode if it succeeds, or the null pointer otherwise, where the memory
+ * allocated halfway is freed.
  *
  * zODEDestroy() returns no value.
  *

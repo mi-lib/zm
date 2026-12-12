@@ -14,9 +14,13 @@ zODE *zODECreateDC(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,zV
   ode->_x2 = zVecAlloc( dim );
   if( !ode->_x1 || !ode->_x2 ){
     ZALLOCERROR();
+    zODEDestroyDC( ode );
     return NULL;
   }
-  if( !zODECreate( ode, dim, step, f ) ) return NULL;
+  if( !zODECreate( ode, dim, step, f ) ){
+    zODEDestroyDC( ode );
+    return NULL;
+  }
   ode->_h = 0;
   return ode;
 }
@@ -26,6 +30,7 @@ void zODEDestroyDC(zODE *ode)
 {
   zVecFree( ode->_x1 );
   zVecFree( ode->_x2 );
+  ode->_x1 = ode->_x2 = NULL;
   zODEDestroy( ode );
 }
 
