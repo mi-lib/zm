@@ -189,8 +189,12 @@ static void _zMatEigDQR2x2(zMat h, zMat z, int p, zComplex *e1, zComplex *e2)
 }
 
 /* real Schur form of a matrix by double-shift QR method. */
-#define ZM_EIGDQR_EXCEPTIONAL_SHIFT_1 10
-#define ZM_EIGDQR_EXCEPTIONAL_SHIFT_2 20
+/* An exceptional shift is applied every ZM_EIGDQR_EXCEPTIONAL_SHIFT iterations after the last
+ * deflation, since the iteration can stagnate at any time, e.g., when the shifts become symmetric
+ * about the imaginary axis for a block with eigenvalues l and -l, which are not separated by the
+ * shifts. The deflation criterion is relaxed after ZM_EIGDQR_STAGNANT iterations. */
+#define ZM_EIGDQR_EXCEPTIONAL_SHIFT 10
+#define ZM_EIGDQR_STAGNANT          20
 bool _zMatSchurDQR(zMat h, zMat z, zCVec eigval, int iter, double *scale, double *norm)
 {
   int r, l, its;
@@ -206,7 +210,7 @@ bool _zMatSchurDQR(zMat h, zMat z, zCVec eigval, int iter, double *scale, double
   *norm = zMatNorm( h );
   ZITERINIT( iter );
   for( r=zMatRowSizeNC(h)-1, its=0; r>=0; ){
-    if( ( l = _zMatEigDQRSplit( h, r, *norm, its > ZM_EIGDQR_EXCEPTIONAL_SHIFT_2 ) ) == r ){ /* a real eigenvalue */
+    if( ( l = _zMatEigDQRSplit( h, r, *norm, its > ZM_EIGDQR_STAGNANT ) ) == r ){ /* a real eigenvalue */
       zComplexCreate( zCVecElemNC(eigval,r), zMatElemNC(h,r,r), 0 );
       r--;
       its = 0;
@@ -222,7 +226,7 @@ bool _zMatSchurDQR(zMat h, zMat z, zCVec eigval, int iter, double *scale, double
       ZITERWARN( iter );
       goto TERMINATE;
     }
-    if( ++its == ZM_EIGDQR_EXCEPTIONAL_SHIFT_1 || its == ZM_EIGDQR_EXCEPTIONAL_SHIFT_2 ){
+    if( ++its % ZM_EIGDQR_EXCEPTIONAL_SHIFT == 0 ){
       /* exceptional shift to break a stagnation, which is relative to the last diagonal component */
       w = fabs( zMatElemNC(h,r,r-1) ) + fabs( zMatElemNC(h,r-1,r-2) );
       a = d = zMatElemNC(h,r,r) + 0.75 * w;

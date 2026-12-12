@@ -381,7 +381,20 @@ void assert_mat_eig_special(void)
   const int n = 8;
   double coeff[] = { 1, -21, 175, -735, 1624, -1764, 720 }; /* (x-1)(x-2)...(x-6) */
   int i;
-  bool result_cyclic, result_companion, result_jordan, result_trivial = true;
+  bool result_cyclic, result_companion, result_jordan, result_trivial = true, result_day = true, result_hamiltonian;
+  double eps;
+  /* a Hamiltonian matrix of Riccati equation, the eigenvalues of which are +-1.98+-0.54i and
+   * +-1.62+-1.80i, and for which the shifts become symmetric about the imaginary axis */
+  double hamiltonian[] = {
+    0.1494872473, -1.710528331, -0.8569793503, 0.7643698842, -1.74394947, -0.3966449852, 0.5592388646, -0.8368000436,
+    1.313268163, -1.224331982, -0.4925650727, -0.4524467183, -0.3966449852, -0.5585827657, 0.6243467654, 0.1902877053,
+    -0.290693889, -0.5346674674, 1.047462409, -0.853706924, 0.5592388646, 0.6243467654, -1.031379004, 0.03297091735,
+    1.889164352, 1.998594901, 1.215830808, -1.388959448, -0.8368000436, 0.1902877053, 0.03297091735, -0.9444785714,
+    -1.37456725, -0.6187067631, -0.4949822771, 0.299306868, -0.1494872473, -1.313268163, 0.290693889, -1.889164352,
+    -0.6187067631, -1.560788205, 0.4299234433, 0.6112130368, 1.710528331, 1.224331982, 0.5346674674, -1.998594901,
+    -0.4949822771, 0.4299234433, -0.9166679706, -0.5533515636, 0.8569793503, 0.4925650727, -1.047462409, -1.215830808,
+    0.299306868, 0.6112130368, -0.5533515636, -1.666897789, -0.7643698842, 0.4524467183, 0.853706924, 1.388959448,
+  };
 
   /* cyclic permutation matrix, for which the shifts stagnate without exceptional shifts */
   m = zMatAllocSqr( n );
@@ -410,10 +423,28 @@ void assert_mat_eig_special(void)
   /* zero and identity matrices */
   if( !assert_mat_eig_special_one( zMatAllocSqr( 5 ), NULL, 0 ) ) result_trivial = false;
   if( !assert_mat_eig_special_one( zMatIdentNC( zMatAllocSqr( 5 ) ), NULL, 0 ) ) result_trivial = false;
+  /* matrices with eigenvalues symmetric about the imaginary axis:
+   * [ 0 1 0 0; 1 0 e 0; 0 -e 0 1; 0 0 1 0 ] (J. Day, 1996) and a Hamiltonian matrix */
+  for( eps=1.0e-1; eps>1.0e-12; eps*=1.0e-1 ){
+    m = zMatAllocSqr( 4 );
+    zMatSetElemNC( m, 0, 1, 1 );
+    zMatSetElemNC( m, 1, 0, 1 );
+    zMatSetElemNC( m, 1, 2, eps );
+    zMatSetElemNC( m, 2, 1,-eps );
+    zMatSetElemNC( m, 2, 3, 1 );
+    zMatSetElemNC( m, 3, 2, 1 );
+    if( !assert_mat_eig_special_one( m, NULL, 0 ) ){
+      eprintf( "failed for e = %g\n", eps );
+      result_day = false;
+    }
+  }
+  result_hamiltonian = assert_mat_eig_special_one( zMatCloneArray( hamiltonian, 8, 8 ), NULL, 0 );
   zAssert( zMatEig (cyclic permutation matrix), result_cyclic );
   zAssert( zMatEig (companion matrix), result_companion );
   zAssert( zMatEig (Jordan block), result_jordan );
   zAssert( zMatEig (zero and identity matrices), result_trivial );
+  zAssert( zMatEig (eigenvalues symmetric about the imaginary axis), result_day );
+  zAssert( zMatEig (Hamiltonian matrix), result_hamiltonian );
 }
 
 void assert_mat_eig_random(void)
