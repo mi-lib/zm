@@ -3,8 +3,13 @@
 
 #define N 100
 
-/* tolerance of the normwise relative residual in the unit of n eps */
+/* tolerance of the normwise relative residual in the unit of n eps (TOL_SIZE(n) eps for the eigenvalue
+ * analysis and the real Schur decomposition) */
 #define TOL_EIG 10.0
+/* a factor of the tolerances for an n x n matrix, since the backward errors of the eigenvalue
+ * analysis and the real Schur decomposition hardly depend on n, which are about 20 and 40 times
+ * DBL_EPSILON for random matrices of n=3,...,30. */
+#define TOL_SIZE(n) zMax( n, 10 )
 
 bool check_mat_hessenberg(zMat h)
 {
@@ -96,14 +101,14 @@ bool check_mat_eig(zMat m, zCVec eigval, zCMat eigbase, double tol)
   norm = zMatNorm( m );
   for( i=0; i<n; i++ ){
     zCMatGetCol( eigbase, i, eigvec );
-    if( !zIsTol( zCVecNorm(eigvec) - 1, TOL_EIG * n * DBL_EPSILON ) ){
+    if( !zIsTol( zCVecNorm(eigvec) - 1, TOL_EIG * TOL_SIZE(n) * DBL_EPSILON ) ){
       eprintf( "eigenvector #%d not normalized: norm = %g\n", i, zCVecNorm(eigvec) );
       result = false;
     }
     zCMulMatVec( cm, eigvec, r );
     zComplexRev( zCVecElemNC(eigval,i), &z );
     zCVecCatDRC( r, &z, eigvec );
-    if( !( zCVecNorm( r ) <= tol * n * DBL_EPSILON * norm ) ){ /* negated to reject NaN */
+    if( !( zCVecNorm( r ) <= tol * TOL_SIZE(n) * DBL_EPSILON * norm ) ){ /* negated to reject NaN */
       eprintf( "eigenpair #%d: relative residual = %g\n", i, zCVecNorm(r) / norm );
       result = false;
     }
@@ -466,7 +471,7 @@ void assert_mat_eig_random(void)
       result = false;
     /* eigenvalues computed without eigenvectors */
     if( !zMatEigDQR( m, eigval_only, NULL, 0 ) ||
-        !check_mat_eig_val( eigval_only, eigval, TOL_EIG * n * DBL_EPSILON * zMatNorm(m) ) )
+        !check_mat_eig_val( eigval_only, eigval, TOL_EIG * TOL_SIZE(n) * DBL_EPSILON * zMatNorm(m) ) )
       result_val = false;
     zMatFree( m );
     zCVecFree( eigval );
@@ -545,13 +550,13 @@ bool check_mat_decomp_schur(const zMat m, const zMat t, const zMat u, double tol
   zMulMatMat( u, t, ut );
   zMulMatMatT( ut, u, utu );
   zMatSubDRC( utu, m );
-  if( !( zMatNorm( utu ) <= tol * n * DBL_EPSILON * norm ) ){ /* negated to reject NaN */
+  if( !( zMatNorm( utu ) <= tol * TOL_SIZE(n) * DBL_EPSILON * norm ) ){ /* negated to reject NaN */
     eprintf( "relative residual = %g\n", zMatNorm(utu) / norm );
     result = false;
   }
   zMulMatTMat( u, u, utu );
   for( i=0; i<n; i++ ) zMatElemNC(utu,i,i) -= 1;
-  if( !( zMatNorm( utu ) <= tol * n * DBL_EPSILON ) ){
+  if( !( zMatNorm( utu ) <= tol * TOL_SIZE(n) * DBL_EPSILON ) ){
     eprintf( "Schur vectors not orthonormal: |U^T U - I| = %g\n", zMatNorm(utu) );
     result = false;
   }
@@ -1468,6 +1473,9 @@ void assert_mat_row_volume(void)
   int i, j, k, r, c, t, e;
   bool result_det = true, result_sv = true, result_scale = true, result_cb = true, result_inv = true, result_dst = true, result_deg = true;
 
+  /* the relative errors of the volume and the references, which are proportional to the condition
+   * number of the matrix, are compared with r cond(m) DBL_EPSILON times TOL_EIG for r rows, except
+   * for the cases of exactly scaled rows and of the controlled singular values. */
   for( t=0; t<N; t++ ){
     /* square matrices */
     r = zRandI( 1, 8 );
@@ -1475,7 +1483,7 @@ void assert_mat_row_volume(void)
     zMatRandUniform( m, -1, 1 );
     vol = zMatRowVolume( m );
     ref = fabs( zMatDet( m ) );
-    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+    if( !( fabs( vol - ref ) <= TOL_EIG * r * zMatCondNum( m ) * DBL_EPSILON * ref ) ){
       eprintf( "%d x %d: volume = %.17g, |det| = %.17g\n", r, r, vol, ref );
       result_det = false;
     }
@@ -1528,7 +1536,7 @@ void assert_mat_row_volume(void)
     zMatRandUniform( m, -1, 1 );
     vol = zMatRowVolume( m );
     ref = sqrt( row_volume_cauchy_binet_sqr( m ) );
-    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+    if( !( fabs( vol - ref ) <= TOL_EIG * r * zMatCondNum( m ) * DBL_EPSILON * ref ) ){
       eprintf( "%d x %d: volume = %.17g, by Cauchy-Binet = %.17g\n", r, c, vol, ref );
       result_cb = false;
     }
@@ -1545,7 +1553,7 @@ void assert_mat_row_volume(void)
     zMulMatMatNC( m, q, mcp );
     zMatSwapRowNC( mcp, 0, r-1 );
     vol = zMatRowVolume( mcp );
-    if( !( fabs( vol - ref ) <= 1.0e-12 * ref ) ){
+    if( !( fabs( vol - ref ) <= TOL_EIG * r * zMatCondNum( m ) * DBL_EPSILON * ref ) ){
       eprintf( "%d x %d: volume = %.17g, after transformation = %.17g\n", r, c, ref, vol );
       result_inv = false;
     }

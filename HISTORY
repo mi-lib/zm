@@ -1,3 +1,5 @@
+2026.12.12. Modified the tolerances of check_mat_eig, check_mat_decomp_schur and the comparison of eigenvalues in assert_mat_eig_random. [test]
+2026.12.12. Modified the tolerances of assert_mat_row_volume in mat_eig_test for the comparisons with the absolute determinant, Cauchy-Binet formula and transformed matrices to be proportional to the condition number. [test]
 2026.12.12. Added cases of the matrix by J. Day with eigenvalues symmetric about the imaginary axis and a Hamiltonian matrix to assert_mat_eig_special in mat_eig_test. [test]
 2026.12.12. Fixed _zMatSchurDQR to apply the exceptional shift every ZM_EIGDQR_EXCEPTIONAL_SHIFT iterations after the last deflation. [zm_mat_decomp_schur]
 2026.12.11. Added ZM_RICCATI_TOL_DEFAULT as the default tolerance for zRiccatiSolveKleinman and zRiccatiSolveAP. [zm_mat_eq]
