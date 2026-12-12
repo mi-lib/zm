@@ -250,19 +250,42 @@ static void _zRiccatiSymmetrize(zMat p)
     }
 }
 
-/* check the termination of an iterative solver of Riccati equation by the residual err relative to
- * the magnitude of the terms scale, where err_old is the residual at the previous step. If monotone is
- * true, the residual is expected to decrease monotonically, and the iteration is regarded to stagnate
- * as soon as the residual stops decreasing. It returns 1 if the iteration converges, -1 if the
- * iteration fails, and 0 if the iteration continues. */
-static int _zRiccatiCheckTermination(double err, double err_old, double scale, double tol, bool monotone)
+/* check the termination of Kleinman's iteration for Riccati equation by the residual err relative to
+ * the magnitude of the terms scale, where err_old and err_older are the residuals at the previous two
+ * steps.
+ * The iteration converges quadratically if the stabilizing solution exists, while it converges only
+ * linearly with the ratio of the residuals 1/4 if the solution is not stabilizing, where A - G P has
+ * eigenvalues on the imaginary axis. Hence, it fails if the last two ratios of the residuals are
+ * between ZM_RICCATI_RATIO_LINEAR_MIN and ZM_RICCATI_RATIO_LINEAR_MAX when the residual becomes
+ * smaller than tol.
+ * The iteration is regarded to stagnate at the limit of the accuracy if the residual stops decreasing
+ * after it becomes relatively smaller than ZM_RICCATI_RESIDUAL_QUADRATIC, below which the iteration is
+ * expected to converge quadratically, while the residual may increase at the early steps far from the
+ * solution. If monotone is true, the residual is expected to decrease monotonically, and the iteration
+ * is regarded to stagnate as soon as the residual stops decreasing.
+ * It returns 1 if the iteration converges, -1 if the iteration fails, and 0 if the iteration
+ * continues. */
+#define ZM_RICCATI_RATIO_LINEAR_MIN   0.125
+#define ZM_RICCATI_RATIO_LINEAR_MAX   0.5
+#define ZM_RICCATI_RESIDUAL_QUADRATIC sqrt( DBL_EPSILON )
+static bool _zRiccatiIsLinearRatio(double err, double err_old)
 {
-  if( err < tol * scale ) return 1;
+  return err > ZM_RICCATI_RATIO_LINEAR_MIN * err_old && err < ZM_RICCATI_RATIO_LINEAR_MAX * err_old;
+}
+static int _zRiccatiCheckTermination(double err, double err_old, double err_older, double scale, double tol, bool monotone)
+{
+  if( err < tol * scale ){
+    if( _zRiccatiIsLinearRatio( err, err_old ) && _zRiccatiIsLinearRatio( err_old, err_older ) ){
+      ZRUNERROR( ZM_ERR_RICCATI_NONSTABILIZING );
+      return -1;
+    }
+    return 1;
+  }
   if( !( err < HUGE_VAL ) ){ /* diverged, including the case of NaN */
     ZRUNERROR( ZM_ERR_RICCATI_DIVERGED );
     return -1;
   }
-  if( fabs( err - err_old ) <= zTOL * err || ( monotone && err >= err_old ) ){ /* stagnated */
+  if( err >= err_old && ( monotone || err < ZM_RICCATI_RESIDUAL_QUADRATIC * scale ) ){ /* stagnated */
     ZRUNERROR( ZM_ERR_RICCATI_STAGNATED, err );
     return -1;
   }
@@ -311,7 +334,7 @@ static zMat _zRiccatiInitBass(const zMat a, const zMat g, zMat p, zMat w1, zMat 
 static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, double tol, int iter, bool monotone, zMat p)
 {
   zMat ak, qk, res, w1, w2;
-  double err, err_old = HUGE_VAL, scale;
+  double err, err_old = HUGE_VAL, err_older = HUGE_VAL, scale;
   int k, ret;
 
   ak = zMatAllocSqr( zMatRowSizeNC(a) );
@@ -326,7 +349,7 @@ static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, do
   ZITERINIT( iter );
   for( k=0; ; k++ ){
     err = _zRiccatiResidual( a, g, q, p, res, w1, w2, &scale );
-    if( ( ret = _zRiccatiCheckTermination( err, err_old, scale, tol, monotone ) ) != 0 ){
+    if( ( ret = _zRiccatiCheckTermination( err, err_old, err_older, scale, tol, monotone ) ) != 0 ){
       if( ret < 0 ) p = NULL;
       break;
     }
@@ -335,6 +358,7 @@ static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, do
       p = NULL;
       break;
     }
+    err_older = err_old;
     err_old = err;
     /* A_k = A - G P_k, Q_k = -( P_k G P_k + Q ) */
     zMulMatMatNC( g, p, w1 );

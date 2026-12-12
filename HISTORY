@@ -1,3 +1,6 @@
+2026.12.12. Added cases of an unobservable mode on the imaginary axis for zRiccatiSolveKleinman and a lightly damped unobservable mode to assert_riccati_unstabilizable in mat_eq_test. [test]
+2026.12.12. Fixed _zRiccatiCheckTermination to fail if the residual converges only linearly by _zRiccatiIsLinearRatio, and to regard the iteration to stagnate if the residual stops decreasing after it becomes relatively smaller than the square root of the machine epsilon. [zm_mat_eq]
+2026.12.12. Added ZM_ERR_RICCATI_NONSTABILIZING. [zm_errmsg]
 2026.12.12. Modified the tolerances of check_mat_eig, check_mat_decomp_schur and the comparison of eigenvalues in assert_mat_eig_random. [test]
 2026.12.12. Modified the tolerances of assert_mat_row_volume in mat_eig_test for the comparisons with the absolute determinant, Cauchy-Binet formula and transformed matrices to be proportional to the condition number. [test]
 2026.12.12. Added cases of the matrix by J. Day with eigenvalues symmetric about the imaginary axis and a Hamiltonian matrix to assert_mat_eig_special in mat_eig_test. [test]

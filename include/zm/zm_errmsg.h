@@ -70,6 +70,7 @@
 #define ZM_ERR_LE_NONPOSITIVEWEIGHT        "weights have to be positive"
 #define ZM_ERR_RICCATI_DIVERGED            "solution of Riccati equation diverged"
 #define ZM_ERR_RICCATI_STAGNATED           "residual of Riccati equation stagnated at %g"
+#define ZM_ERR_RICCATI_NONSTABILIZING      "solution of Riccati equation converged linearly, which might not be stabilizing"
 #define ZM_ERR_RICCATI_UNCONTROLLABLE      "failed to stabilize the system for Riccati equation, which might be uncontrollable"
 #define ZM_ERR_RICCATI_HAMILTONIAN         "Hamiltonian matrix of Riccati equation has eigenvalues on the imaginary axis"
 #define ZM_ERR_RICCATI_EIGVEC             "eigenvectors of Hamiltonian matrix of Riccati equation are not linearly independent"

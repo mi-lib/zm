@@ -330,7 +330,8 @@ void assert_riccati_unstabilizable(void)
 {
   zMat a, g, q, p;
   int j;
-  bool result = true, result_unstable = true, result_axis = true;
+  const double damping = 1.0e-4;
+  bool result = true, result_unstable = true, result_axis = true, result_damped = true;
 
   /* scalar system without input */
   a = zMatAllocSqr( 1 );
@@ -356,7 +357,7 @@ void assert_riccati_unstabilizable(void)
   zMatFreeAtOnce( 4, a, g, q, p );
   /* modes on the imaginary axis: A = diag(1,[0 1; -1 0]), and G = diag(1,0,0) and Q = diag(1,0,0)
    * (without input), G = diag(1,0,0) and Q = I (without input but observable), or G = I and
-   * Q = diag(1,0,0) (unobservable, only for zRiccatiSolveAP) */
+   * Q = diag(1,0,0) (unobservable) */
   a = zMatAllocSqr( 3 );
   g = zMatAllocSqr( 3 );
   q = zMatAllocSqr( 3 );
@@ -374,11 +375,22 @@ void assert_riccati_unstabilizable(void)
   zMatZero( q );
   zMatSetElemNC( q, 0, 0, 1 );
   zMatIdent( g );
-  if( zRiccatiSolveAP( a, g, q, TOL_RES, 0, p ) ) result_axis = false;
+  for( j=0; j<NUM_SOLVER; j++ )
+    if( solver[j]( a, g, q, TOL_RES, 0, p ) ) result_axis = false;
+  /* a lightly damped stable mode, which is unobservable, has the stabilizing solution
+   * P = diag(1+sqrt(2),0,0), where the error of the block for the mode is amplified by the inverse
+   * of the damping */
+  zMatSetElemNC( a, 1, 1, -damping );
+  zMatSetElemNC( a, 2, 2, -damping );
+  for( j=0; j<NUM_SOLVER; j++ )
+    if( !solver[j]( a, g, q, TOL_RES, 0, p ) || !zIsTol( zMatElemNC(p,0,0) - ( 1 + sqrt(2) ), TOL ) ||
+        !zIsTol( zMatElemNC(p,1,1), 100 * TOL_RES / damping ) || !zIsTol( zMatElemNC(p,2,2), 100 * TOL_RES / damping ) )
+      result_damped = false;
   zMatFreeAtOnce( 4, a, g, q, p );
   zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (unstabilizable system), result );
   zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (unstable mode without input), result_unstable );
   zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (modes on the imaginary axis), result_axis );
+  zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (lightly damped unobservable mode), result_damped );
 }
 
 int main(int argc, char *argv[])

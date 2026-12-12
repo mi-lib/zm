@@ -105,9 +105,15 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  *
  * For zRiccatiSolveKleinman(), the iteration terminates successfully when the norm of the residual
  * (see zRiccatiResidual()) becomes smaller than \a tol relative to the magnitude of the terms
- * ||Q||+2||P A||+||P G P||, where ||*|| is the Frobenius norm. If the residual stops decreasing at a
- * value not smaller than \a tol, or the iteration is repeated more than \a iter times, it fails. When
- * zero is given for \a iter, Z_MAX_ITER_NUM is adopted instead.
+ * ||Q||+2||P A||+||P G P||, where ||*|| is the Frobenius norm. It fails if
+ *  - the residual stops decreasing at a value not smaller than \a tol after the iteration reaches
+ *    the region of the quadratic convergence,
+ *  - the iteration is repeated more than \a iter times (when zero is given for \a iter, Z_MAX_ITER_NUM
+ *    is adopted instead), or
+ *  - the residual is converging only linearly when it becomes smaller than \a tol, which happens if
+ *    no stabilizing solution exists, i.e., A - G P approaches to having eigenvalues on the imaginary
+ *    axis. A system with a lightly damped mode that is unobservable could be regarded so, unless
+ *    \a tol is smaller than about the square of the damping.
  *
  * zRiccatiSolveAP() finds the solution from the eigenvectors of the Hamiltonian matrix
  *  H = [ A  -G   ]
@@ -131,7 +137,8 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  *  - the eigenvectors are not linearly independent, which might happen if H has multiple eigenvalues,
  *  - U1 for the orthonormal basis [ U1^T U2^T ]^T is regarded to be singular if its smallest singular
  *    value, which is 1/sqrt(1+||s P||^2) for the 2-norm ||s P||, is not greater than \a tol,
- *  - the refinement stops decreasing the residual before it becomes smaller than \a tol.
+ *  - the refinement stops decreasing the residual before it becomes smaller than \a tol, or converges
+ *    only linearly as zRiccatiSolveKleinman().
  * The third happens if the system has an unstable mode that is not controllable. An uncontrollable
  * mode on the imaginary axis, which might be computed off the axis by about the square root of the
  * machine epsilon, is detected by the last.
