@@ -392,39 +392,14 @@ zMat zRiccatiSolveKleinman(const zMat a, const zMat g, const zMat q, double tol,
   return p ? _zRiccatiUpdateKleinman( a, g, q, tol, iter, false, p ) : NULL;
 }
 
-/* solve Riccati equation by Arimoto-Potter's method. */
-zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p)
+/* Hamiltonian matrix H = [ A -G/s; -s Q -A^T ] of Riccati equation balanced by s = sqrt(|G|/|Q|),
+ * the stabilizing solution of which is s P. It returns s. */
+static double _zRiccatiAPCreateHamiltonian(const zMat a, const zMat g, const zMat q, zMat h)
 {
-  zMat h, u, uq, ur, u1, u2, svl, svr;
-  zVec sv;
-  zIndex index;
-  zCVec eigval;
-  zCMat eigbase;
-  zComplex *z;
-  double s, eps;
-  int n, i, j, k;
+  double s;
+  int n, i, j;
 
-  if( !_zRiccatiCheckSize( a, g, q, p ) ) return NULL;
-  if( tol == 0 ) tol = ZM_RICCATI_TOL_DEFAULT;
   n = zMatRowSizeNC(a);
-  h = zMatAllocSqr( 2*n );
-  u = zMatAlloc( 2*n, n );
-  uq = zMatAlloc( 2*n, n );
-  ur = zMatAllocSqr( n );
-  u1 = zMatAllocSqr( n );
-  u2 = zMatAllocSqr( n );
-  svl = zMatAllocSqr( n );
-  svr = zMatAllocSqr( n );
-  sv = zVecAlloc( n );
-  index = zIndexCreate( n );
-  eigval = zCVecAlloc( 2*n );
-  eigbase = zCMatAllocSqr( 2*n );
-  if( !h || !u || !uq || !ur || !u1 || !u2 || !svl || !svr || !sv || !index || !eigval || !eigbase ){
-    p = NULL;
-    goto TERMINATE;
-  }
-  /* Hamiltonian matrix H = [ A -G/s; -s Q -A^T ] balanced by s = sqrt(|G|/|Q|), the stabilizing
-   * solution of which is s P. */
   s = zMatNorm( g ) > 0 && zMatNorm( q ) > 0 ? sqrt( zMatNorm( g ) / zMatNorm( q ) ) : 1;
   for( i=0; i<n; i++ )
     for( j=0; j<n; j++ ){
@@ -433,16 +408,30 @@ zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int i
       zMatSetElemNC( h, i+n, j,   -zMatElemNC(q,i,j) * s );
       zMatSetElemNC( h, i+n, j+n, -zMatElemNC(a,j,i) );
     }
+  return s;
+}
+
+/* a basis u of the stable invariant subspace of a Hamiltonian matrix h, which consists of the
+ * eigenvectors associated with the stable eigenvalues, where a pair of complex conjugate
+ * eigenvectors, the one with the positive imaginary part of which comes first, is replaced with the
+ * real and imaginary parts of the first, which span the same subspace. It fails if an eigenvalue,
+ * the real part of which is not greater than tol |H| in the absolute value, is regarded to be on the
+ * imaginary axis, or the number of the stable eigenvalues is not a half of the size of h. */
+static bool _zRiccatiAPStableSubspace(const zMat h, double tol, int iter, zMat u)
+{
+  zCVec eigval;
+  zCMat eigbase;
+  zComplex *z;
+  double eps;
+  int n, i, j, k;
+  bool ret = false;
+
+  n = zMatColSizeNC(u);
+  eigval = zCVecAlloc( 2*n );
+  eigbase = zCMatAllocSqr( 2*n );
+  if( !eigval || !eigbase ) goto TERMINATE;
   eps = tol * zMatNorm( h );
-  if( !zMatEigDQR( h, eigval, eigbase, iter ) ){
-    p = NULL;
-    goto TERMINATE;
-  }
-  /* eigenvectors associated with the stable eigenvalues, where a pair of complex conjugate
-   * eigenvectors, the one with the positive imaginary part of which comes first, is replaced
-   * with the real and imaginary parts of the first, which span the same subspace. An eigenvalue,
-   * the real part of which is not greater than tol |H| in the absolute value, is regarded to be on
-   * the imaginary axis. */
+  if( !zMatEigDQR( h, eigval, eigbase, iter ) ) goto TERMINATE;
   for( j=0, k=0; k<2*n; k++ ){
     if( fabs( zCVecElemNC(eigval,k)->re ) <= eps ){
       j = -1;
@@ -461,15 +450,29 @@ zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int i
     }
     j += zCVecElemNC(eigval,k)->im > 0 ? 2 : 1;
   }
-  if( j != n ){
-    ZRUNERROR( ZM_ERR_RICCATI_HAMILTONIAN );
-    p = NULL;
-    goto TERMINATE;
-  }
-  /* orthonormal basis [ U1; U2 ] of the stable invariant subspace */
+  if( !( ret = ( j == n ) ) ) ZRUNERROR( ZM_ERR_RICCATI_HAMILTONIAN );
+ TERMINATE:
+  zCVecFree( eigval );
+  zCMatFree( eigbase );
+  return ret;
+}
+
+/* orthonormalize a basis u of the stable invariant subspace, and divide it into the upper and lower
+ * halves u1 and u2. It fails if the basis vectors are not linearly independent. */
+static bool _zRiccatiAPOrthonormalizeSubspace(const zMat u, zMat u1, zMat u2)
+{
+  zMat uq, ur;
+  zIndex index;
+  int n, i, j;
+  bool ret = false;
+
+  n = zMatColSizeNC(u);
+  uq = zMatAlloc( 2*n, n );
+  ur = zMatAllocSqr( n );
+  index = zIndexCreate( n );
+  if( !uq || !ur || !index ) goto TERMINATE;
   if( zMatDecompQR( u, uq, ur, index ) < n ){
     ZRUNERROR( ZM_ERR_RICCATI_EIGVEC );
-    p = NULL;
     goto TERMINATE;
   }
   for( i=0; i<n; i++ )
@@ -477,32 +480,75 @@ zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int i
       zMatSetElemNC( u1, i, j, zMatElemNC(uq,i,  j) );
       zMatSetElemNC( u2, i, j, zMatElemNC(uq,i+n,j) );
     }
-  /* U1 is regarded to be singular if its smallest singular value is not greater than tol, which
-   * is 1/sqrt(1+|s P|^2) for the 2-norm |s P| of the solution. */
-  if( zMatSVD( u1, svl, sv, svr ) < 0 ){
-    p = NULL;
-    goto TERMINATE;
-  }
-  if( !( zVecElemNC(sv,n-1) > tol ) ){
-    ZRUNERROR( ZM_ERR_RICCATI_UNSTABILIZABLE );
-    p = NULL;
-    goto TERMINATE;
-  }
-  /* P = U2 U1^-1 / s */
-  if( !zMulMatInvMat( u2, u1, p ) ){
-    p = NULL;
-    goto TERMINATE;
-  }
+  ret = true;
+ TERMINATE:
+  zMatFreeAtOnce( 2, uq, ur );
+  zIndexFree( index );
+  return ret;
+}
+
+/* check if the upper half u1 of the orthonormal basis is nonsingular, namely, the stabilizing
+ * solution exists. u1 is regarded to be singular if its smallest singular value is not greater than
+ * tol, which is 1/sqrt(1+|s P|^2) for the 2-norm |s P| of the solution. */
+static bool _zRiccatiAPCheckSubspace(const zMat u1, double tol)
+{
+  zMat svl, svr;
+  zVec sv;
+  int n;
+  bool ret = false;
+
+  n = zMatRowSizeNC(u1);
+  svl = zMatAllocSqr( n );
+  svr = zMatAllocSqr( n );
+  sv = zVecAlloc( n );
+  if( !svl || !svr || !sv || zMatSVD( u1, svl, sv, svr ) < 0 ) goto TERMINATE;
+  if( !( ret = ( zVecElemNC(sv,n-1) > tol ) ) ) ZRUNERROR( ZM_ERR_RICCATI_UNSTABILIZABLE );
+ TERMINATE:
+  zMatFreeAtOnce( 2, svl, svr );
+  zVecFree( sv );
+  return ret;
+}
+
+/* the solution P = U2 U1^-1 / s of Riccati equation from the stable invariant subspace [ U1; U2 ]
+ * of the Hamiltonian matrix balanced by s. */
+static zMat _zRiccatiAPSubspaceToSolution(const zMat u1, const zMat u2, double s, zMat p)
+{
+  if( !zMulMatInvMat( u2, u1, p ) ) return NULL;
   zMatDivDRC( p, s );
   _zRiccatiSymmetrize( p );
+  return p;
+}
+
+/* solve Riccati equation by Arimoto-Potter's method. */
+zMat zRiccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p)
+{
+  zMat h, u, u1, u2;
+  double s;
+  int n;
+
+  if( !_zRiccatiCheckSize( a, g, q, p ) ) return NULL;
+  if( tol == 0 ) tol = ZM_RICCATI_TOL_DEFAULT;
+  n = zMatRowSizeNC(a);
+  h = zMatAllocSqr( 2*n );
+  u = zMatAlloc( 2*n, n );
+  u1 = zMatAllocSqr( n );
+  u2 = zMatAllocSqr( n );
+  if( !h || !u || !u1 || !u2 ){
+    p = NULL;
+    goto TERMINATE;
+  }
+  s = _zRiccatiAPCreateHamiltonian( a, g, q, h );
+  if( !_zRiccatiAPStableSubspace( h, tol, iter, u ) ||
+      !_zRiccatiAPOrthonormalizeSubspace( u, u1, u2 ) ||
+      !_zRiccatiAPCheckSubspace( u1, tol ) ||
+      !_zRiccatiAPSubspaceToSolution( u1, u2, s, p ) ){
+    p = NULL;
+    goto TERMINATE;
+  }
   /* refinement by Kleinman's iteration */
   p = _zRiccatiUpdateKleinman( a, g, q, tol, iter, true, p );
  TERMINATE:
-  zMatFreeAtOnce( 8, h, u, uq, ur, u1, u2, svl, svr );
-  zVecFree( sv );
-  zIndexFree( index );
-  zCVecFree( eigval );
-  zCMatFree( eigbase );
+  zMatFreeAtOnce( 4, h, u, u1, u2 );
   return p;
 }
 

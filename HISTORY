@@ -1,3 +1,4 @@
+2026.12.12. Divided zRiccatiSolveAP into _zRiccatiAPCreateHamiltonian, _zRiccatiAPStableSubspace, _zRiccatiAPOrthonormalizeSubspace, _zRiccatiAPCheckSubspace and _zRiccatiAPSubspaceToSolution. [zm_mat_eq]
 2026.12.12. Added cases of an unobservable mode on the imaginary axis for zRiccatiSolveKleinman and a lightly damped unobservable mode to assert_riccati_unstabilizable in mat_eq_test. [test]
 2026.12.12. Fixed _zRiccatiCheckTermination to fail if the residual converges only linearly by _zRiccatiIsLinearRatio, and to regard the iteration to stagnate if the residual stops decreasing after it becomes relatively smaller than the square root of the machine epsilon. [zm_mat_eq]
 2026.12.12. Added ZM_ERR_RICCATI_NONSTABILIZING. [zm_errmsg]
