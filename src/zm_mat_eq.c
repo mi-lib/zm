@@ -263,8 +263,8 @@ static void _zRiccatiSymmetrize(zMat p)
  * expected to converge quadratically, while the residual may increase at the early steps far from the
  * solution. If monotone is true, the residual is expected to decrease monotonically, and the iteration
  * is regarded to stagnate as soon as the residual stops decreasing.
- * It returns 1 if the iteration converges, -1 if the iteration fails, and 0 if the iteration
- * continues. */
+ * It returns 1 if the residual becomes smaller than tol, -1 if the iteration fails, and 0 if the
+ * iteration continues. */
 #define ZM_RICCATI_RATIO_LINEAR_MIN   0.125
 #define ZM_RICCATI_RATIO_LINEAR_MAX   0.5
 #define ZM_RICCATI_RESIDUAL_QUADRATIC sqrt( DBL_EPSILON )
@@ -327,36 +327,49 @@ static zMat _zRiccatiInitBass(const zMat a, const zMat g, zMat p, zMat w1, zMat 
 }
 
 /* Kleinman's (Newton's) iteration for Riccati equation from an initial solution P_0 that makes
- * A - G P_0 stable, which solves Lyapunov equations (A - G P_k)^T P_k+1 + P_k+1 (A - G P_k) + P_k G P_k + Q = 0
- * until the residual becomes relatively smaller than tol. monotone has to be true if P_0 is so close
- * to the solution that the residual is expected to decrease monotonically (see
- * _zRiccatiCheckTermination()). */
+ * A - G P_0 stable, which solves Lyapunov equations (A - G P_k)^T P_k+1 + P_k+1 (A - G P_k) + P_k G P_k + Q = 0.
+ * Once the residual becomes relatively smaller than tol, the iteration is continued until the residual
+ * stops decreasing, i.e., the solution reaches the limit of the accuracy, and the solution with the
+ * smallest residual is returned. Hence, at least one step is taken even if P_0 already satisfies tol.
+ * monotone has to be true if P_0 is so close to the solution that the residual is expected to decrease
+ * monotonically (see _zRiccatiCheckTermination()). */
 static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, double tol, int iter, bool monotone, zMat p)
 {
-  zMat ak, qk, res, w1, w2;
-  double err, err_old = HUGE_VAL, err_older = HUGE_VAL, scale;
-  int k, ret;
+  zMat ak, qk, res, w1, w2, p_best;
+  double err, err_old = HUGE_VAL, err_older = HUGE_VAL, err_best = HUGE_VAL, scale;
+  int k;
+  bool converged = false;
 
   ak = zMatAllocSqr( zMatRowSizeNC(a) );
   qk = zMatAllocSqr( zMatRowSizeNC(a) );
   res = zMatAllocSqr( zMatRowSizeNC(a) );
   w1 = zMatAllocSqr( zMatRowSizeNC(a) );
   w2 = zMatAllocSqr( zMatRowSizeNC(a) );
-  if( !ak || !qk || !res || !w1 || !w2 ){
+  p_best = zMatAllocSqr( zMatRowSizeNC(a) );
+  if( !ak || !qk || !res || !w1 || !w2 || !p_best ){
     p = NULL;
     goto TERMINATE;
   }
   ZITERINIT( iter );
   for( k=0; ; k++ ){
     err = _zRiccatiResidual( a, g, q, p, res, w1, w2, &scale );
-    if( ( ret = _zRiccatiCheckTermination( err, err_old, err_older, scale, tol, monotone ) ) != 0 ){
-      if( ret < 0 ) p = NULL;
-      break;
+    if( converged ){
+      if( !( err < err_best ) ) break; /* reached the limit of the accuracy */
+    } else
+    switch( _zRiccatiCheckTermination( err, err_old, err_older, scale, tol, monotone ) ){
+     case 1: converged = true; break;
+     case 0: break;
+     default: p = NULL; goto TERMINATE;
+    }
+    if( err < err_best ){
+      err_best = err;
+      zMatCopyNC( p, p_best );
     }
     if( k >= iter ){
+      if( converged ) break;
       ZITERWARN( iter );
       p = NULL;
-      break;
+      goto TERMINATE;
     }
     err_older = err_old;
     err_old = err;
@@ -367,13 +380,15 @@ static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, do
     zMatAddNCDRC( qk, q );
     zMatMulNCDRC( qk, -1 );
     if( !zLyapunovSolveBS( ak, qk, p ) ){
+      if( converged ) break;
       p = NULL;
-      break;
+      goto TERMINATE;
     }
     _zRiccatiSymmetrize( p );
   }
+  zMatCopyNC( p_best, p ); /* the solution with the smallest residual */
  TERMINATE:
-  zMatFreeAtOnce( 5, ak, qk, res, w1, w2 );
+  zMatFreeAtOnce( 6, ak, qk, res, w1, w2, p_best );
   return p;
 }
 

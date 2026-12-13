@@ -1,3 +1,5 @@
+2026.12.13. Added assert_riccati_decoupled to mat_eq_test. [test]
+2026.12.13. Modified _zRiccatiUpdateKleinman to continue the iteration until it stops decreasing, and to return the solution with the smallest residual. [zm_mat_eq]
 2026.12.12. Added assert_ode_destroy to ode_test. [test]
 2026.12.12. Fixed zVecRingAlloc not to divide by zero if it fails to allocate the ring. [zm_vec_ring]
 2026.12.12. Modified zNLEDestroy and zOptDMDestroy to reset the freed workspaces to the null pointer, which also fixed the double free in zNLECreate when zOptDMCreate fails. [zm_nle_dm, zm_opt_dm]

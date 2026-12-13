@@ -103,9 +103,11 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  *  Systems, IEEE Transactions on Automatic Control, 20(1):153-154, 1975.
  * The pair (A, G) has to be controllable for the initial solution.
  *
- * For zRiccatiSolveKleinman(), the iteration terminates successfully when the norm of the residual
- * (see zRiccatiResidual()) becomes smaller than \a tol relative to the magnitude of the terms
- * ||Q||+2||P A||+||P G P||, where ||*|| is the Frobenius norm. It fails if
+ * For zRiccatiSolveKleinman(), the solution is accepted when the norm of the residual (see
+ * zRiccatiResidual()) becomes smaller than \a tol relative to the magnitude of the terms
+ * ||Q||+2||P A||+||P G P||, where ||*|| is the Frobenius norm. The iteration is then continued until
+ * the residual stops decreasing, namely, the solution reaches the limit of the accuracy, and the
+ * solution with the smallest residual is returned. It fails if
  *  - the residual stops decreasing at a value not smaller than \a tol after the iteration reaches
  *    the region of the quadratic convergence,
  *  - the iteration is repeated more than \a iter times (when zero is given for \a iter, Z_MAX_ITER_NUM
@@ -128,9 +130,10 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  *  [ A     -G/s ]
  *  [ -s Q  -A^T ]
  * with s = sqrt(||G||/||Q||), the solution of which is s P, so that the result does not depend on the
- * scales of G and Q. The solution is refined by the same iteration as zRiccatiSolveKleinman() until
- * the relative residual becomes smaller than \a tol, which usually needs a few steps. \a iter is the
- * maximum number of iterations to find each eigenvalue of H (see zMatEig()) and of the refinement.
+ * scales of G and Q. The solution is refined by the same iteration as zRiccatiSolveKleinman(), which
+ * is continued until the residual stops decreasing even if the solution already satisfies \a tol, and
+ * usually needs a few steps. \a iter is the maximum number of iterations to find each eigenvalue of
+ * H (see zMatEig()) and of the refinement.
  * It fails if no stabilizing solution is found, namely,
  *  - an eigenvalue of H, the real part of which is not greater than \a tol times ||H|| in the absolute
  *    value, is regarded to be on the imaginary axis,

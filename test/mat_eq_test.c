@@ -393,6 +393,57 @@ void assert_riccati_unstabilizable(void)
   zAssert( zRiccatiSolveKleinman + zRiccatiSolveAP (lightly damped unobservable mode), result_damped );
 }
 
+/* two decoupled double integrators with multiple inputs, A = diag([0 1; 0 0],[0 1; 0 0]),
+ * B = diag([0; 1],[0; 1]), Q = diag(1,q1,1,q2) and R = diag(r1,r2), the optimal gains of which are
+ * K_k = [ 1/sqrt(r_k) sqrt(2 sqrt(r_k)+q_k)/sqrt(r_k) ]. The gains, the errors of which are amplified
+ * by 1/sqrt(r_k) from those of P, have to be as accurate as possible even for small r_k. */
+#define TOL_GAIN 1.0e-12
+void assert_riccati_decoupled(void)
+{
+  zMat a, g, q, p;
+  double qk[2], rk[2], ans[2], scale;
+  int i, j, k;
+  bool result[NUM_SOLVER];
+
+  a = zMatAllocSqr( 4 );
+  g = zMatAllocSqr( 4 );
+  q = zMatAllocSqr( 4 );
+  p = zMatAllocSqr( 4 );
+  for( j=0; j<NUM_SOLVER; j++ ) result[j] = true;
+  for( i=0; i<N; i++ ){
+    for( k=0; k<2; k++ ){
+      qk[k] = zRandF( 0.1, 10 );
+      rk[k] = pow( 10, zRandF( -6, 0 ) );
+      zMatSetElemNC( a, 2*k, 2*k+1, 1 );
+      zMatSetElemNC( g, 2*k+1, 2*k+1, 1 / rk[k] );
+      zMatSetElemNC( q, 2*k, 2*k, 1 );
+      zMatSetElemNC( q, 2*k+1, 2*k+1, qk[k] );
+    }
+    for( j=0; j<NUM_SOLVER; j++ ){
+      if( !solver[j]( a, g, q, 0, 0, p ) ){
+        result[j] = false;
+        continue;
+      }
+      for( k=0; k<2; k++ ){ /* K_k = P_(2k+1) / r_k */
+        ans[0] = 1 / sqrt( rk[k] );
+        ans[1] = sqrt( 2 * sqrt( rk[k] ) + qk[k] ) / sqrt( rk[k] );
+        scale = zMax( ans[0], ans[1] );
+        if( !zIsTol( zMatElemNC(p,2*k+1,2*k  ) / rk[k] - ans[0], TOL_GAIN * scale ) ||
+            !zIsTol( zMatElemNC(p,2*k+1,2*k+1) / rk[k] - ans[1], TOL_GAIN * scale ) ||
+            !zIsTol( zMatElemNC(p,2*k+1,2-2*k  ) / rk[k], TOL_GAIN * scale ) ||
+            !zIsTol( zMatElemNC(p,2*k+1,3-2*k  ) / rk[k], TOL_GAIN * scale ) ){
+          eprintf( "%s: r = %g, q = %g, gain error = %g\n", j == 0 ? "Kleinman" : "AP", rk[k], qk[k],
+            zMax( fabs( zMatElemNC(p,2*k+1,2*k) / rk[k] - ans[0] ), fabs( zMatElemNC(p,2*k+1,2*k+1) / rk[k] - ans[1] ) ) / scale );
+          result[j] = false;
+        }
+      }
+    }
+  }
+  zMatFreeAtOnce( 4, a, g, q, p );
+  zAssert( zRiccatiSolveKleinman (decoupled multiple-input system), result[0] );
+  zAssert( zRiccatiSolveAP (decoupled multiple-input system), result[1] );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
@@ -402,6 +453,7 @@ int main(int argc, char *argv[])
   assert_riccati_scalar();
   assert_riccati_lqr();
   assert_riccati_random();
+  assert_riccati_decoupled();
   assert_riccati_stabilizable();
   assert_riccati_unstabilizable();
   return EXIT_SUCCESS;
