@@ -37,7 +37,7 @@ void vec_output(zVecList *points)
 
   fp = fopen( "src", "w" );
   zListForEach( points, vp )
-    zVecValueFPrint( fp, vp->data );
+    zVecValueNLFPrint( fp, vp->data );
   fclose( fp );
 }
 

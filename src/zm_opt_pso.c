@@ -154,8 +154,8 @@ static void _zOptPSOSwarmFPrint(FILE *fp, const zOptPSOSwarm *swarm)
   int i;
 
   for( i=0; i<swarm->num; i++ ){
-    fprintf( fp, "%.10g ", swarm->particle[i].eval );
-    zVecValueFPrint( fp, swarm->particle[i].x );
+    fprintf( fp, "%.10g", swarm->particle[i].eval );
+    zVecValueNLFPrint( fp, swarm->particle[i].x );
   }
 }
 #endif

@@ -706,9 +706,16 @@ zVec zVecValueFScan(FILE *fp)
   return v;
 }
 
-/* print a vector out to a file. */
+/* print only components of a vector out to a file. */
 void zVecValueFPrint(FILE *fp, const zVec v)
 {
   if( v )
     zRawVecValueFPrint( fp, zVecBufNC(v), zVecSizeNC(v) );
+}
+
+/* print only components of a vector and terminate the line. */
+void zVecValueNLFPrint(FILE *fp, const zVec v)
+{
+  if( v )
+    zRawVecValueNLFPrint( fp, zVecBufNC(v), zVecSizeNC(v) );
 }

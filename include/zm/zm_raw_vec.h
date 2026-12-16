@@ -297,13 +297,28 @@ __ZM_EXPORT double zRawVecDist(const double *v1, const double *v2, int size);
 
 /*! \brief print a raw vector.
  *
- * zRawVecFPrint() prints all components of a raw vector \a v to the current position of a file \a fp.
- * \a size is the size of the vector.
- * zRawVecPrint() prints all components of \a v out to the standard output.
+ * zRawVecValueFPrint() prints \a size components of a raw vector \a v to the current position of a
+ * file \a fp, each of which is preceded by a space, in the following format:
+ *  \a x1 \a x2 \a x3 ... \a xn
+ * It does not terminate the line, so that it can be followed by other values in the same line.
+ * zRawVecValuePrint() prints \a v out to the standard output in the same format.
+ * zRawVecValueNLFPrint() prints \a v to \a fp in the same format, and terminates it by the new line.
+ * zRawVecValueNLPrint() prints \a v out to the standard output in the same format with
+ * zRawVecValueNLFPrint().
+ *
+ * zRawVecFPrint() prints a raw vector \a v with the size \a size and the capacity \a capacity to the
+ * current position of a file \a fp in the following format:
+ *  \a size (\a x1 \a x2 \a x3 ... \a xn )
+ * where \a size is followed by /\a capacity if \a capacity is different from \a size. The line is
+ * terminated by the new line.
+ * zRawVecPrint() prints \a v out to the standard output in the same format.
  * \return
- * zRawVecFPrint() and zRawVecPrint() return no values.
+ * These functions return no values.
  */
 __ZM_EXPORT void zRawVecValueFPrint(FILE *fp, const double *v, int size);
+#define zRawVecValuePrint(v,size) zRawVecValueFPrint( stdout, v, size )
+__ZM_EXPORT void zRawVecValueNLFPrint(FILE *fp, const double *v, int size);
+#define zRawVecValueNLPrint(v,size) zRawVecValueNLFPrint( stdout, v, size )
 __ZM_EXPORT void zRawVecFPrint(FILE *fp, const double *v, int capacity, int size);
 #define zRawVecPrint(v,capacity,size) zRawVecFPrint( stdout, v, capacity, size )
 

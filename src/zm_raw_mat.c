@@ -522,6 +522,6 @@ void zRawMatFPrint(FILE *fp, const double *m, int rowcapacity, int colcapacity, 
     fprintf( fp, "/%d", colcapacity );
   fprintf( fp, ") {\n" );
   for( ; --rowsize>=0; m+=colcapacity )
-    zRawVecValueFPrint( fp, m, colsize );
+    zRawVecValueNLFPrint( fp, m, colsize );
   fprintf( fp, "}\n" );
 }

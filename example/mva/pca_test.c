@@ -53,7 +53,7 @@ int main(int argc, char *argv[])
   zListForEach( &points, pc ){
     zVecSub( pc->data, mean, p );
     zMulMatTVec( loading, p, score );
-    zVecValueFPrint( fp, score );
+    zVecValueNLFPrint( fp, score );
   }
   fclose( fp );
 

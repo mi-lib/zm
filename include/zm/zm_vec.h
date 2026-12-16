@@ -620,18 +620,25 @@ __ZM_EXPORT void zVecFPrint(FILE *fp, const zVec v);
  * zVecValueScan() scans the standard input in the same format and creates a vector.
  *
  * zVecValueFPrint() prints only components of a vector \a v out to the current position of a
- * file \a fp in the following format:
+ * file \a fp, each of which is preceded by a space, in the following format:
  *  \a x1 \a x2 \a x3 ... \a xn
- * zVecValuePrint() prints components of \a v out to the standard output.
+ * It does not terminate the line, so that it can be followed by other values in the same line.
+ * zVecValuePrint() prints components of \a v out to the standard output in the same format.
+ * zVecValueNLFPrint() prints \a v to \a fp in the same format, and terminates it by the new line.
+ * zVecValueNLPrint() prints \a v out to the standard output in the same format with
+ * zVecValueNLFPrint().
+ * If \a v is the null pointer, these functions print nothing.
  * \return
  * zVecValueFScan() and zVecValueScan() return the pointer to the newly created vector.
  *
- * zVecValueFPrint() and zVecValuePrint() return no values.
+ * zVecValueFPrint(), zVecValuePrint(), zVecValueNLFPrint() and zVecValueNLPrint() return no values.
  */
 __ZM_EXPORT zVec zVecValueFScan(FILE *fp);
-#define zVecValueScan(v) zVecValueFScan( stdin, v )
+#define zVecValueScan() zVecValueFScan( stdin )
 __ZM_EXPORT void zVecValueFPrint(FILE *fp, const zVec v);
 #define zVecValuePrint(v) zVecValueFPrint( stdout, v )
+__ZM_EXPORT void zVecValueNLFPrint(FILE *fp, const zVec v);
+#define zVecValueNLPrint(v) zVecValueNLFPrint( stdout, v )
 
 __END_DECLS
 

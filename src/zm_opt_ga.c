@@ -257,7 +257,7 @@ void zOptGAFPrint(FILE *fp, const zOptGA *ga)
   int i;
 
   for( i=0; i<ga->population; i++ ){
-    fprintf( fp, "%g ",-ga->individual[i].fitness );
-    zVecValueFPrint( fp, ga->individual[i].gene );
+    fprintf( fp, "%g",-ga->individual[i].fitness );
+    zVecValueNLFPrint( fp, ga->individual[i].gene );
   }
 }

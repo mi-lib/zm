@@ -416,7 +416,7 @@ void zVecMultiClusterCoreFPrint(FILE *fp[], const zVecMultiCluster *mc)
   int i = 0;
 
   zListForEach( zVecMultiClusterClusterList(mc), cc )
-    zVecValueFPrint( fp[i++], cc->data.core );
+    zVecValueNLFPrint( fp[i++], cc->data.core );
 }
 
 /* print vectors in a set of clusters to files with a common basename. */
@@ -460,7 +460,7 @@ static void _zVecMultiClusterKMeansValuePrintFile(const zVecMultiCluster *mc, in
     fclose( fp );
     sprintf( filename, "%d_%dm", step, i );
     fp = fopen( filename, "w" );
-    zVecValueFPrint( fp, cc->data.core );
+    zVecValueNLFPrint( fp, cc->data.core );
     fclose( fp );
   }
 }

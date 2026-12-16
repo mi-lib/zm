@@ -100,7 +100,7 @@ void sample_list_case(FILE *fp, zVecList *sample, double (* y_test)(double), int
     /* an outlier model with a probability of r */
     if( zRandF(0,1) < r ) y += zRandF(-50,50);
     zVecSetElemList( v, x, y );
-    zVecValueFPrint( fp, v );
+    zVecValueNLFPrint( fp, v );
     zVecListInsertHead( sample, v );
   }
 }

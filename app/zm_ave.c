@@ -50,9 +50,9 @@ bool zm_ave_mean_cov(zVecList *list)
   zVecListMinMax( list, min, max );
   zVecListMeanCov( list, mean, cov );
 
-  eprintf( "min :" ); zVecValuePrint( min );
-  eprintf( "max :" ); zVecValuePrint( max );
-  eprintf( "mean:" ); zVecValuePrint( mean );
+  eprintf( "min :" ); zVecValueNLPrint( min );
+  eprintf( "max :" ); zVecValueNLPrint( max );
+  eprintf( "mean:" ); zVecValueNLPrint( mean );
   eprintf( "var :" );
   for( i=0; i<zMatRowSizeNC(cov); i++ )
     printf( " %.10g", sqrt( zMatElemNC(cov,i,i) ) );

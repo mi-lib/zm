@@ -419,7 +419,13 @@ double zRawVecDist(const double *v1, const double *v2, int size)
 void zRawVecValueFPrint(FILE *fp, const double *v, int size)
 {
   while( size-- > 0 )
-    fprintf( fp, "%.10g ", *v++ );
+    fprintf( fp, " %.10g", *v++ );
+}
+
+/* print components of a raw vector out to a file and terminate the line. */
+void zRawVecValueNLFPrint(FILE *fp, const double *v, int size)
+{
+  zRawVecValueFPrint( fp, v, size );
   fprintf( fp, "\n" );
 }
 

@@ -49,7 +49,7 @@ void output_nurbs(zNURBS *nurbs)
   for( i=0; i<=zNURBSSlice(nurbs); i++ ){
     t = zNURBSKnotSlice( nurbs, i );
     if( zNURBSVec( nurbs, t, v ) )
-      zVecValueFPrint( fp, v );
+      zVecValueNLFPrint( fp, v );
   }
   zVecFree( v );
   fclose( fp );

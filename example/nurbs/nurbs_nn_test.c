@@ -16,15 +16,15 @@ void nn_test(zNURBS *nurbs)
   fp = fopen( "p", "w" );
   for( i=0; i<=STEP; i++ ){
     if( zNURBSVec( nurbs, (double)i/STEP, v ) )
-      zVecValueFPrint( fp, v );
+      zVecValueNLFPrint( fp, v );
   }
   fclose( fp );
   fp = fopen( "nn", "w" );
   for( i=0; i<N; i++ ){
     zVecSetElemList( v, zRandF(-1,7), zRandF(-3,5) );
     zNURBSVecNN( nurbs, v, nn );
-    zVecValueFPrint( fp, v );
-    zVecValueFPrint( fp, nn );
+    zVecValueNLFPrint( fp, v );
+    zVecValueNLFPrint( fp, nn );
     fprintf( fp, "\n" );
   }
   fclose( fp );

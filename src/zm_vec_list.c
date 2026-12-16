@@ -159,7 +159,7 @@ void zVecListFPrint(FILE *fp, const zVecList *list)
   zVecListCell *cp;
 
   zListForEach( list, cp )
-    zVecValueFPrint( fp, cp->data );
+    zVecValueNLFPrint( fp, cp->data );
 }
 
 /* ********************************************************** */
