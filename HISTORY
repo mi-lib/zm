@@ -1,3 +1,7 @@
+2026.12.17. Added assert_layout to tensor_test, which compares the element-wise operations on tensors of various strides with the element-by-element references. [test]
+2026.12.17. Modified zTensorFScan to read elements of the newly allocated tensor in a single loop. [zm_tensor]
+2026.12.17. Modified zTensorSetAll, zTensorRandUniform, zTensorCopyNC, _zTensorBinOp, zTensorMul, zTensorDot, zTensorAbsMax, _zTensorEqual, _zTensorElemFromZTK, zTensorFWriteZBD, and _zTensorElemFReadZBD to scan the last axes laid with a uniform stride as one row. [zm_tensor]
+2026.12.17. Added _zTensorUniformAxis and _zTensorRowsInit. [zm_tensor]
 2026.12.17. Fixed zVecValueScan to call zVecValueFScan with the correct arguments. [zm_vec]
 2026.12.17. Replaced zVecValueFPrint and zVecValuePrint with zVecValueNLFPrint and zVecValueNLPrint in zm_ave and the examples. [app, example]
 2026.12.17. Replaced zRawVecValueFPrint and zVecValueFPrint with zRawVecValueNLFPrint and zVecValueNLFPrint in zRawMatFPrint, zVecListFPrint, zVecMultiClusterCoreFPrint, _zVecMultiClusterKMeansValuePrintFile, zGNGFWrite, _zOptPSOSwarmFPrint, and zOptGAFPrint. [zm_raw_mat, zm_vec_list, zm_mva_cluster, zm_gng, zm_opt_pso, zm_opt_ga]

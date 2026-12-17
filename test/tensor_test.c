@@ -204,6 +204,177 @@ void assert_arith(void)
   zTensorFree( t4 );
 }
 
+/* layouts of tensors of shape (3, 4, 2, 5) with various strides. */
+#define LAYOUT_NUM 7
+
+typedef struct{
+  zTensor holder;      /* allocated tensor */
+  zTensorStruct view;  /* tensor to be tested */
+  int shape[5], stride[5];
+} layout_t;
+
+static void layout_make(layout_t *l, int k)
+{
+  int shape[] = { 3, 4, 2, 5 };
+  int cap0[] = { 6, 4, 2, 5 };    /* contiguous */
+  int cap1[] = { 3, 6, 2, 5 };    /* the last two axes are contiguous */
+  int cap3[] = { 3, 4, 2, 7 };    /* only the last axis is contiguous */
+  int shape5[] = { 3, 4, 2, 5, 3 };
+  int shape_s[] = { 3, 4, 4, 5 };
+  int i;
+
+  switch( k ){
+  case 0: l->holder = zTensorAlloc( 4, shape ); break;
+  case 1: l->holder = zTensorAllocCapacity( 4, shape, cap0 ); break;
+  case 2: l->holder = zTensorAllocCapacity( 4, shape, cap1 ); break;
+  case 3: l->holder = zTensorAllocCapacity( 4, shape, cap3 ); break;
+  case 4: /* uniform but non-unit stride */
+    l->holder = zTensorAlloc( 5, shape5 );
+    zTensorSelect( l->holder, 4, 1, &l->view, l->shape, l->stride );
+    return;
+  case 5: /* a slice along the third axis */
+    l->holder = zTensorAlloc( 4, shape_s );
+    zTensorSlice( l->holder, 2, 1, 2, &l->view, l->shape, l->stride );
+    return;
+  case 6: /* every other element along the fourth axis, laid with a uniform stride as a whole */
+    shape5[3] = 10;
+    l->holder = zTensorAlloc( 5, shape5 );
+    zTensorSelect( l->holder, 4, 2, &l->view, l->shape, l->stride );
+    l->shape[3] = 5;
+    l->stride[3] *= 2;
+    return;
+  default: return;
+  }
+  for( i=0; i<4; i++ ){
+    l->shape[i] = l->holder->shape[i];
+    l->stride[i] = l->holder->stride[i];
+  }
+  zTensorAssign( &l->view, 4, l->shape, l->stride, l->holder->buf );
+}
+
+/* check elements of a tensor by a reference function of the index. */
+static bool check_elem(const zTensorStruct *t, double (* f)(const int *, void *), void *arg)
+{
+  int idx[8];
+
+  memset( idx, 0, sizeof(idx) );
+  do{
+    if( *zTensorElemPtrNC( t, idx ) != f( idx, arg ) ) return false;
+  } while( idx_next( t->rank, t->shape, idx ) );
+  return true;
+}
+
+static double ref_val(const int *idx, void *arg){ return val_at( 4, idx ); }
+static double ref_const(const int *idx, void *arg){ return *(double *)arg; }
+static double ref_cat(const int *idx, void *arg){ return val_at( 4, idx ) + *(double *)arg * val_at( 4, idx ) * 2; }
+static double ref_sqr(const int *idx, void *arg){ return val_at( 4, idx ) * val_at( 4, idx ); }
+
+/* reference of the inner product in the row-major order. */
+static double ref_dot(const zTensorStruct *t1, const zTensorStruct *t2)
+{
+  int idx[8];
+  double d = 0;
+
+  memset( idx, 0, sizeof(idx) );
+  do{
+    d += *zTensorElemPtrNC( t1, idx ) * *zTensorElemPtrNC( t2, idx );
+  } while( idx_next( t1->rank, t1->shape, idx ) );
+  return d;
+}
+
+void assert_layout(void)
+{
+  layout_t la[LAYOUT_NUM], lb[LAYOUT_NUM], lc[LAYOUT_NUM];
+  zTensor t;
+  zBinFile bf;
+  int a, b, c, i, n, m, idx[] = { 2, 1, 1, 3 };
+  double val = 0.5, k = -1.5;
+  bool result_set = true, result_copy = true, result_binop = true, result_mul = true, result_dot = true;
+  bool result_absmax = true, result_equal = true, result_rand = true, result_zbd = true;
+
+  for( a=0; a<LAYOUT_NUM; a++ ){
+    layout_make( &la[a], a ); zTensorSetAll( la[a].holder, -999 ); /* -999 for elements outside the views */
+    layout_make( &lb[a], a ); zTensorSetAll( lb[a].holder, -999 );
+    layout_make( &lc[a], a ); zTensorSetAll( lc[a].holder, -999 );
+  }
+  for( a=0; a<LAYOUT_NUM; a++ ){
+    zTensorSetAll( &la[a].view, val );
+    if( !check_elem( &la[a].view, ref_const, &val ) ) result_set = false;
+    fill_idx( &la[a].view );
+    *zTensorElemPtrNC( &la[a].view, idx ) = -2e7;
+    if( zTensorAbsMax( &la[a].view ) != 2e7 ) result_absmax = false;
+    zRandInitSeed( 1 );
+    zTensorRandUniform( &la[a].view, -1, 1 );
+    zRandInitSeed( 1 );
+    zTensorRandUniform( &lb[0].view, -1, 1 );
+    if( !zTensorMatch( &la[a].view, &lb[0].view ) ) result_rand = false;
+  }
+  for( a=0; a<LAYOUT_NUM; a++ )
+    for( b=0; b<LAYOUT_NUM; b++ ){
+      fill_idx( &la[a].view );
+      zTensorZero( &lb[b].view );
+      zTensorCopy( &la[a].view, &lb[b].view );
+      if( !check_elem( &lb[b].view, ref_val, NULL ) ) result_copy = false;
+      if( !zTensorMatch( &la[a].view, &lb[b].view ) ) result_equal = false;
+      *zTensorElemPtrNC( &lb[b].view, idx ) += 0.5;
+      if( zTensorMatch( &la[a].view, &lb[b].view ) || !zTensorEqual( &la[a].view, &lb[b].view, 0.5 ) ||
+          zTensorEqual( &la[a].view, &lb[b].view, 0.25 ) ) result_equal = false;
+      zTensorMul( &la[a].view, 2, &lb[b].view );
+      zTensorMulElem( &la[a].view, &la[a].view, &lb[b].view );
+      if( !check_elem( &lb[b].view, ref_sqr, NULL ) ) result_mul = false;
+      zTensorMulDRC( &lb[b].view, 0 );
+      zTensorAddDRC( &lb[b].view, &la[a].view );
+      if( !check_elem( &lb[b].view, ref_val, NULL ) ) result_mul = false;
+      zRandInitSeed( 2 );
+      zTensorRandUniform( &la[a].view, -1, 1 );
+      zTensorRandUniform( &lb[b].view, -1, 1 );
+      if( zTensorDot( &la[a].view, &lb[b].view ) != ref_dot( &la[a].view, &lb[b].view ) ) result_dot = false;
+      fill_idx( &la[a].view );
+      zTensorMul( &la[a].view, 2, &lb[b].view );
+      for( c=0; c<LAYOUT_NUM; c++ ){
+        zTensorZero( &lc[c].view );
+        zTensorCat( &la[a].view, k, &lb[b].view, &lc[c].view );
+        if( !check_elem( &lc[c].view, ref_cat, &k ) ) result_binop = false;
+      }
+      /* binary file */
+      zBinFileOpen( &bf, "tensor_test_layout.zbd", "w" );
+      zBinFileInfoSet( &bf, ZBINFILE_CURRENT_VERSION, Z_ENDIAN_LITTLE, 4, 8 );
+      zBinFileHeaderFWrite( &bf );
+      zTensorFWriteZBD( &bf, &la[a].view );
+      zBinFileClose( &bf );
+      zBinFileOpen( &bf, "tensor_test_layout.zbd", "r" );
+      zBinFileHeaderFRead( &bf );
+      zTensorZero( &lb[b].view );
+      if( !zTensorCopyFReadZBD( &bf, &lb[b].view ) || !check_elem( &lb[b].view, ref_val, NULL ) ) result_zbd = false;
+      zBinFileClose( &bf );
+    }
+  remove( "tensor_test_layout.zbd" );
+  t = zTensorClone( &la[6].view );
+  if( !t || !zTensorMatch( t, &la[6].view ) ) result_copy = false;
+  zTensorFree( t );
+  /* elements outside the views are not touched. */
+  for( a=4; a<LAYOUT_NUM; a++ ){
+    n = zTensorElemNum( la[a].holder );
+    for( m=0, i=0; i<n; i++ )
+      if( la[a].holder->buf[i] == -999 && lb[a].holder->buf[i] == -999 && lc[a].holder->buf[i] == -999 ) m++;
+    if( m != n - zTensorElemNum( &la[a].view ) ) result_set = false;
+  }
+  for( a=0; a<LAYOUT_NUM; a++ ){
+    zTensorFree( la[a].holder );
+    zTensorFree( lb[a].holder );
+    zTensorFree( lc[a].holder );
+  }
+  zAssert( zTensorSetAll (layouts), result_set );
+  zAssert( zTensorRandUniform (layouts), result_rand );
+  zAssert( zTensorAbsMax (layouts), result_absmax );
+  zAssert( zTensorCopy + zTensorClone (layouts), result_copy );
+  zAssert( zTensorMatch + zTensorEqual (layouts), result_equal );
+  zAssert( zTensorMul + zTensorMulElem + zTensorMulDRC + zTensorAddDRC (layouts), result_mul );
+  zAssert( zTensorDot (layouts), result_dot );
+  zAssert( zTensorCat (layouts), result_binop );
+  zAssert( zTensorFWriteZBD + zTensorCopyFReadZBD (layouts), result_zbd );
+}
+
 void assert_io(void)
 {
   zTensor t, t2, t3;
@@ -310,6 +481,7 @@ int main(void)
   assert_reserve_shrink();
   assert_view();
   assert_arith();
+  assert_layout();
   assert_io();
   assert_ring();
   return EXIT_SUCCESS;
