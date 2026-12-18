@@ -239,8 +239,8 @@ zTensor zTensorAddDRC(zTensor t, const zTensorStruct *src){ return _zTensorBinOp
 zTensor zTensorSubDRC(zTensor t, const zTensorStruct *src){ return _zTensorBinOp( t, src,-1, false, t ); }
 zTensor zTensorCatDRC(zTensor t, double k, const zTensorStruct *src){ return _zTensorBinOp( t, src, k, false, t ); }
 
-/* multiply a tensor by a scalar. */
-zTensor zTensorMul(const zTensorStruct *src, double k, zTensor dest)
+/* multiply or divide a tensor by a scalar. */
+static zTensor _zTensorScalarOp(const zTensorStruct *src, double k, bool div, zTensor dest)
 {
   zArrayNRows rows;
   int i, j, ss, sd;
@@ -253,12 +253,36 @@ zTensor zTensorMul(const zTensorStruct *src, double k, zTensor dest)
   for( i=0; i<rows.num; i++ ){
     ps = zArrayNRowsBuf( &rows, src, i );
     pd = zArrayNRowsBuf( &rows, dest, i );
-    for( j=0; j<rows.len; j++, ps+=ss, pd+=sd ) *pd = k * *ps;
+    if( div )
+      for( j=0; j<rows.len; j++, ps+=ss, pd+=sd ) *pd = *ps / k;
+    else
+      for( j=0; j<rows.len; j++, ps+=ss, pd+=sd ) *pd = k * *ps;
   }
   return dest;
 }
 
+/* multiply a tensor by a scalar. */
+zTensor zTensorMul(const zTensorStruct *src, double k, zTensor dest)
+{
+  return _zTensorScalarOp( src, k, false, dest );
+}
+
+/* divide a tensor by a scalar. */
+zTensor zTensorDiv(const zTensorStruct *src, double k, zTensor dest)
+{
+  double ki;
+
+  if( k == 0 ){
+    ZRUNERROR( ZM_ERR_ZERODIV );
+    return NULL;
+  }
+  ki = 1.0 / k;
+  /* multiplied by the reciprocal for faster computation, unless it is not a normal number. */
+  return _zIsNormalDouble( ki ) ? _zTensorScalarOp( src, ki, false, dest ) : _zTensorScalarOp( src, k, true, dest );
+}
+
 zTensor zTensorMulDRC(zTensor t, double k){ return zTensorMul( t, k, t ); }
+zTensor zTensorDivDRC(zTensor t, double k){ return zTensorDiv( t, k, t ); }
 
 /* inner product of tensors. */
 double zTensorDot(const zTensorStruct *t1, const zTensorStruct *t2)

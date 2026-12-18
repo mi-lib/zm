@@ -192,6 +192,12 @@ void assert_arith(void)
   zTensorMul( t1, 3, t3 );
   zTensorMulDRC( t3, 1.0/3 );
   zAssert( zTensorMul + zTensorMulDRC, zTensorEqual( t1, t3, TOL ) );
+  zTensorDiv( t1, 4, t3 );
+  zTensorMulDRC( t3, 4 );
+  zAssert( zTensorDiv, zTensorEqual( t1, t3, TOL ) && zTensorDiv( t1, 0, t3 ) == NULL );
+  zTensorMul( t1, 1.0e-310, t3 ); /* the reciprocal of the divisor is not a normal number */
+  zTensorDivDRC( t3, 1.0e-310 );
+  zAssert( zTensorDivDRC, zTensorEqual( t1, t3, TOL ) && zTensorDivDRC( t3, 0 ) == NULL );
   zTensorMulElem( t1, t1, t3 );
   zTensorSetAll( t2, 1 );
   zAssert( zTensorMulElem + zTensorDot, zIsTol( zTensorDot( t3, t2 ) - zTensorSqrSum( t1 ), TOL ) );

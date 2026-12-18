@@ -29,11 +29,27 @@
  * buffer is borrowed (see zTensorAssign()). Hence, a tensor structure prepared by the user has to be
  * initialized by zTensorInit() in advance, and destroyed by zTensorDestroy() after use.
  *
- * In C++, zTensorStruct(rank, size) allocates a tensor, and the destructor frees it. They throw
- * std::invalid_argument if the rank or a size is negative, and std::bad_alloc if they fail to
- * allocate memory. The copy constructor and the copy assignment are not available.
+ * In C++, zTensorStruct(rank, size) allocates a tensor, zTensorStruct(rank, size, stride, buf) makes
+ * a tensor borrow a buffer, and the destructor frees it. They throw std::invalid_argument if the rank
+ * or a size is negative, and std::bad_alloc if they fail to allocate memory.
  * A tensor allocated by zTensorAlloc() can be deleted by delete, and one allocated by new can be freed
  * by zTensorFree().
+ *
+ * In C++, the following operators are available for zTensorStruct (not for zTensor, which is a pointer):
+ *  - unary -, binary + and -, and * and / by a scalar value, which return a new tensor.
+ *  - +=, -=, and *= and /= by a scalar value, which directly modify the left-hand side.
+ *  - == and !=, which check if two tensors exactly match (see zTensorMatch()).
+ * They throw zm::size_mismatch if the sizes of two tensors do not match, zm::zero_division if divided
+ * by zero, and std::bad_alloc if they fail to allocate memory.
+ * Since a binary operator allocates a new tensor for the result, compound assignments such as
+ * t += a are faster than t = t + a.
+ *
+ * An assignment t = a works as follows. If t is empty (e.g. zTensorStruct t;), t takes over the
+ * result if a is a temporary result of an operation, or t is allocated and a is copied to it
+ * otherwise. If t has a buffer, whether it is allocated or borrowed, a is copied to it, where
+ * zm::size_mismatch is thrown if the sizes of t and a do not match.
+ * The copy constructor is not available, while a temporary result can initialize a tensor
+ * (e.g. zTensorStruct t = a + b;).
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_N_CLASS( _zTensorStruct, double );
@@ -43,11 +59,18 @@ struct zTensorStruct : public _zTensorStruct {
   zTensorStruct() {}
   zTensorStruct(int _rank, const int _size[]);
   zTensorStruct(int _rank, const int _size[], const int _stride[], double *_buf);
+  zTensorStruct(zTensorStruct &&src) noexcept { move( src ); }
   ~zTensorStruct() {}
   static void *operator new(size_t size);
   static void *operator new(size_t size, void *ptr) noexcept;
   static void operator delete(void *ptr) noexcept;
   static void operator delete(void *ptr, void *place) noexcept;
+  zTensorStruct &operator=(const zTensorStruct &src);
+  zTensorStruct &operator=(zTensorStruct &&src);
+  zTensorStruct &operator+=(const zTensorStruct &t);
+  zTensorStruct &operator-=(const zTensorStruct &t);
+  zTensorStruct &operator*=(double k);
+  zTensorStruct &operator/=(double k);
 };
 #else
 ZEDA_DEF_ARRAY_N_CLASS( zTensorStruct, double );
@@ -217,25 +240,30 @@ __ZM_EXPORT zTensor zTensorClone(const zTensorStruct *src);
  * zTensorAdd(), zTensorSub() and zTensorMulElem() compute the element-wise sum, difference and
  * product of two tensors \a t1 and \a t2, and store the result to \a t.
  * zTensorMul() multiplies \a src by a scalar \a k, and stores the result to \a dest.
+ * zTensorDiv() divides \a src by a scalar \a k, and stores the result to \a dest.
  * zTensorCat() computes \a t1 + \a k \a t2, and stores the result to \a t.
- * zTensorAddDRC(), zTensorSubDRC(), zTensorMulDRC() and zTensorCatDRC() directly update the first
- * argument \a t as \a t += \a src, \a t -= \a src, \a t *= \a k and \a t += \a k \a src, respectively.
+ * zTensorAddDRC(), zTensorSubDRC(), zTensorMulDRC(), zTensorDivDRC() and zTensorCatDRC() directly update
+ * the first argument \a t as \a t += \a src, \a t -= \a src, \a t *= \a k, \a t /= \a k and
+ * \a t += \a k \a src, respectively.
  * All tensors have to have the same sizes. \a t may be the same with \a t1 or \a t2.
  * zTensorDot() returns the sum of the element-wise products of \a t1 and \a t2.
  * zTensorSqrSum() returns the sum of squares of the elements of \a t.
  * zTensorAbsMax() returns the maximum absolute value of the elements of \a t.
  * \return
  * The functions that return a tensor return the updated tensor, or the null pointer if the sizes
- * are different. zTensorDot() returns zero if the sizes are different.
+ * are different. zTensorDiv() and zTensorDivDRC() also return the null pointer if \a k is zero.
+ * zTensorDot() returns zero if the sizes are different.
  */
 __ZM_EXPORT zTensor zTensorAdd(const zTensorStruct *t1, const zTensorStruct *t2, zTensor t);
 __ZM_EXPORT zTensor zTensorSub(const zTensorStruct *t1, const zTensorStruct *t2, zTensor t);
 __ZM_EXPORT zTensor zTensorMulElem(const zTensorStruct *t1, const zTensorStruct *t2, zTensor t);
 __ZM_EXPORT zTensor zTensorMul(const zTensorStruct *src, double k, zTensor dest);
+__ZM_EXPORT zTensor zTensorDiv(const zTensorStruct *src, double k, zTensor dest);
 __ZM_EXPORT zTensor zTensorCat(const zTensorStruct *t1, double k, const zTensorStruct *t2, zTensor t);
 __ZM_EXPORT zTensor zTensorAddDRC(zTensor t, const zTensorStruct *src);
 __ZM_EXPORT zTensor zTensorSubDRC(zTensor t, const zTensorStruct *src);
 __ZM_EXPORT zTensor zTensorMulDRC(zTensor t, double k);
+__ZM_EXPORT zTensor zTensorDivDRC(zTensor t, double k);
 __ZM_EXPORT zTensor zTensorCatDRC(zTensor t, double k, const zTensorStruct *src);
 __ZM_EXPORT double zTensorDot(const zTensorStruct *t1, const zTensorStruct *t2);
 __ZM_EXPORT double zTensorSqrSum(const zTensorStruct *t);
@@ -416,6 +444,130 @@ inline void *zTensorStruct::operator new(size_t size){
 inline void *zTensorStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
 inline void zTensorStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
 inline void zTensorStruct::operator delete(void *, void *) noexcept{}
+inline void _zTensorStructCheckSize(const zTensorStruct &t1, const zTensorStruct &t2, const char *op){
+  if( !zTensorSizeIsEqual( &t1, &t2 ) )
+    throw zm::size_mismatch( std::string( "zTensorStruct::operator" ) + op + ": size mismatch" );
+}
+inline void _zTensorStructCheckDiv(double k, const char *op){
+  if( k == 0 )
+    throw zm::zero_division( std::string( "zTensorStruct::operator" ) + op + ": division by zero" );
+}
+/* a new tensor of the same sizes with another (empty if the other is empty). */
+inline zTensorStruct _zTensorStructAllocSize(const zTensorStruct &t){
+  zTensorStruct ret;
+  if( !zArrayNIsAllocated( &t ) && !zArrayNIsBorrowed( &t ) ) return ret;
+  if( !zArrayNAlloc( &ret, t.rank, t.size ) ) throw std::bad_alloc();
+  return ret;
+}
+inline zTensorStruct &zTensorStruct::operator=(const zTensorStruct &src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE ){
+    zTensorStruct tmp = _zTensorStructAllocSize( src );
+    zTensorCopyNC( &src, &tmp );
+    move( tmp );
+  } else{
+    _zTensorStructCheckSize( *this, src, "=" );
+    zTensorCopyNC( &src, this );
+  }
+  return *this;
+}
+inline zTensorStruct &zTensorStruct::operator=(zTensorStruct &&src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE )
+    move( src );
+  else{
+    _zTensorStructCheckSize( *this, src, "=" );
+    zTensorCopyNC( &src, this );
+  }
+  return *this;
+}
+inline zTensorStruct &zTensorStruct::operator+=(const zTensorStruct &t){
+  _zTensorStructCheckSize( *this, t, "+=" );
+  zTensorAddDRC( this, &t );
+  return *this;
+}
+inline zTensorStruct &zTensorStruct::operator-=(const zTensorStruct &t){
+  _zTensorStructCheckSize( *this, t, "-=" );
+  zTensorSubDRC( this, &t );
+  return *this;
+}
+inline zTensorStruct &zTensorStruct::operator*=(double k){
+  zTensorMulDRC( this, k );
+  return *this;
+}
+inline zTensorStruct &zTensorStruct::operator/=(double k){
+  _zTensorStructCheckDiv( k, "/=" );
+  zTensorDivDRC( this, k );
+  return *this;
+}
+/* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
+inline zTensorStruct operator-(const zTensorStruct &t){
+  zTensorStruct ret = _zTensorStructAllocSize( t );
+  zTensorMul( &t, -1, &ret );
+  return ret;
+}
+inline zTensorStruct operator-(zTensorStruct &&t){
+  if( !zTensorIsAllocated( &t ) ) return -static_cast<const zTensorStruct &>( t );
+  return std::move( t *= -1 );
+}
+inline zTensorStruct operator+(const zTensorStruct &t1, const zTensorStruct &t2){
+  _zTensorStructCheckSize( t1, t2, "+" );
+  zTensorStruct ret = _zTensorStructAllocSize( t1 );
+  zTensorAdd( &t1, &t2, &ret );
+  return ret;
+}
+inline zTensorStruct operator+(zTensorStruct &&t1, const zTensorStruct &t2){
+  if( !zTensorIsAllocated( &t1 ) ) return static_cast<const zTensorStruct &>( t1 ) + t2;
+  return std::move( t1 += t2 );
+}
+inline zTensorStruct operator+(const zTensorStruct &t1, zTensorStruct &&t2){
+  return std::move( t2 ) + t1;
+}
+inline zTensorStruct operator+(zTensorStruct &&t1, zTensorStruct &&t2){
+  return zTensorIsAllocated( &t1 ) ? std::move( t1 ) + static_cast<const zTensorStruct &>( t2 ) : std::move( t2 ) + static_cast<const zTensorStruct &>( t1 );
+}
+inline zTensorStruct operator-(const zTensorStruct &t1, const zTensorStruct &t2){
+  _zTensorStructCheckSize( t1, t2, "-" );
+  zTensorStruct ret = _zTensorStructAllocSize( t1 );
+  zTensorSub( &t1, &t2, &ret );
+  return ret;
+}
+inline zTensorStruct operator-(zTensorStruct &&t1, const zTensorStruct &t2){
+  if( !zTensorIsAllocated( &t1 ) ) return static_cast<const zTensorStruct &>( t1 ) - t2;
+  return std::move( t1 -= t2 );
+}
+inline zTensorStruct operator-(const zTensorStruct &t1, zTensorStruct &&t2){
+  if( !zTensorIsAllocated( &t2 ) ) return t1 - static_cast<const zTensorStruct &>( t2 );
+  _zTensorStructCheckSize( t1, t2, "-" );
+  zTensorSub( &t1, &t2, &t2 );
+  return std::move( t2 );
+}
+inline zTensorStruct operator-(zTensorStruct &&t1, zTensorStruct &&t2){
+  return zTensorIsAllocated( &t1 ) ? std::move( t1 ) - static_cast<const zTensorStruct &>( t2 ) : static_cast<const zTensorStruct &>( t1 ) - std::move( t2 );
+}
+inline zTensorStruct operator*(const zTensorStruct &t, double k){
+  zTensorStruct ret = _zTensorStructAllocSize( t );
+  zTensorMul( &t, k, &ret );
+  return ret;
+}
+inline zTensorStruct operator*(zTensorStruct &&t, double k){
+  if( !zTensorIsAllocated( &t ) ) return static_cast<const zTensorStruct &>( t ) * k;
+  return std::move( t *= k );
+}
+inline zTensorStruct operator*(double k, const zTensorStruct &t){ return t * k; }
+inline zTensorStruct operator*(double k, zTensorStruct &&t){ return std::move( t ) * k; }
+inline zTensorStruct operator/(const zTensorStruct &t, double k){
+  _zTensorStructCheckDiv( k, "/" );
+  zTensorStruct ret = _zTensorStructAllocSize( t );
+  zTensorDiv( &t, k, &ret );
+  return ret;
+}
+inline zTensorStruct operator/(zTensorStruct &&t, double k){
+  if( !zTensorIsAllocated( &t ) ) return static_cast<const zTensorStruct &>( t ) / k;
+  return std::move( t /= k );
+}
+inline bool operator==(const zTensorStruct &t1, const zTensorStruct &t2){ return zTensorMatch( &t1, &t2 ); }
+inline bool operator!=(const zTensorStruct &t1, const zTensorStruct &t2){ return !( t1 == t2 ); }
 #endif /* __cplusplus */
 
 #endif /* __ZM_TENSOR_H__ */

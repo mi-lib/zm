@@ -1,3 +1,7 @@
+2026.12.18. Added tests of zTensorDiv and zTensorDivDRC to tensor_test, and assert_tensor_operator and assert_tensor_operator_except to tensor_cpp_test. [test]
+2026.12.18. Added the move constructor, the copy and the move assignments, unary -, binary + and -, * and / by a scalar, +=, -=, *= and /=, and == and != of exact match to zTensorStruct, where an rvalue owning its buffer is reused for the result, by _zTensorStructCheckSize, _zTensorStructCheckDiv and _zTensorStructAllocSize. [zm_tensor]
+2026.12.18. Modified zTensorMul to work by _zTensorScalarOp. [zm_tensor]
+2026.12.18. Added zTensorDiv and zTensorDivDRC to divide a tensor by a scalar. [zm_tensor]
 2026.12.18. Added tensor_cpp_test. [test]
 2026.12.18. Modified tensor_test for the new specifications of zTensor, and added a test of zTensorSelect for an invalid range. [test]
 2026.12.18. Renamed ZM_ERR_TENSOR_SHAPE_MISMATCH to ZM_ERR_TENSOR_SIZE_MISMATCH. [zm_errmsg]
