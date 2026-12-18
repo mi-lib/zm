@@ -20,12 +20,39 @@
  * \a x is for displacement and \a t is for time. \a T represents the total duration
  * during which \a t is defined.
  * zPexIP stores the coefficients \a c0, \a c1, ..., up to the dimension of the function.
+ *
+ * In C++, zPexIP() initializes an empty function, and zPexIP(term, dim) allocates a function, which
+ * throws std::invalid_argument if \a term is zero or \a dim is negative, and std::bad_alloc if it fails
+ * to allocate memory. The destructor frees the function. The copy constructor is not available, while
+ * the move constructor is. The methods alloc(), createBoundary(), createLSM() and createBoundaryLSM()
+ * free the function in advance.
  * \sa
  * zPex
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zPexIP ){
   double term;
   zPex c;
+#ifdef __cplusplus
+  zPexIP() : term{1}, c{NULL} {}
+  zPexIP(double _term, int _dim);
+  zPexIP(const zPexIP &) = delete;
+  zPexIP(zPexIP &&src) noexcept : term{src.term}, c{src.c} { src.term = 1; src.c = NULL; }
+  zPexIP &operator=(const zPexIP &) = delete;
+  ~zPexIP();
+  bool alloc(double _term, int _dim);
+  void _free();
+  int dim() const;
+  void setTerm(double _term);
+  double coeff(int i) const;
+  void setCoeff(int i, double val);
+  bool createBoundary(double _term, double x1, double v1, double a1, double x2, double v2, double a2, const zVec v=NULL);
+  bool createLSM(double _term, int _dim, const zVec t, const zVec x);
+  bool createBoundaryLSM(double _term, double x1, double v1, double a1, double x2, double v2, double a2, int _dim, const zVec t, const zVec x);
+  double val(double t) const;
+  double vel(double t) const;
+  double acc(double t) const;
+  void fprint(FILE *fp=stdout) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -38,18 +65,22 @@ __BEGIN_DECLS
 #define zPexIPCoeff(p,i)      zPexCoeff((p)->c,i)
 #define zPexIPSetCoeff(p,i,v) zPexSetCoeff((p)->c,i,v)
 
-/*! \brief allocate and free a polynomial function.
+/*! \brief initialize, allocate and free a polynomial function.
+ *
+ * zPexIPInit() initializes a polynomial function \a pc as an empty function, which can be freed
+ * by zPexIPFree().
  *
  * zPexIPAlloc() allocates a new polynomial function \a pc with a dimension \a dim.
  * \a term is the total duration during which the function is defined.
  *
- * zPexIPFree() frees inner parameters of the polynomial function \a pc.
+ * zPexIPFree() frees inner parameters of the polynomial function \a pc, and initializes it.
  * \return
  * zPexIPAlloc() returns the true value if it succeeds to allocate internal variables.
  * Otherwise, it returns the false value.
  *
- * zPexIPFree() does not return any value.
+ * zPexIPInit() and zPexIPFree() do not return any value.
  */
+__ZM_EXPORT void zPexIPInit(zPexIP *pc);
 __ZM_EXPORT bool zPexIPAlloc(zPexIP *pc, double term, int dim);
 __ZM_EXPORT void zPexIPFree(zPexIP *pc);
 
@@ -87,8 +118,9 @@ __ZM_EXPORT void zPexIPFree(zPexIP *pc);
  * zPexIPCreateBoundary(), zPexIPCreateLSM() and zPexIPCreateBoundaryLSM() return the true value
  * if they succeed to create the polynomial function, or the false value otherwise.
  * zPexIPCreateLSM() and zPexIPCreateBoundaryLSM() output an error message and return the false
- * value if the polynomial function is not uniquely determined. If they fail, \a pc is not
- * allocated, so that it must not be freed by zPexIPFree().
+ * value if the polynomial function is not uniquely determined.
+ * None of them free \a pc in advance. If they fail, \a pc is not allocated, so that it must not
+ * be freed by zPexIPFree() unless it is initialized by zPexIPInit() in advance.
  */
 __ZM_EXPORT bool zPexIPCreateBoundary(zPexIP *pc, double term, double x1, double v1, double a1, double x2, double v2, double a2, const zVec v);
 __ZM_EXPORT bool zPexIPCreateLSM(zPexIP *pc, double term, int dim, const zVec t, const zVec x);
@@ -120,5 +152,39 @@ __ZM_EXPORT void zPexIPFPrint(FILE *fp, const zPexIP *pc);
 #define zPexIPPrint(p) zPexIPFPrint( stdout, (p) )
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zPexIP::zPexIP(double _term, int _dim) : zPexIP(){
+  if( _term == 0 ) throw std::invalid_argument( "zPexIP: zero term" );
+  if( _dim < 0 ) throw std::invalid_argument( "zPexIP: negative dimension" );
+  if( !zPexIPAlloc( this, _term, _dim ) ) throw std::bad_alloc();
+}
+inline zPexIP::~zPexIP(){ zPexIPFree( this ); }
+inline bool zPexIP::alloc(double _term, int _dim){
+  zPexIPFree( this );
+  return zPexIPAlloc( this, _term, _dim );
+}
+inline void zPexIP::_free(){ zPexIPFree( this ); }
+inline int zPexIP::dim() const { return zPexIPDim( this ); }
+inline void zPexIP::setTerm(double _term){ zPexIPSetTerm( this, _term ); }
+inline double zPexIP::coeff(int i) const { return zPexIPCoeff( this, i ); }
+inline void zPexIP::setCoeff(int i, double val){ zPexIPSetCoeff( this, i, val ); }
+inline bool zPexIP::createBoundary(double _term, double x1, double v1, double a1, double x2, double v2, double a2, const zVec v){
+  zPexIPFree( this );
+  return zPexIPCreateBoundary( this, _term, x1, v1, a1, x2, v2, a2, v );
+}
+inline bool zPexIP::createLSM(double _term, int _dim, const zVec t, const zVec x){
+  zPexIPFree( this );
+  return zPexIPCreateLSM( this, _term, _dim, t, x );
+}
+inline bool zPexIP::createBoundaryLSM(double _term, double x1, double v1, double a1, double x2, double v2, double a2, int _dim, const zVec t, const zVec x){
+  zPexIPFree( this );
+  return zPexIPCreateBoundaryLSM( this, _term, x1, v1, a1, x2, v2, a2, _dim, t, x );
+}
+inline double zPexIP::val(double t) const { return zPexIPVal( this, t ); }
+inline double zPexIP::vel(double t) const { return zPexIPVel( this, t ); }
+inline double zPexIP::acc(double t) const { return zPexIPAcc( this, t ); }
+inline void zPexIP::fprint(FILE *fp) const { zPexIPFPrint( fp, this ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_IP_PEX_H__ */

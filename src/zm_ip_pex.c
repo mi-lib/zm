@@ -6,6 +6,13 @@
 
 #include <zm/zm_ip.h>
 
+/* initialize a polynomial function. */
+void zPexIPInit(zPexIP *pc)
+{
+  pc->c = NULL;
+  zPexIPSetTerm( pc, 1 ); /* dummy */
+}
+
 /* allocate a polynomial function. */
 bool zPexIPAlloc(zPexIP *pc, double term, int dim)
 {
@@ -22,7 +29,7 @@ bool zPexIPAlloc(zPexIP *pc, double term, int dim)
 void zPexIPFree(zPexIP *pc)
 {
   zPexFree( pc->c );
-  zPexIPSetTerm( pc, 1 ); /* dummy */
+  zPexIPInit( pc );
 }
 
 /* allocate a polynomial function from the boundary condition. */
@@ -167,6 +174,7 @@ void zPexIPFPrint(FILE *fp, const zPexIP *pc)
 {
   int i;
 
+  if( !pc->c ) return;
   for( i=zPexIPDim(pc); i>=0; i-- ){
     if( i < zPexIPDim(pc) && zPexIPCoeff(pc,i) > 0 )
       fprintf( fp, " + " );

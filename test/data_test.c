@@ -202,6 +202,29 @@ void assert_fft2(void)
   zAssert( zFFT2Inv, result2 );
 }
 
+/* a polynomial whose dimension is not greater than that of the fitting polynomial is preserved by
+ * Savitzky-Golay's smoothing. */
+#define N_SG 50
+void assert_smooth_sg(void)
+{
+  double src[N_SG], dest[N_SG], scale = 0;
+  int i, w;
+  bool result = true;
+
+  for( i=0; i<N_SG; i++ ){
+    src[i] = 0.01*i*i*i - 0.2*i*i + i + 3;
+    if( fabs( src[i] ) > scale ) scale = fabs( src[i] );
+  }
+  for( w=4; w<=8; w++ ){ /* both odd and even window sizes */
+    if( !zDataSmoothSG( src, N_SG, w, 3, dest ) ) result = false;
+    for( i=0; i<N_SG; i++ )
+      if( fabs( dest[i] - src[i] ) > zTOL * scale ) result = false;
+  }
+  zAssert( zDataSmoothSG, result );
+  eprintf( "(the following error messages are expected.)\n" );
+  zAssert( zDataSmoothSG (invalid window), !zDataSmoothSG( src, N_SG, 0, 3, dest ) && !zDataSmoothSG( src, N_SG, N_SG+1, 3, dest ) );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
@@ -209,6 +232,7 @@ int main(int argc, char *argv[])
   assert_sort_index();
   assert_data_select();
   assert_data_median();
+  assert_smooth_sg();
 
   assert_fft();
   assert_fft2();

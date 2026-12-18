@@ -129,39 +129,38 @@ double zDataMedian(double data[], int size)
   return 0.5 * ( m1 + m2 );
 }
 
-/* internal function for smoothing a data sequence based on Savitzky-Golay's method */
+/* internal function for smoothing a data sequence based on Savitzky-Golay's method.
+ * The window of w samples is centered at each sample except at the both ends of the sequence,
+ * where the first and the last windows are used. */
 static bool _zDataSmoothSG(double src[], int size, int w, int dim, double dest[], double (*pexip_func)(const zPexIP*,double))
 {
   zPexIP pc;
   zVec ts; /* timestamp */
   zVecStruct window;
-  int wh, nw;
-  int i;
-  bool result = true;
+  int wh, i;
+  bool result = false;
 
-  ts = zVecAlloc( w );
-  if( !zPexIPAlloc( &pc, w-1, dim ) || !ts ){
-    result = false;
-    goto TERMINATE;
+  if( w < 1 || w > size ){
+    ZRUNERROR( ZM_ERR_DATA_INVALID_WINDOW, w, size );
+    return false;
   }
+  zPexIPInit( &pc );
+  if( !( ts = zVecAlloc( w ) ) ) return false;
   for( i=0; i<w; i++ ) zVecElemNC(ts,i) = i;
   zVecAssignArray( &window, w, src );
-  if( !zPexIPCreateLSM( &pc, w-1, dim, ts, &window ) ){
-    result = false;
-    goto TERMINATE;
-  }
+  if( !zPexIPCreateLSM( &pc, w-1, dim, ts, &window ) ) goto TERMINATE;
   wh = w / 2;
   for( i=0; i<wh; i++ ) dest[i] = pexip_func(&pc,i);
-  nw = size - wh;
-  for( ; i<nw; i++ ){
-    zVecBufNC(&window)++;
-    if( !zPexIPCreateLSM( &pc, w-1, dim, ts, &window ) ){
-      result = false;
-      goto TERMINATE;
+  for( ; i<=size-w+wh; i++ ){ /* the window starts from i-wh */
+    if( i > wh ){
+      zVecBufNC(&window)++;
+      zPexIPFree( &pc );
+      if( !zPexIPCreateLSM( &pc, w-1, dim, ts, &window ) ) goto TERMINATE;
     }
-    dest[i] = pexip_func(&pc,wh-1);
+    dest[i] = pexip_func(&pc,wh);
   }
-  for( ; i<size; i++ ) dest[i] = pexip_func(&pc,i-nw+wh);
+  for( ; i<size; i++ ) dest[i] = pexip_func(&pc,i-size+w); /* the last window starts from size-w */
+  result = true;
 
  TERMINATE:
   zVecFree( ts );
@@ -189,9 +188,9 @@ zIndex zDataPeakSG(double src[], int size, int w, int dim)
   double *g;
   int i;
 
+  zListInit( &list );
   if( !( g = zAlloc( double, size ) ) ) return NULL;
   if( !zDataSmoothVelSG( src, size, w, dim, g ) ) goto TERMINATE;
-  zListInit( &list );
   size--;
   for( i=1; i<size; i++ )
     if( g[i-1] > 0 && g[i] < 0 )
