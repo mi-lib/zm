@@ -130,6 +130,17 @@ zCVec zCVecRandUniform(zCVec v, double rmin, double imin, double rmax, double im
   return v;
 }
 
+/* check if two complex vectors exactly match with each other. */
+bool zCVecMatch(const zCVec v1, const zCVec v2)
+{
+  int i;
+
+  if( !zCVecSizeEqual( v1, v2 ) ) return false;
+  for( i=0; i<zCVecSizeNC(v1); i++ )
+    if( !zComplexMatch( zCVecElemNC(v1,i), zCVecElemNC(v2,i) ) ) return false;
+  return true;
+}
+
 /* check if two complex vectors are equal. */
 bool zCVecEqual(const zCVec v1, const zCVec v2, double tol)
 {

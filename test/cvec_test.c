@@ -137,6 +137,30 @@ void assert_cvec_norm_range(void)
   zAssert( zCVecNorm (underflow and overflow), result );
 }
 
+void assert_cvec_match(void)
+{
+  zCVec v1, v2, v3;
+  bool result;
+
+  v1 = zCVecAlloc( 3 );
+  v3 = zCVecAlloc( 2 );
+  zCVecRandUniform( v1, -1, -1, 1, 1 );
+  v2 = zCVecClone( v1 );
+  result = zCVecMatch( v1, v2 ) && !zCVecMatch( v1, v3 );
+  zCVecElemNC(v2,2)->im += 1.0e-14;
+  result = result && !zCVecMatch( v1, v2 ) && zCVecEqual( v1, v2, zTOL ) && !zCVecEqual( v1, v2, 1.0e-16 );
+  zCVecZero( v3 );
+  zCVecElemNC(v1,0)->re = -0.0; zCVecElemNC(v1,0)->im = 0;
+  zCVecElemNC(v1,1)->re = 0; zCVecElemNC(v1,1)->im = -0.0;
+  zCVecSetSize( v1, 2 );
+  result = result && zCVecMatch( v1, v3 );
+  zCVecSetSize( v1, 3 );
+  zCVecFree( v1 );
+  zCVecFree( v2 );
+  zCVecFree( v3 );
+  zAssert( zCVecMatch, result );
+}
+
 int main(void)
 {
   zRandInit();
@@ -145,5 +169,6 @@ int main(void)
   assert_cdiv_scale();
   assert_div_normalize_tol();
   assert_cvec_norm_range();
+  assert_cvec_match();
   return EXIT_SUCCESS;
 }

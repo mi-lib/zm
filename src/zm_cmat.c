@@ -35,11 +35,12 @@ void zCMatFree(zCMat m)
 /* zero a complex matrix. */
 zCMat zCMatZero(zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexZero( &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexZero( &r[j] );
   return m;
 }
 
@@ -47,21 +48,23 @@ zCMat zCMatZero(zCMat m)
 zCMat zCMatTouchup(zCMat m, double tol)
 {
   int i, j;
+  zComplex *r;
 
   for( i=0; i<zCMatRowSizeNC(m); i++ )
-    for( j=0; j<zCMatColSizeNC(m); j++ )
-      zComplexTouchup( zCMatElemNC(m,i,j), tol );
+    for( r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexTouchup( &r[j], tol );
   return m;
 }
 
 /* create a random complex matrix with a uniform range. */
-zCMat zCMatRandUniform(zCMat m, double rmin, double rmax, double imin, double imax)
+zCMat zCMatRandUniform(zCMat m, double rmin, double imin, double rmax, double imax)
 {
   int i, j;
+  zComplex *r;
 
   for( i=0; i<zCMatRowSizeNC(m); i++ )
-    for( j=0; j<zCMatColSizeNC(m); j++ )
-      zComplexCreate( zCMatElemNC(m,i,j), zRandF(rmin,rmax), zRandF(imin,imax) );
+    for( r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexCreate( &r[j], zRandF(rmin,rmax), zRandF(imin,imax) );
   return m;
 }
 
@@ -81,11 +84,12 @@ zCMat zCMatRand(zCMat m, zCMat min, zCMat max)
 /* copy a complex matrix to another without checking size consistency. */
 zCMat zCMatCopyNC(const zCMat src, zCMat dest)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r;
 
-  n = zCMatRowSizeNC(src) * zCMatColSizeNC(src);
-  for( i=0; i<n; i++ )
-    zComplexCopy( &zCMatBufNC(src)[i], &zCMatBufNC(dest)[i] );
+  for( i=0; i<zCMatRowSizeNC(dest); i++ )
+    for( r1=zCMatRowBufNC(src,i), r=zCMatRowBufNC(dest,i), j=0; j<zCMatColSizeNC(dest); j++ )
+      zComplexCopy( &r1[j], &r[j] );
   return dest;
 }
 
@@ -113,11 +117,13 @@ zCMat zCMatClone(const zCMat src)
 /* convert a real matrix to a complex matrix. */
 zCMat zMatToCMat(const zMat m, zCMat cm)
 {
-  int i, n;
+  int i, j;
+  double *rm;
+  zComplex *r;
 
-  n = zMatRowSizeNC(m) * zMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexCreate( &zCMatBufNC(cm)[i], zMatBufNC(m)[i], 0 );
+  for( i=0; i<zCMatRowSizeNC(cm); i++ )
+    for( rm=zMatRowBufNC(m,i), r=zCMatRowBufNC(cm,i), j=0; j<zCMatColSizeNC(cm); j++ )
+      zComplexCreate( &r[j], rm[j], 0 );
   return cm;
 }
 
@@ -211,100 +217,136 @@ zCMat zCMatPutCol(zCMat m, int col, const zCVec v)
   return zCMatPutColNC( m, col, v );
 }
 
+/* check if two complex matrices exactly match with each other. */
+bool zCMatMatch(const zCMat m1, const zCMat m2)
+{
+  int i, j;
+  zComplex *r1, *r2;
+
+  if( !zCMatSizeEqual( m1, m2 ) ) return false;
+  for( i=0; i<zCMatRowSizeNC(m1); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r2=zCMatRowBufNC(m2,i), j=0; j<zCMatColSizeNC(m1); j++ )
+      if( !zComplexMatch( &r1[j], &r2[j] ) ) return false;
+  return true;
+}
+
+/* check if two complex matrices are equal. */
+bool zCMatEqual(const zCMat m1, const zCMat m2, double tol)
+{
+  int i, j;
+  zComplex *r1, *r2;
+
+  if( !zCMatSizeEqual( m1, m2 ) ) return false;
+  for( i=0; i<zCMatRowSizeNC(m1); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r2=zCMatRowBufNC(m2,i), j=0; j<zCMatColSizeNC(m1); j++ )
+      if( !zComplexEqual( &r1[j], &r2[j], tol ) ) return false;
+  return true;
+}
+
 /* check if a complex matrix is tiny. */
 bool zCMatIsTol(const zCMat m, double tol)
 {
-  int i, n;
+  int i, j;
+  zComplex *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    if( !zComplexIsTol( &zCMatBufNC(m)[i], tol ) ) return false;
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      if( !zComplexIsTol( &r[j], tol ) ) return false;
   return true;
 }
 
 /* add two complex matrices without checking size consistency. */
 zCMat zCMatAddNC(const zCMat m1, const zCMat m2, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r2, *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexAdd( &zCMatBufNC(m1)[i], &zCMatBufNC(m2)[i], &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r2=zCMatRowBufNC(m2,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexAdd( &r1[j], &r2[j], &r[j] );
   return m;
 }
 
 /* subtract a complex matrix from another without checking size consistency. */
 zCMat zCMatSubNC(const zCMat m1, const zCMat m2, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r2, *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexSub( &zCMatBufNC(m1)[i], &zCMatBufNC(m2)[i], &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r2=zCMatRowBufNC(m2,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexSub( &r1[j], &r2[j], &r[j] );
   return m;
 }
 
 /* reverse a complex matrix without checking size consistency. */
 zCMat zCMatRevNC(const zCMat m1, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexRev( &zCMatBufNC(m1)[i], &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexRev( &r1[j], &r[j] );
   return m;
 }
 
 /* multiply a complex matrix by a real scalar value without checking size consistency. */
 zCMat zCMatMulNC(const zCMat m1, double k, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexMul( &zCMatBufNC(m1)[i], k, &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexMul( &r1[j], k, &r[j] );
   return m;
 }
 
 /* divide a complex matrix by a real scalar value without checking size consistency. */
 zCMat zCMatDivNC(const zCMat m1, double k, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r;
   double ki = 1.0 / k;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  if( _zIsNormalDouble( ki ) ) /* see zRawVecDiv() */
-    for( i=0; i<n; i++ )
-      _zComplexMul( &zCMatBufNC(m1)[i], ki, &zCMatBufNC(m)[i] );
-  else
-    for( i=0; i<n; i++ )
-      _zComplexDiv( &zCMatBufNC(m1)[i], k, &zCMatBufNC(m)[i] );
+  if( _zIsNormalDouble( ki ) ){ /* see zRawVecDiv() */
+    for( i=0; i<zCMatRowSizeNC(m); i++ )
+      for( r1=zCMatRowBufNC(m1,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+        _zComplexMul( &r1[j], ki, &r[j] );
+  } else{
+    for( i=0; i<zCMatRowSizeNC(m); i++ )
+      for( r1=zCMatRowBufNC(m1,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+        _zComplexDiv( &r1[j], k, &r[j] );
+  }
   return m;
 }
 
 /* multiply a complex matrix by a complex scalar without checking size consistency. */
 zCMat zCMatCMulNC(const zCMat m1, const zComplex *z, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r;
 
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexCMul( &zCMatBufNC(m1)[i], z, &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexCMul( &r1[j], z, &r[j] );
   return m;
 }
 
 /* divide a complex matrix by a complex scalar without checking size consistency. */
 zCMat zCMatCDivNC(const zCMat m1, const zComplex *z, zCMat m)
 {
-  int i, n;
+  int i, j;
+  zComplex *r1, *r;
 
   if( z->re == 0 && z->im == 0 ){
     ZRUNERROR( ZM_ERR_ZERODIV );
     return NULL;
   }
-  n = zCMatRowSizeNC(m) * zCMatColSizeNC(m);
-  for( i=0; i<n; i++ )
-    zComplexCDiv( &zCMatBufNC(m1)[i], z, &zCMatBufNC(m)[i] );
+  for( i=0; i<zCMatRowSizeNC(m); i++ )
+    for( r1=zCMatRowBufNC(m1,i), r=zCMatRowBufNC(m,i), j=0; j<zCMatColSizeNC(m); j++ )
+      zComplexCDiv( &r1[j], z, &r[j] );
   return m;
 }
 
@@ -388,8 +430,8 @@ zCVec zCMulMatVecNC(const zCMat m, const zCVec v1, zCVec v)
   int i, j;
   zComplex *e, z;
 
-  e = zCMatBufNC(m);
-  for( i=0; i<zCMatRowSizeNC(m); i++, e+=zCMatColSizeNC(m) ){
+  for( i=0; i<zCMatRowSizeNC(m); i++ ){
+    e = zCMatRowBufNC(m,i);
     zComplexZero( zCVecElemNC(v,i) );
     for( j=0; j<zCMatColSizeNC(m); j++ ){
       zComplexCMul( &e[j], zCVecElemNC(v1,j), &z );
@@ -407,6 +449,37 @@ zCVec zCMulMatVec(const zCMat m, const zCVec v1, zCVec v)
     return NULL;
   }
   return zCMulMatVecNC( m, v1, v );
+}
+
+/* multiply two complex matrices without checking the size consistency. */
+zCMat zCMulMatMatNC(const zCMat m1, const zCMat m2, zCMat m)
+{
+  int i, j, k;
+  zComplex *e1, *e, z;
+
+  for( i=0; i<zCMatRowSizeNC(m1); i++ ){
+    e1 = zCMatRowBufNC(m1,i);
+    e = zCMatRowBufNC(m,i);
+    for( j=0; j<zCMatColSizeNC(m2); j++ ){
+      zComplexZero( &e[j] );
+      for( k=0; k<zCMatColSizeNC(m1); k++ ){
+        zComplexCMul( &e1[k], zCMatElemNC(m2,k,j), &z );
+        zComplexAdd( &e[j], &z, &e[j] );
+      }
+    }
+  }
+  return m;
+}
+
+/* multiply two complex matrices. */
+zCMat zCMulMatMat(const zCMat m1, const zCMat m2, zCMat m)
+{
+  if( zCMatColSizeNC(m1) != zCMatRowSizeNC(m2) ||
+      !zCMatRowSizeEqual( m1, m ) || zCMatColSizeNC(m2) != zCMatColSizeNC(m) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return NULL;
+  }
+  return zCMulMatMatNC( m1, m2, m );
 }
 
 /* print a complex matrix out to a file. */

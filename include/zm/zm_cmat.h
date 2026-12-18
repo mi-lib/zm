@@ -10,12 +10,58 @@
 #include <zm/zm_mat.h>
 #include <zm/zm_cvec.h>
 
-/*! \struct zCMat
+/*! \struct zCMatStruct and zCMat
  * \brief complex matrix class.
  * \notes each element of a matrix (size=r*c) is in (0 - r-1,0 - c-1).
+ *
+ * In C++, the same operators with zCVecStruct are available for zCMatStruct (not for zCMat, which is
+ * a pointer), and the assignment works in the same way. In addition, m * v and m1 * m2 return the
+ * products of a complex matrix and a complex vector and of two complex matrices, respectively.
+ * zCMatStruct(m) makes a complex matrix from a real matrix m (see zMatToCMat()).
+ * stream << m prints a complex matrix pointed by m (const zCMatStruct *) in the same format with
+ * zMatStruct.
  */
+#ifdef __cplusplus
+ZEDA_DEF_ARRAY2_CLASS( _zCMatStruct, zComplex );
+struct zCMatStruct;
+typedef zCMatStruct* zCMat;
+struct zCMatStruct : public _zCMatStruct {
+  zCMatStruct() {}
+  zCMatStruct(int _rowsize, int _colsize) : _zCMatStruct( _rowsize, _colsize ) { if( _rowsize > 0 && _colsize > 0 && !buf ) throw std::bad_alloc(); }
+  zCMatStruct(int _rowsize, int _colsize, zComplex *_buf) : _zCMatStruct( _rowsize, _colsize, _buf ) {}
+  explicit zCMatStruct(const zMatStruct &m);
+  zCMatStruct(zCMatStruct &&src) noexcept;
+  ~zCMatStruct() {}
+  static void *operator new(size_t size);
+  static void *operator new(size_t size, void *ptr) noexcept;
+  static void operator delete(void *ptr) noexcept;
+  static void operator delete(void *ptr, void *place) noexcept;
+  bool isSqr() const;
+  zComplex *operator[](int rowpos);
+  const zComplex *operator[](int rowpos) const;
+  zCMat zero();
+  zCMat touchup(double tol=zTOL);
+  zCMat randUniform(double rmin, double imin, double rmax, double imax);
+  zCMatStruct &operator=(const zCMatStruct &src);
+  zCMatStruct &operator=(zCMatStruct &&src);
+  zCMatStruct &operator+=(const zCMatStruct &m);
+  zCMatStruct &operator-=(const zCMatStruct &m);
+  zCMatStruct &operator*=(double k);
+  zCMatStruct &operator/=(double k);
+  zCMatStruct &operator*=(const zComplex &z);
+  zCMatStruct &operator/=(const zComplex &z);
+  zCMat clone() const;
+  zCVec getRow(int rowpos, zCVec v) const;
+  zCVec getCol(int colpos, zCVec v) const;
+  zCMat putRow(int rowpos, const zCVec v);
+  zCMat putCol(int colpos, const zCVec v);
+  bool equal(const zCMatStruct &m, double tol=zTOL) const;
+  bool isTol(double tol=zTOL) const;
+};
+#else
 ZEDA_DEF_ARRAY2_CLASS( zCMatStruct, zComplex );
 typedef zCMatStruct* zCMat;
+#endif /* __cplusplus */
 
 __BEGIN_DECLS
 
@@ -50,7 +96,7 @@ __BEGIN_DECLS
 #define zCMatBufNC(m)      zArrayBuf(m)
 #define zCMatBuf(m)        ( (m) ? zCMatBufNC(m) : NULL )
 /*! \brief pointer to the \a r th row array buffer of a complex matrix. */
-#define zCMatRowBufNC(m,r) ( zCMatBufNC(m) + (r)*zCMatColSizeNC(m) )
+#define zCMatRowBufNC(m,r) zArray2RowBufNC( m, r )
 #define zCMatRowBuf(m,r)   ( (m) ? zCMatRowBufNC(m,r) : NULL )
 
 /*! \brief retrieve and set an element of a complex matrix.
@@ -99,7 +145,7 @@ __ZM_EXPORT zCMat zCMatZero(zCMat m);
 __ZM_EXPORT zCMat zCMatTouchup(zCMat m, double tol);
 
 /*! \brief create a random complex matrix with a uniform range. */
-__ZM_EXPORT zCMat zCMatRandUniform(zCMat m, double rmin, double rmax, double imin, double imax);
+__ZM_EXPORT zCMat zCMatRandUniform(zCMat m, double rmin, double imin, double rmax, double imax);
 /*! \brief create a complex random matrix with range matrices. */
 __ZM_EXPORT zCMat zCMatRand(zCMat m, zCMat min, zCMat max);
 
@@ -160,6 +206,18 @@ __ZM_EXPORT zCMat zCMatPutRowNC(zCMat m, int row, const zCVec v);
 __ZM_EXPORT zCMat zCMatPutColNC(zCMat m, int col, const zCVec v);
 __ZM_EXPORT zCMat zCMatPutRow(zCMat m, int row, const zCVec v);
 __ZM_EXPORT zCMat zCMatPutCol(zCMat m, int col, const zCVec v);
+
+/*! \brief compare two complex matrices.
+ *
+ * zCMatMatch() checks if two complex matrices \a m1 and \a m2 exactly match with each other.
+ * zCMatEqual() checks if \a m1 and \a m2 are equal. \a tol is the tolerance to regard two values as
+ * the same.
+ * \return
+ * zCMatMatch() and zCMatEqual() return the true value if \a m1 matches or equals to \a m2, respectively,
+ * or the false value otherwise.
+ */
+__ZM_EXPORT bool zCMatMatch(const zCMat m1, const zCMat m2);
+__ZM_EXPORT bool zCMatEqual(const zCMat m1, const zCMat m2, double tol);
 
 /*! \brief check if a complex matrix is tiny.
  *
@@ -245,14 +303,21 @@ __ZM_EXPORT zCMat zCMatCDiv(const zCMat m1, const zComplex *z, zCMat m);
 
 /*! \brief multiply a complex matrix and a complex vector, or of two matrices.
  *
- * zCMulMatVecNC() and zCMulMatVec() multiply a column complex vector \a v by a complex matrix \a m,
+ * zCMulMatVecNC() and zCMulMatVec() multiply a column complex vector \a v1 by a complex matrix \a m,
  * and put the result into \a v.
- * zCMulMatVecNC() does calculation without checking size consistency of vectors and matrices.
+ * zCMulMatMatNC() and zCMulMatMat() multiply a complex matrix \a m2 by another \a m1 from leftside,
+ * and put the result into \a m.
+ * zCMulMatVecNC() and zCMulMatMatNC() do calculation without checking size consistency of vectors and
+ * matrices.
+ * \a v has to be different from \a v1, and \a m has to be different from \a m1 and \a m2.
  * \return
- * These functions return a pointer to the result.
+ * These functions return a pointer to the result. zCMulMatVec() and zCMulMatMat() return the null
+ * pointer if the sizes are not consistent.
  */
 __ZM_EXPORT zCVec zCMulMatVecNC(const zCMat m, const zCVec v1, zCVec v);
 __ZM_EXPORT zCVec zCMulMatVec(const zCMat m, const zCVec v1, zCVec v);
+__ZM_EXPORT zCMat zCMulMatMatNC(const zCMat m1, const zCMat m2, zCMat m);
+__ZM_EXPORT zCMat zCMulMatMat(const zCMat m1, const zCMat m2, zCMat m);
 
 /*! \brief print a complex matrix to a file.
  *
@@ -276,5 +341,226 @@ __ZM_EXPORT void zCMatFPrint(FILE *fp, const zCMat m);
 #define zCMatPrint(m) zCMatFPrint( stdout, (m) )
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline void *zCMatStruct::operator new(size_t size){
+  void *ptr;
+  if( !( ptr = zAlloc( char, size ) ) ){
+    ZALLOCERROR();
+    throw std::bad_alloc();
+  }
+  return ptr;
+}
+inline void *zCMatStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
+inline void zCMatStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
+inline void zCMatStruct::operator delete(void *, void *) noexcept{}
+inline zCMatStruct::zCMatStruct(const zMatStruct &m) : zCMatStruct( m.size[0], m.size[1] ){ zMatToCMat( const_cast<zMat>(&m), this ); }
+inline bool zCMatStruct::isSqr() const{ return zCMatIsSqr( this ); }
+inline zComplex *zCMatStruct::operator[](int rowpos){ return zCMatRowBufNC( this, rowpos ); }
+inline const zComplex *zCMatStruct::operator[](int rowpos) const{ return zCMatRowBufNC( this, rowpos ); }
+inline zCMat zCMatStruct::zero(){ return zCMatZero( this ); }
+inline zCMat zCMatStruct::touchup(double tol){ return zCMatTouchup( this, tol ); }
+inline zCMat zCMatStruct::randUniform(double rmin, double imin, double rmax, double imax){ return zCMatRandUniform( this, rmin, imin, rmax, imax ); }
+inline void _zCMatStructCheckSize(const zCMatStruct &m1, const zCMatStruct &m2, const char *op){
+  if( !zCMatSizeEqual( &m1, &m2 ) )
+    throw zm::size_mismatch( std::string( "zCMatStruct::operator" ) + op + ": size mismatch" );
+}
+inline void _zCMatStructCheckDiv(double k, const char *op){
+  if( k == 0 )
+    throw zm::zero_division( std::string( "zCMatStruct::operator" ) + op + ": division by zero" );
+}
+inline void _zCMatStructCheckDiv(const zComplex &z, const char *op){
+  if( z.re == 0 && z.im == 0 )
+    throw zm::zero_division( std::string( "zCMatStruct::operator" ) + op + ": division by zero" );
+}
+inline void _zCMatStructMove(zCMatStruct &src, zCMatStruct &dest) noexcept{
+  zArray2Free( &dest );
+  dest.mode = src.mode;
+  dest.capacity[0] = src.capacity[0]; dest.capacity[1] = src.capacity[1];
+  dest.size[0] = src.size[0]; dest.size[1] = src.size[1];
+  dest.buf = src.buf;
+  zArray2Init( &src );
+}
+inline zCMatStruct::zCMatStruct(zCMatStruct &&src) noexcept : _zCMatStruct(){ _zCMatStructMove( src, *this ); }
+inline zCMatStruct &zCMatStruct::operator=(const zCMatStruct &src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE ){
+    zCMatStruct tmp( src.size[0], src.size[1] );
+    zCMatCopyNC( const_cast<zCMat>(&src), &tmp );
+    _zCMatStructMove( tmp, *this );
+  } else{
+    _zCMatStructCheckSize( *this, src, "=" );
+    zCMatCopyNC( const_cast<zCMat>(&src), this );
+  }
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator=(zCMatStruct &&src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE )
+    _zCMatStructMove( src, *this );
+  else{
+    _zCMatStructCheckSize( *this, src, "=" );
+    zCMatCopyNC( &src, this );
+  }
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator+=(const zCMatStruct &m){
+  _zCMatStructCheckSize( *this, m, "+=" );
+  zCMatAddNCDRC( this, const_cast<zCMat>(&m) );
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator-=(const zCMatStruct &m){
+  _zCMatStructCheckSize( *this, m, "-=" );
+  zCMatSubNCDRC( this, const_cast<zCMat>(&m) );
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator*=(double k){
+  zCMatMulNCDRC( this, k );
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator/=(double k){
+  _zCMatStructCheckDiv( k, "/=" );
+  zCMatDivNCDRC( this, k );
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator*=(const zComplex &z){
+  zCMatCMulNCDRC( this, &z );
+  return *this;
+}
+inline zCMatStruct &zCMatStruct::operator/=(const zComplex &z){
+  _zCMatStructCheckDiv( z, "/=" );
+  zCMatCDivNCDRC( this, &z );
+  return *this;
+}
+inline zCMat zCMatStruct::clone() const{ return zCMatClone( const_cast<zCMat>(this) ); }
+inline zCVec zCMatStruct::getRow(int rowpos, zCVec v) const{ return zCMatGetRow( const_cast<zCMat>(this), rowpos, v ); }
+inline zCVec zCMatStruct::getCol(int colpos, zCVec v) const{ return zCMatGetCol( const_cast<zCMat>(this), colpos, v ); }
+inline zCMat zCMatStruct::putRow(int rowpos, const zCVec v){ return zCMatPutRow( this, rowpos, v ); }
+inline zCMat zCMatStruct::putCol(int colpos, const zCVec v){ return zCMatPutCol( this, colpos, v ); }
+inline bool zCMatStruct::equal(const zCMatStruct &m, double tol) const{ return zCMatEqual( const_cast<zCMat>(this), const_cast<zCMat>(&m), tol ); }
+inline bool zCMatStruct::isTol(double tol) const{ return zCMatIsTol( const_cast<zCMat>(this), tol ); }
+/* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
+inline zCMatStruct operator-(const zCMatStruct &m){
+  zCMatStruct ret( m.size[0], m.size[1] );
+  zCMatRevNC( const_cast<zCMat>(&m), &ret );
+  return ret;
+}
+inline zCMatStruct operator-(zCMatStruct &&m){
+  if( !zArrayIsAllocated( &m ) ) return -static_cast<const zCMatStruct &>( m );
+  zCMatRevNCDRC( &m );
+  return std::move( m );
+}
+inline zCMatStruct operator+(const zCMatStruct &m1, const zCMatStruct &m2){
+  _zCMatStructCheckSize( m1, m2, "+" );
+  zCMatStruct ret( m1.size[0], m1.size[1] );
+  zCMatAddNC( const_cast<zCMat>(&m1), const_cast<zCMat>(&m2), &ret );
+  return ret;
+}
+inline zCMatStruct operator+(zCMatStruct &&m1, const zCMatStruct &m2){
+  if( !zArrayIsAllocated( &m1 ) ) return static_cast<const zCMatStruct &>( m1 ) + m2;
+  return std::move( m1 += m2 );
+}
+inline zCMatStruct operator+(const zCMatStruct &m1, zCMatStruct &&m2){
+  return std::move( m2 ) + m1;
+}
+inline zCMatStruct operator+(zCMatStruct &&m1, zCMatStruct &&m2){
+  return zArrayIsAllocated( &m1 ) ? std::move( m1 ) + static_cast<const zCMatStruct &>( m2 ) : std::move( m2 ) + static_cast<const zCMatStruct &>( m1 );
+}
+inline zCMatStruct operator-(const zCMatStruct &m1, const zCMatStruct &m2){
+  _zCMatStructCheckSize( m1, m2, "-" );
+  zCMatStruct ret( m1.size[0], m1.size[1] );
+  zCMatSubNC( const_cast<zCMat>(&m1), const_cast<zCMat>(&m2), &ret );
+  return ret;
+}
+inline zCMatStruct operator-(zCMatStruct &&m1, const zCMatStruct &m2){
+  if( !zArrayIsAllocated( &m1 ) ) return static_cast<const zCMatStruct &>( m1 ) - m2;
+  return std::move( m1 -= m2 );
+}
+inline zCMatStruct operator-(const zCMatStruct &m1, zCMatStruct &&m2){
+  if( !zArrayIsAllocated( &m2 ) ) return m1 - static_cast<const zCMatStruct &>( m2 );
+  _zCMatStructCheckSize( m1, m2, "-" );
+  zCMatSubNC( const_cast<zCMat>(&m1), &m2, &m2 );
+  return std::move( m2 );
+}
+inline zCMatStruct operator-(zCMatStruct &&m1, zCMatStruct &&m2){
+  return zArrayIsAllocated( &m1 ) ? std::move( m1 ) - static_cast<const zCMatStruct &>( m2 ) : static_cast<const zCMatStruct &>( m1 ) - std::move( m2 );
+}
+inline zCMatStruct operator*(const zCMatStruct &m, double k){
+  zCMatStruct ret( m.size[0], m.size[1] );
+  zCMatMulNC( const_cast<zCMat>(&m), k, &ret );
+  return ret;
+}
+inline zCMatStruct operator*(zCMatStruct &&m, double k){
+  if( !zArrayIsAllocated( &m ) ) return static_cast<const zCMatStruct &>( m ) * k;
+  return std::move( m *= k );
+}
+inline zCMatStruct operator*(double k, const zCMatStruct &m){ return m * k; }
+inline zCMatStruct operator*(double k, zCMatStruct &&m){ return std::move( m ) * k; }
+inline zCMatStruct operator/(const zCMatStruct &m, double k){
+  _zCMatStructCheckDiv( k, "/" );
+  zCMatStruct ret( m.size[0], m.size[1] );
+  zCMatDivNC( const_cast<zCMat>(&m), k, &ret );
+  return ret;
+}
+inline zCMatStruct operator/(zCMatStruct &&m, double k){
+  if( !zArrayIsAllocated( &m ) ) return static_cast<const zCMatStruct &>( m ) / k;
+  return std::move( m /= k );
+}
+inline zCMatStruct operator*(const zCMatStruct &m, const zComplex &z){
+  zCMatStruct ret( m.size[0], m.size[1] );
+  zCMatCMulNC( const_cast<zCMat>(&m), &z, &ret );
+  return ret;
+}
+inline zCMatStruct operator*(zCMatStruct &&m, const zComplex &z){
+  if( !zArrayIsAllocated( &m ) ) return static_cast<const zCMatStruct &>( m ) * z;
+  return std::move( m *= z );
+}
+inline zCMatStruct operator*(const zComplex &z, const zCMatStruct &m){ return m * z; }
+inline zCMatStruct operator*(const zComplex &z, zCMatStruct &&m){ return std::move( m ) * z; }
+inline zCMatStruct operator/(const zCMatStruct &m, const zComplex &z){
+  _zCMatStructCheckDiv( z, "/" );
+  zCMatStruct ret( m.size[0], m.size[1] );
+  zCMatCDivNC( const_cast<zCMat>(&m), &z, &ret );
+  return ret;
+}
+inline zCMatStruct operator/(zCMatStruct &&m, const zComplex &z){
+  if( !zArrayIsAllocated( &m ) ) return static_cast<const zCMatStruct &>( m ) / z;
+  return std::move( m /= z );
+}
+inline zCVecStruct operator*(const zCMatStruct &m, const zCVecStruct &v){
+  if( !zCMatColCVecSizeEqual( &m, &v ) )
+    throw zm::size_mismatch( "zCMatStruct::operator*: size mismatch" );
+  zCVecStruct ret( m.size[0] );
+  zCMulMatVecNC( const_cast<zCMat>(&m), const_cast<zCVec>(&v), &ret );
+  return ret;
+}
+inline zCMatStruct operator*(const zCMatStruct &m1, const zCMatStruct &m2){
+  if( m1.size[1] != m2.size[0] )
+    throw zm::size_mismatch( "zCMatStruct::operator*: size mismatch" );
+  zCMatStruct ret( m1.size[0], m2.size[1] );
+  zCMulMatMatNC( const_cast<zCMat>(&m1), const_cast<zCMat>(&m2), &ret );
+  return ret;
+}
+inline bool operator==(const zCMatStruct &m1, const zCMatStruct &m2){ return zCMatMatch( const_cast<zCMat>(&m1), const_cast<zCMat>(&m2) ); }
+inline bool operator!=(const zCMatStruct &m1, const zCMatStruct &m2){ return !( m1 == m2 ); }
+inline std::ostream &operator<<(std::ostream &stream, const zCMatStruct *m){
+  stream << '(' << m->size[0];
+  if( m->capacity[0] != m->size[0] )
+    stream << '/' << m->capacity[0];
+  stream << ", " << m->size[1];
+  if( m->capacity[1] != m->size[1] )
+    stream << '/' << m->capacity[1];
+  stream << ") {" << std::endl;
+  for(int i=0; i<m->size[0]; i++ ){
+    for(int j=0; j<m->size[1]; j++ ){
+      if( j > 0 ) stream << ", ";
+      stream << (*m)[i][j];
+    }
+    stream << std::endl;
+  }
+  stream << '}' << std::endl;
+  return stream;
+}
+#endif /* __cplusplus */
 
 #endif /* __ZM_CMAT_H__ */

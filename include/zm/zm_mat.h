@@ -16,6 +16,15 @@
  * In C++, the same operators with zVecStruct are available for zMatStruct (not for zMat, which
  * is a pointer), and the assignment works in the same way. In addition, m * v and m1 * m2 return
  * the products of a matrix and a vector and of two matrices, respectively.
+ * stream << m, where m is a pointer to a matrix (const zMatStruct *), prints the matrix in the
+ * following format with a newline:
+ *  (r, c) {
+ *  m11, m12, ..., m1c
+ *  ...
+ *  mr1, mr2, ..., mrc
+ *  }
+ * where r and c are the row and column sizes, followed by the capacities as r/capacity and
+ * c/capacity if they are different.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY2_CLASS( _zMatStruct, double );
@@ -920,22 +929,22 @@ inline zMatStruct operator*(const zMatStruct &m1, const zMatStruct &m2){
 }
 inline bool operator==(const zMatStruct &m1, const zMatStruct &m2){ return zMatMatch( const_cast<zMat>(&m1), const_cast<zMat>(&m2) ); }
 inline bool operator!=(const zMatStruct &m1, const zMatStruct &m2){ return !( m1 == m2 ); }
-inline std::ostream &operator<<(std::ostream &stream, const zMat mat){
-  stream << '(' << mat->size[0];
-  if( mat->capacity[0] != mat->size[0] )
-    stream << '/' << mat->capacity[0];
-  stream << ", " << mat->size[1];
-  if( mat->capacity[1] != mat->size[1] )
-    stream << '/' << mat->capacity[1];
+inline std::ostream &operator<<(std::ostream &stream, const zMatStruct *m){
+  stream << '(' << m->size[0];
+  if( m->capacity[0] != m->size[0] )
+    stream << '/' << m->capacity[0];
+  stream << ", " << m->size[1];
+  if( m->capacity[1] != m->size[1] )
+    stream << '/' << m->capacity[1];
   stream << ") {" << std::endl;
-  for(int i=0; i<mat->size[0]; i++ ){
-    for(int j=0; j<mat->size[1]; j++ ){
+  for(int i=0; i<m->size[0]; i++ ){
+    for(int j=0; j<m->size[1]; j++ ){
       if( j > 0 ) stream << ", ";
-      stream << (*mat)[i][j];
+      stream << (*m)[i][j];
     }
     stream << std::endl;
   }
-  stream << "}" << std::endl;
+  stream << '}' << std::endl;
   return stream;
 }
 #endif /* __cplusplus */

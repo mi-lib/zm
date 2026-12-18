@@ -30,6 +30,11 @@
  * zm::size_mismatch is thrown if the sizes of v and a do not match.
  * The copy constructor is not available, while a temporary result can initialize a vector
  * (e.g. zVecStruct v = a + b;).
+ *
+ * stream << v, where v is a pointer to a vector (const zVecStruct *), prints the vector in the
+ * following format with a newline:
+ *  n ( v1, v2, ..., vn )
+ * where n is the size, followed by the capacity as n/capacity if they are different.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_CLASS( _zVecStruct, double );
@@ -840,9 +845,15 @@ inline zVecStruct operator/(zVecStruct &&v, double k){
 }
 inline bool operator==(const zVecStruct &v1, const zVecStruct &v2){ return zVecMatch( const_cast<zVec>(&v1), const_cast<zVec>(&v2) ); }
 inline bool operator!=(const zVecStruct &v1, const zVecStruct &v2){ return !( v1 == v2 ); }
-inline std::ostream &operator<<(std::ostream &stream, const zVec vec){
-  stream << vec->size << " ( " << (*vec)[0];
-  for(int i=1; i<vec->size; i++ ) stream << ", " << (*vec)[i];
+inline std::ostream &operator<<(std::ostream &stream, const zVecStruct *v){
+  stream << v->size;
+  if( v->capacity != v->size )
+    stream << '/' << v->capacity;
+  stream << " (";
+  for(int i=0; i<v->size; i++ ){
+    if( i > 0 ) stream << ",";
+    stream << ' ' << (*v)[i];
+  }
   stream << " )" << std::endl;
   return stream;
 }

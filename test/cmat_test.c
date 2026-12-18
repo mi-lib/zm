@@ -13,8 +13,8 @@ void assert_get_put(void)
   mat_test2 = zCMatAlloc( rowsize, colsize );
   vec_test1 = zCVecAlloc( colsize );
   vec_test2 = zCVecAlloc( rowsize );
-  zCMatRandUniform( mat_test1, -10, 10, -5, 5 );
-  zCMatRandUniform( mat_test2, -10, 10, -5, 5 );
+  zCMatRandUniform( mat_test1, -10, -5, 10, 5 );
+  zCMatRandUniform( mat_test2, -10, -5, 10, 5 );
 
   zCMatGetRow( mat_test1, 3, vec_test1 );
   for( result=true, i=0; i<colsize; i++ )
@@ -46,7 +46,7 @@ void assert_cmul_cdiv_drc(void)
 
   m1 = zCMatAlloc( 10, 20 );
   m2 = zCMatAlloc( 10, 20 );
-  zCMatRandUniform( m1, -10, 10, -10, 10 );
+  zCMatRandUniform( m1, -10, -10, 10, 10 );
   zComplexCreate( &z, zRandF(1,10), zRandF(-10,10) );
   m3 = zCMatClone( m1 );
   zCMatCMul( m1, &z, m2 );
@@ -74,7 +74,7 @@ void assert_cdiv_scale(void)
 
   m1 = zCMatAlloc( 10, 20 );
   m2 = zCMatAlloc( 10, 20 );
-  zCMatRandUniform( m1, -10, 10, -10, 10 );
+  zCMatRandUniform( m1, -10, -10, 10, 10 );
   for( k=0; k<sizeof(scale)/sizeof(double); k++ ){
     zComplexCreate( &z, zRandF(-10,10)*scale[k], zRandF(-10,10)*scale[k] );
     if( !zCMatCDiv( m1, &z, m2 ) ){
@@ -105,7 +105,7 @@ void assert_div_tiny(void)
 
   m1 = zCMatAlloc( 10, 20 );
   m2 = zCMatAlloc( 10, 20 );
-  zCMatRandUniform( m1, -1, 1, -1, 1 );
+  zCMatRandUniform( m1, -1, -1, 1, 1 );
   if( !zCMatDiv( m1, 1.0e-13, m2 ) ) result = false;
   for( i=0; i<zCMatRowSizeNC(m1); i++ )
     for( j=0; j<zCMatColSizeNC(m1); j++ )
@@ -119,6 +119,132 @@ void assert_div_tiny(void)
   zAssert( zCMatDiv (division by zero), result_zero );
 }
 
+void assert_cmat_match(void)
+{
+  zCMat m1, m2, m3;
+  bool result;
+
+  m1 = zCMatAlloc( 2, 3 );
+  m3 = zCMatAlloc( 3, 2 );
+  zCMatRandUniform( m1, -1, -1, 1, 1 );
+  m2 = zCMatClone( m1 );
+  result = zCMatMatch( m1, m2 ) && !zCMatMatch( m1, m3 ) && !zCMatEqual( m1, m3, zTOL );
+  zCMatElemNC(m2,1,2)->re += 1.0e-14;
+  result = result && !zCMatMatch( m1, m2 ) && zCMatEqual( m1, m2, zTOL ) && !zCMatEqual( m1, m2, 1.0e-16 );
+  zCMatFree( m1 );
+  zCMatFree( m2 );
+  zCMatFree( m3 );
+  zAssert( zCMatMatch + zCMatEqual, result );
+}
+
+void assert_cmul_mat_mat(void)
+{
+  zCMat m1, m2, m, mw;
+  zCVec c, mc, col;
+  int i, n = 100;
+  bool result = true;
+
+  m1 = zCMatAlloc( 3, 4 );
+  m2 = zCMatAlloc( 4, 2 );
+  m  = zCMatAlloc( 3, 2 );
+  mw = zCMatAlloc( 2, 2 );
+  c  = zCVecAlloc( 4 );
+  mc = zCVecAlloc( 3 );
+  col = zCVecAlloc( 3 );
+  while( n-- > 0 ){
+    zCMatRandUniform( m1, -10, -10, 10, 10 );
+    zCMatRandUniform( m2, -10, -10, 10, 10 );
+    zCMulMatMat( m1, m2, m );
+    for( i=0; i<2; i++ ){
+      zCMatGetCol( m2, i, c );
+      zCMulMatVec( m1, c, mc );
+      zCMatGetCol( m, i, col );
+      if( !zCVecEqual( col, mc, zTOL ) ) result = false;
+    }
+  }
+  result = result && !zCMulMatMat( m1, m1, m ) && !zCMulMatMat( m1, m2, mw );
+  zCMatFree( m1 );
+  zCMatFree( m2 );
+  zCMatFree( m );
+  zCMatFree( mw );
+  zCVecFree( c );
+  zCVecFree( mc );
+  zCVecFree( col );
+  zAssert( zCMulMatMat, result );
+}
+
+/* a complex matrix whose capacities are larger than the sizes, with sentinels out of the sizes. */
+static zCMat cmat_wide(int row, int col)
+{
+  zCMat m;
+  int i, j;
+
+  m = zCMatAlloc( row+2, col+2 );
+  for( i=0; i<row+2; i++ )
+    for( j=0; j<col+2; j++ )
+      zComplexCreate( zCMatElemNC(m,i,j), 999, -999 );
+  zArray2Resize( m, row, col );
+  return m;
+}
+
+/* check if a wide complex matrix keeps the sentinels and equals to a tight one. */
+static bool cmat_wide_check(const zCMat wide, const zCMat tight)
+{
+  int i, j;
+
+  for( i=0; i<zArray2RowCapacity(wide); i++ )
+    for( j=0; j<zArray2ColCapacity(wide); j++ )
+      if( i < zCMatRowSizeNC(wide) && j < zCMatColSizeNC(wide) ){
+        if( !zComplexMatch( zCMatElemNC(wide,i,j), zCMatElemNC(tight,i,j) ) ) return false;
+      } else
+      if( zCMatElemNC(wide,i,j)->re != 999 || zCMatElemNC(wide,i,j)->im != -999 ) return false;
+  return true;
+}
+
+void assert_cmat_capacity(void)
+{
+  zCMat w1, w2, w, w32, t1, t2, t, t32, wp, tp;
+  zCVec v, wv, tv;
+  zMat rm;
+  zComplex z = { 1.5, -0.5 };
+  bool result = true;
+
+  w1 = cmat_wide( 2, 3 ); w2 = cmat_wide( 2, 3 ); w = cmat_wide( 2, 3 ); w32 = cmat_wide( 3, 2 ); wp = cmat_wide( 2, 2 );
+  t1 = zCMatAlloc( 2, 3 ); t2 = zCMatAlloc( 2, 3 ); t = zCMatAlloc( 2, 3 ); t32 = zCMatAlloc( 3, 2 ); tp = zCMatAlloc( 2, 2 );
+  v = zCVecAlloc( 3 ); wv = zCVecAlloc( 2 ); tv = zCVecAlloc( 2 );
+  zCMatRandUniform( t1, -1, -1, 1, 1 );
+  zCMatRandUniform( t2, -1, -1, 1, 1 );
+  zCMatRandUniform( t32, -1, -1, 1, 1 );
+  zCVecRandUniform( v, -1, -1, 1, 1 );
+  zCMatCopy( t1, w1 ); zCMatCopy( t2, w2 ); zCMatCopy( t32, w32 );
+  if( !cmat_wide_check( w1, t1 ) || !cmat_wide_check( w2, t2 ) || !cmat_wide_check( w32, t32 ) ) result = false;
+  if( !zCMatMatch( w1, t1 ) || !zCMatEqual( w1, t1, 0 ) || zCMatMatch( w1, w2 ) ) result = false;
+  zCMatAdd( w1, w2, w ); zCMatAdd( t1, t2, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatSub( w1, w2, w ); zCMatSub( t1, t2, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatRev( w1, w ); zCMatRev( t1, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatMul( w1, 3, w ); zCMatMul( t1, 3, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatDiv( w1, 3, w ); zCMatDiv( t1, 3, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatCMul( w1, &z, w ); zCMatCMul( t1, &z, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatCDiv( w1, &z, w ); zCMatCDiv( t1, &z, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatTouchup( w, 0.1 ); zCMatTouchup( t, 0.1 ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMatGetRow( w32, 2, wv ); zCMatGetRow( t32, 2, tv ); if( !zCVecMatch( wv, tv ) ) result = false;
+  zCMatPutRow( w, 1, v ); zCMatPutRow( t, 1, v ); if( !cmat_wide_check( w, t ) ) result = false;
+  zCMulMatVec( w1, v, wv ); zCMulMatVec( t1, v, tv ); if( !zCVecMatch( wv, tv ) ) result = false;
+  zCMulMatMat( w1, w32, wp ); zCMulMatMat( t1, t32, tp ); if( !cmat_wide_check( wp, tp ) ) result = false;
+  rm = zMatAlloc( 3, 4 );
+  zMatRandUniform( rm, -1, 1 );
+  zMatColResize( rm, 3 );
+  zMatRowResize( rm, 2 );
+  zMatToCMat( rm, w ); zMatToCMat( rm, t ); if( !cmat_wide_check( w, t ) ) result = false;
+  if( zCMatElemNC(t,1,2)->re != zMatElemNC(rm,1,2) ) result = false;
+  if( zCMatIsTol( w1, 0.5 ) || !zCMatIsTol( zCMatZero( w ), 0 ) || !cmat_wide_check( w, zCMatZero( t ) ) ) result = false;
+  zMatFree( rm );
+  zCMatFree( w1 ); zCMatFree( w2 ); zCMatFree( w ); zCMatFree( w32 ); zCMatFree( wp );
+  zCMatFree( t1 ); zCMatFree( t2 ); zCMatFree( t ); zCMatFree( t32 ); zCMatFree( tp );
+  zCVecFree( v ); zCVecFree( wv ); zCVecFree( tv );
+  zAssert( zCMat (capacities larger than sizes), result );
+}
+
 int main(void)
 {
   zRandInit();
@@ -126,5 +252,8 @@ int main(void)
   assert_cmul_cdiv_drc();
   assert_cdiv_scale();
   assert_div_tiny();
+  assert_cmat_match();
+  assert_cmul_mat_mat();
+  assert_cmat_capacity();
   return EXIT_SUCCESS;
 }

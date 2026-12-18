@@ -9,11 +9,62 @@
 
 #include <zm/zm_vec.h>
 
-/*! \struct zComplex
+/*! \struct zCVecStruct and zCVec
  * \brief complex number vector class.
+ *
+ * In C++, the same operators with zVecStruct are available for zCVecStruct (not for zCVec, which is
+ * a pointer), and the assignment works in the same way. In addition, * and / by a complex number,
+ * and *= and /= by a complex number are available. == and != check if two complex vectors exactly
+ * match (see zCVecMatch()), and equal() checks if they are equal within a tolerance (see zCVecEqual()).
+ * zCVecStruct(v) makes a complex vector from a real vector v (see zVecToCVec()).
+ * stream << v prints a complex vector pointed by v (const zCVecStruct *) in the same format with
+ * zVecStruct.
+ * innerProd() returns the inner product of two complex vectors (see zCVecInnerProd()), and throws
+ * zm::size_mismatch if the sizes do not match.
  */
+#ifdef __cplusplus
+ZEDA_DEF_ARRAY_CLASS( _zCVecStruct, zComplex );
+struct zCVecStruct;
+typedef zCVecStruct* zCVec;
+struct zCVecStruct : public _zCVecStruct {
+  zCVecStruct() {}
+  explicit zCVecStruct(int _size) : _zCVecStruct( _size ) { if( _size > 0 && !buf ) throw std::bad_alloc(); }
+  zCVecStruct(int _size, zComplex *_buf) : _zCVecStruct( _size, _buf ) {}
+  explicit zCVecStruct(const zVecStruct &v);
+  zCVecStruct(zCVecStruct &&src) noexcept : _zCVecStruct() { move( src ); }
+  ~zCVecStruct() {}
+  static void *operator new(size_t size);
+  static void *operator new(size_t size, void *ptr) noexcept;
+  static void operator delete(void *ptr) noexcept;
+  static void operator delete(void *ptr, void *place) noexcept;
+  zComplex &operator[](int pos);
+  const zComplex &operator[](int pos) const;
+  zCVec zero();
+  zCVec touchup(double tol=zTOL);
+  zCVec randUniform(double rmin, double imin, double rmax, double imax);
+  zCVecStruct &operator=(const zCVecStruct &src);
+  zCVecStruct &operator=(zCVecStruct &&src);
+  zCVecStruct &operator+=(const zCVecStruct &v);
+  zCVecStruct &operator-=(const zCVecStruct &v);
+  zCVecStruct &operator*=(double k);
+  zCVecStruct &operator/=(double k);
+  zCVecStruct &operator*=(const zComplex &z);
+  zCVecStruct &operator/=(const zComplex &z);
+  zCVec clone() const;
+  bool equal(const zCVecStruct &v, double tol=zTOL) const;
+  bool isTol(double tol=zTOL) const;
+  bool isIncluded(const zComplex &c, double tol=zTOL) const;
+  bool conjIsIncluded(const zComplex &c, double tol=zTOL) const;
+  zCVec conjPair(double tol=zTOL);
+  zComplex innerProd(const zCVecStruct &v) const;
+  double sqrNorm() const;
+  double norm() const;
+  zCVec normalize(double tol=0);
+};
+#else
 ZEDA_DEF_ARRAY_CLASS( zCVecStruct, zComplex );
 typedef zCVecStruct* zCVec;
+#endif /* __cplusplus */
 
 __BEGIN_DECLS
 
@@ -101,11 +152,14 @@ __ZM_EXPORT zCVec zCVecRandUniform(zCVec v, double rmin, double imin, double rma
 
 /*! \brief compare two complex vectors.
  *
- * zCVecEqual() checks if two complex vectors \a v1 and \a v2 are equal. \a tol is the tolerance
- * to regard two values as the same.
+ * zCVecMatch() checks if two complex vectors \a v1 and \a v2 exactly match with each other.
+ * zCVecEqual() checks if \a v1 and \a v2 are equal. \a tol is the tolerance to regard two values as
+ * the same.
  * \return
- * zCVecEqual() returns the true value if \a v1 equals to \a v2, or the false value otherwise.
+ * zCVecMatch() and zCVecEqual() return the true value if \a v1 matches or equals to \a v2, respectively,
+ * or the false value otherwise.
  */
+__ZM_EXPORT bool zCVecMatch(const zCVec v1, const zCVec v2);
 __ZM_EXPORT bool zCVecEqual(const zCVec v1, const zCVec v2, double tol);
 
 /*! \brief check if a complex vector is tiny.
@@ -253,10 +307,10 @@ __ZM_EXPORT double zCVecNorm(const zCVec v);
 __ZM_EXPORT zCVec zCVecNormalize(const zCVec src, double tol, zCVec dest);
 #define zCVecNormalizeDRC(v,tol) zCVecNormalize(v,tol,v)
 
-/*! \brief check if a complex number is included in a complex vector. */
-#define zCVecValIsIncluded(v,c) zComplexValIsIncluded( zCVecBufNC(v), zCVecSizeNC(v), c )
-/*! \brief check if conjugate of a complex number is included in a complex vector. */
-#define zCVecValConjIsIncluded(v,c) zComplexValConjIsIncluded( zCVecBufNC(v), zCVecSizeNC(v), c )
+/*! \brief check if a complex number is included in a complex vector with a tolerance. */
+#define zCVecValIsIncluded(v,c,tol) zComplexValIsIncluded( zCVecBufNC(v), zCVecSizeNC(v), c, tol )
+/*! \brief check if conjugate of a complex number is included in a complex vector with a tolerance. */
+#define zCVecValConjIsIncluded(v,c,tol) zComplexValConjIsIncluded( zCVecBufNC(v), zCVecSizeNC(v), c, tol )
 
 /*! \brief print a complex vector.
  *
@@ -272,5 +326,204 @@ __ZM_EXPORT void zCVecFPrint(FILE *fp, const zCVec v);
 #define zCVecPrint(v) zCVecFPrint( stdout, v )
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline void *zCVecStruct::operator new(size_t size){
+  void *ptr;
+  if( !( ptr = zAlloc( char, size ) ) ){
+    ZALLOCERROR();
+    throw std::bad_alloc();
+  }
+  return ptr;
+}
+inline void *zCVecStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
+inline void zCVecStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
+inline void zCVecStruct::operator delete(void *, void *) noexcept{}
+inline zCVecStruct::zCVecStruct(const zVecStruct &v) : zCVecStruct( v.size ){ zVecToCVec( const_cast<zVec>(&v), this ); }
+inline zComplex &zCVecStruct::operator[](int pos){ return *zCVecElemNC( this, pos ); }
+inline const zComplex &zCVecStruct::operator[](int pos) const{ return *zCVecElemNC( this, pos ); }
+inline zCVec zCVecStruct::zero(){ return zCVecZero( this ); }
+inline zCVec zCVecStruct::touchup(double tol){ return zCVecTouchup( this, tol ); }
+inline zCVec zCVecStruct::randUniform(double rmin, double imin, double rmax, double imax){ return zCVecRandUniform( this, rmin, imin, rmax, imax ); }
+inline void _zCVecStructCheckSize(const zCVecStruct &v1, const zCVecStruct &v2, const char *op){
+  if( !zCVecSizeEqual( &v1, &v2 ) )
+    throw zm::size_mismatch( std::string( "zCVecStruct::" ) + op + ": size mismatch" );
+}
+inline void _zCVecStructCheckDiv(double k, const char *op){
+  if( k == 0 )
+    throw zm::zero_division( std::string( "zCVecStruct::operator" ) + op + ": division by zero" );
+}
+inline void _zCVecStructCheckDiv(const zComplex &z, const char *op){
+  if( z.re == 0 && z.im == 0 )
+    throw zm::zero_division( std::string( "zCVecStruct::operator" ) + op + ": division by zero" );
+}
+inline zCVecStruct &zCVecStruct::operator=(const zCVecStruct &src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE ){
+    zCVecStruct tmp( src.size );
+    zCVecCopyNC( const_cast<zCVec>(&src), &tmp );
+    move( tmp );
+  } else{
+    _zCVecStructCheckSize( *this, src, "operator=" );
+    zCVecCopyNC( const_cast<zCVec>(&src), this );
+  }
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator=(zCVecStruct &&src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE )
+    move( src );
+  else{
+    _zCVecStructCheckSize( *this, src, "operator=" );
+    zCVecCopyNC( &src, this );
+  }
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator+=(const zCVecStruct &v){
+  _zCVecStructCheckSize( *this, v, "operator+=" );
+  zCVecAddNCDRC( this, const_cast<zCVec>(&v) );
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator-=(const zCVecStruct &v){
+  _zCVecStructCheckSize( *this, v, "operator-=" );
+  zCVecSubNCDRC( this, const_cast<zCVec>(&v) );
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator*=(double k){
+  zCVecMulNCDRC( this, k );
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator/=(double k){
+  _zCVecStructCheckDiv( k, "/=" );
+  zCVecDivNCDRC( this, k );
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator*=(const zComplex &z){
+  zCVecCMulNCDRC( this, &z );
+  return *this;
+}
+inline zCVecStruct &zCVecStruct::operator/=(const zComplex &z){
+  _zCVecStructCheckDiv( z, "/=" );
+  zCVecCDivNCDRC( this, &z );
+  return *this;
+}
+inline zCVec zCVecStruct::clone() const{ return zCVecClone( const_cast<zCVec>(this) ); }
+inline bool zCVecStruct::equal(const zCVecStruct &v, double tol) const{ return zCVecEqual( const_cast<zCVec>(this), const_cast<zCVec>(&v), tol ); }
+inline bool zCVecStruct::isTol(double tol) const{ return zCVecIsTol( const_cast<zCVec>(this), tol ); }
+inline bool zCVecStruct::isIncluded(const zComplex &c, double tol) const{ return zCVecValIsIncluded( this, &c, tol ); }
+inline bool zCVecStruct::conjIsIncluded(const zComplex &c, double tol) const{ return zCVecValConjIsIncluded( this, &c, tol ); }
+inline zCVec zCVecStruct::conjPair(double tol){ return zCVecConjPair( this, tol ); }
+inline zComplex zCVecStruct::innerProd(const zCVecStruct &v) const{
+  zComplex z;
+  _zCVecStructCheckSize( *this, v, "innerProd" );
+  zCVecInnerProdNC( const_cast<zCVec>(this), const_cast<zCVec>(&v), &z );
+  return z;
+}
+inline double zCVecStruct::sqrNorm() const{ return zCVecSqrNorm( const_cast<zCVec>(this) ); }
+inline double zCVecStruct::norm() const{ return zCVecNorm( const_cast<zCVec>(this) ); }
+inline zCVec zCVecStruct::normalize(double tol){ return zCVecNormalizeDRC( this, tol ); }
+/* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
+inline zCVecStruct operator-(const zCVecStruct &v){
+  zCVecStruct ret( v.size );
+  zCVecRevNC( const_cast<zCVec>(&v), &ret );
+  return ret;
+}
+inline zCVecStruct operator-(zCVecStruct &&v){
+  if( !zArrayIsAllocated( &v ) ) return -static_cast<const zCVecStruct &>( v );
+  zCVecRevNCDRC( &v );
+  return std::move( v );
+}
+inline zCVecStruct operator+(const zCVecStruct &v1, const zCVecStruct &v2){
+  _zCVecStructCheckSize( v1, v2, "operator+" );
+  zCVecStruct ret( v1.size );
+  zCVecAddNC( const_cast<zCVec>(&v1), const_cast<zCVec>(&v2), &ret );
+  return ret;
+}
+inline zCVecStruct operator+(zCVecStruct &&v1, const zCVecStruct &v2){
+  if( !zArrayIsAllocated( &v1 ) ) return static_cast<const zCVecStruct &>( v1 ) + v2;
+  return std::move( v1 += v2 );
+}
+inline zCVecStruct operator+(const zCVecStruct &v1, zCVecStruct &&v2){
+  return std::move( v2 ) + v1;
+}
+inline zCVecStruct operator+(zCVecStruct &&v1, zCVecStruct &&v2){
+  return zArrayIsAllocated( &v1 ) ? std::move( v1 ) + static_cast<const zCVecStruct &>( v2 ) : std::move( v2 ) + static_cast<const zCVecStruct &>( v1 );
+}
+inline zCVecStruct operator-(const zCVecStruct &v1, const zCVecStruct &v2){
+  _zCVecStructCheckSize( v1, v2, "operator-" );
+  zCVecStruct ret( v1.size );
+  zCVecSubNC( const_cast<zCVec>(&v1), const_cast<zCVec>(&v2), &ret );
+  return ret;
+}
+inline zCVecStruct operator-(zCVecStruct &&v1, const zCVecStruct &v2){
+  if( !zArrayIsAllocated( &v1 ) ) return static_cast<const zCVecStruct &>( v1 ) - v2;
+  return std::move( v1 -= v2 );
+}
+inline zCVecStruct operator-(const zCVecStruct &v1, zCVecStruct &&v2){
+  if( !zArrayIsAllocated( &v2 ) ) return v1 - static_cast<const zCVecStruct &>( v2 );
+  _zCVecStructCheckSize( v1, v2, "operator-" );
+  zCVecSubNC( const_cast<zCVec>(&v1), &v2, &v2 );
+  return std::move( v2 );
+}
+inline zCVecStruct operator-(zCVecStruct &&v1, zCVecStruct &&v2){
+  return zArrayIsAllocated( &v1 ) ? std::move( v1 ) - static_cast<const zCVecStruct &>( v2 ) : static_cast<const zCVecStruct &>( v1 ) - std::move( v2 );
+}
+inline zCVecStruct operator*(const zCVecStruct &v, double k){
+  zCVecStruct ret( v.size );
+  zCVecMulNC( const_cast<zCVec>(&v), k, &ret );
+  return ret;
+}
+inline zCVecStruct operator*(zCVecStruct &&v, double k){
+  if( !zArrayIsAllocated( &v ) ) return static_cast<const zCVecStruct &>( v ) * k;
+  return std::move( v *= k );
+}
+inline zCVecStruct operator*(double k, const zCVecStruct &v){ return v * k; }
+inline zCVecStruct operator*(double k, zCVecStruct &&v){ return std::move( v ) * k; }
+inline zCVecStruct operator/(const zCVecStruct &v, double k){
+  _zCVecStructCheckDiv( k, "/" );
+  zCVecStruct ret( v.size );
+  zCVecDivNC( const_cast<zCVec>(&v), k, &ret );
+  return ret;
+}
+inline zCVecStruct operator/(zCVecStruct &&v, double k){
+  if( !zArrayIsAllocated( &v ) ) return static_cast<const zCVecStruct &>( v ) / k;
+  return std::move( v /= k );
+}
+inline zCVecStruct operator*(const zCVecStruct &v, const zComplex &z){
+  zCVecStruct ret( v.size );
+  zCVecCMulNC( const_cast<zCVec>(&v), &z, &ret );
+  return ret;
+}
+inline zCVecStruct operator*(zCVecStruct &&v, const zComplex &z){
+  if( !zArrayIsAllocated( &v ) ) return static_cast<const zCVecStruct &>( v ) * z;
+  return std::move( v *= z );
+}
+inline zCVecStruct operator*(const zComplex &z, const zCVecStruct &v){ return v * z; }
+inline zCVecStruct operator*(const zComplex &z, zCVecStruct &&v){ return std::move( v ) * z; }
+inline zCVecStruct operator/(const zCVecStruct &v, const zComplex &z){
+  _zCVecStructCheckDiv( z, "/" );
+  zCVecStruct ret( v.size );
+  zCVecCDivNC( const_cast<zCVec>(&v), &z, &ret );
+  return ret;
+}
+inline zCVecStruct operator/(zCVecStruct &&v, const zComplex &z){
+  if( !zArrayIsAllocated( &v ) ) return static_cast<const zCVecStruct &>( v ) / z;
+  return std::move( v /= z );
+}
+inline bool operator==(const zCVecStruct &v1, const zCVecStruct &v2){ return zCVecMatch( const_cast<zCVec>(&v1), const_cast<zCVec>(&v2) ); }
+inline bool operator!=(const zCVecStruct &v1, const zCVecStruct &v2){ return !( v1 == v2 ); }
+inline std::ostream &operator<<(std::ostream &stream, const zCVecStruct *v){
+  stream << v->size;
+  if( v->capacity != v->size )
+    stream << '/' << v->capacity;
+  stream << " (";
+  for(int i=0; i<v->size; i++ ){
+    if( i > 0 ) stream << ",";
+    stream << ' ' << (*v)[i];
+  }
+  stream << " )" << std::endl;
+  return stream;
+}
+#endif /* __cplusplus */
 
 #endif /* __ZM_CVEC_H__ */

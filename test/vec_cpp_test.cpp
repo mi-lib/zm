@@ -1,4 +1,5 @@
 #include <zm/zm_vec.h>
+#include <sstream>
 
 void assert_vec_setlist()
 {
@@ -325,6 +326,19 @@ void assert_except()
   zAssert( C++::zm::size_mismatch + zm::zero_division, result_size && result_zero && result_std );
 }
 
+void assert_vec_ostream()
+{
+  double buf[] = { 1.0, -2.5, 3.0 };
+  const zVecStruct v{ 3, buf };
+  zVecStruct w{ 4 }, e;
+  std::ostringstream stream;
+
+  w.resize( 2 );
+  w.zero();
+  stream << &v << &w << &e;
+  zAssert( C++::zVec (operator<<), stream.str() == "3 ( 1, -2.5, 3 )\n2/4 ( 0, 0 )\n0 ( )\n" );
+}
+
 int main()
 {
   assert_vec_setlist();
@@ -340,5 +354,6 @@ int main()
   assert_vec_operator_except();
   assert_vec_const();
   assert_except();
+  assert_vec_ostream();
   return 0;
 }
