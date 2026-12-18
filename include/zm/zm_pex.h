@@ -11,10 +11,76 @@
 #include <zm/zm_cvec.h>
 #include <zm/zm_le.h>
 
-/*! \struct zPex
+/*! \struct zPexStruct and zPex
  * \brief polynomial expression class.
+ *
+ * zPex is a pointer to a vector of the coefficients of a polynomial in ascending order, where the
+ * size of the vector is the dimension of the polynomial plus one. zPexStruct is the same with
+ * zVecStruct in C.
+ *
+ * In C++, zPexStruct is derived from zVecStruct, and the following operators are available for
+ * zPexStruct (not for zPex, which is a pointer):
+ *  - unary -, binary +, - and *, and * and / by a scalar value, which return a new polynomial (see
+ *    zPexAdd(), zPexSub() and zPexMul()). Binary +, - and * and * by a scalar value regulate the
+ *    result (see zPexRegulate()).
+ *  - += and -=, which directly modify the left-hand side (see zPexAddDRC() and zPexSubDRC()). If
+ *    the dimension of the left-hand side is less than that of the right-hand side, the left-hand
+ *    side is reallocated. An empty left-hand side (e.g. zPexStruct p;) is regarded as zero. The
+ *    result is regulated (see zPexRegulate()).
+ *  - *= and /= by a scalar value, which directly modify the left-hand side.
+ *  - == and !=, which check if two polynomials exactly match (see zPexMatch()).
+ * They throw std::invalid_argument if an operand is empty, zm::zero_division if divided by zero,
+ * and std::bad_alloc if they fail to allocate memory.
+ * Since the dimension of a polynomial is determined by operations, an assignment p = a releases
+ * the coefficients of p, and then p takes over those of a if a is a temporary result of an
+ * operation, or p is allocated and a is copied to it otherwise.
+ * The copy constructor is not available, while a temporary result can initialize a polynomial
+ * (e.g. zPexStruct p = a * b;).
+ * The methods work in the same way with the corresponding functions. In particular, clone(),
+ * div(), dif() and intg() return newly allocated polynomials, which have to be freed by zPexFree().
+ *
+ * In C++, the following functions in the namespace zm::pex also return newly allocated polynomials:
+ *  - zm::pex::alloc(dim), which is equivalent to zPexAlloc(dim).
+ *  - zm::pex::cloneArray(array, dim), which is equivalent to zPexCloneArray(array, dim).
+ *  - zm::pex::expand(factor), which is equivalent to zPexExp(factor) for a real vector factor, and
+ *    to zPexCExp(factor) for a complex vector factor.
  */
+#ifdef __cplusplus
+struct zPexStruct;
+typedef zPexStruct *zPex;
+struct zPexStruct : public zVecStruct {
+  zPexStruct() {}
+  explicit zPexStruct(int _dim);
+  zPexStruct(zPexStruct &&src) noexcept : zVecStruct( std::move( src ) ) {}
+  ~zPexStruct() {}
+  zPexStruct &operator=(const zPexStruct &src);
+  zPexStruct &operator=(zPexStruct &&src) noexcept;
+  zPexStruct &operator+=(const zPexStruct &p);
+  zPexStruct &operator-=(const zPexStruct &p);
+  zPexStruct &operator*=(double k);
+  zPexStruct &operator/=(double k);
+  int dim() const;
+  zPex copy(const zPex src);
+  zPex copyArray(int _dim, const double array[]);
+  zPex clone() const;
+  zPex setCoeffList(...);
+  zPex regulate();
+  bool div(const zPex f, zPex *q, zPex *r) const;
+  zPex modulo(double a, zPex p) const;
+  zPex dif() const;
+  zPex intg() const;
+  double val(double arg) const;
+  zComplex val(const zComplex &arg) const;
+  double difVal(int _dim, double arg) const;
+  void fprint(FILE *fp=stdout) const;
+  int fexpr(FILE *fp, char c) const;
+  int fexprX(FILE *fp=stdout) const;
+  zPex _takeOver(zPex p);
+};
+#else
+typedef zVecStruct zPexStruct;
 typedef zVec zPex;
+#endif /* __cplusplus */
 
 __BEGIN_DECLS
 
@@ -31,31 +97,38 @@ __BEGIN_DECLS
 #define zPexSetCoeffHigh(p,i,c)  zPexSetCoeff(p,zPexDim(p)-(i),c)
 #define zPexSetCoeffLow(p,i,c)   zPexSetCoeff(p,i,c)
 
-#define zPexEqual(p1,p2,tol)     zVecEqual( p1, p2, tol )
-
-#define zPexTouchup(p)           zVecTouchup( p )
-
-#define zPexAlloc(n)             zVecAlloc( (n)+1 )
-#define zPexFree(p)              zVecFree( p )
-#define zPexCopy(s,d)            zVecCopy( s, d )
-#define zPexCopyArray(a,n,p)     zVecCopyArray( a, (n)+1, p )
-#define zPexClone(p)             zVecClone( p )
-#define zPexCloneArray(a,n)      zVecCloneArray( a, (n)+1 )
-
-#define zPexSetCoeffList(p, ...) zVecSetElemList( p, __VA_ARGS__ )
-#define zPexCreateList(s, ...)   zVecCreateList( (s)+1, __VA_ARGS__ )
-
-/*! \brief regulate polynomial.
+/*! \brief check if two polynomials are equal.
  *
- * zPexRgl() regulates the polynomial expression \a p.
- * The dimension of \a p is reduced so that the coefficient
- * of the greatest dimension is non-zero. If all coefficients
- * of \a p are zero, \a p is reduced to the polynomial of
- * dimension zero, the coefficient of which is zero.
- * \return
- * zPexRgl() returns a pointer \a p.
+ * zPexEqual() checks if two polynomials \a p1 and \a p2 are equal with a tolerance \a tol.
+ * zPexMatch() checks if \a p1 and \a p2 exactly match.
+ * For both, the coefficients of the dimensions higher than that of a polynomial are regarded as
+ * zero. Hence, polynomials of different dimensions can be equal if the coefficients of the higher
+ * dimensions are zero (see zPexRegulate()).
  */
-__ZM_EXPORT zPex zPexRgl(zPex *p);
+__ZM_EXPORT bool zPexEqual(const zPex p1, const zPex p2, double tol);
+__ZM_EXPORT bool zPexMatch(const zPex p1, const zPex p2);
+
+#define zPexTouchup(p)           ( (zPex)zVecTouchup( p ) )
+
+#define zPexAlloc(n)             ( (zPex)zVecAlloc( (n)+1 ) )
+#define zPexFree(p)              zVecFree( p )
+#define zPexCopy(s,d)            ( (zPex)zVecCopy( s, d ) )
+#define zPexCopyArray(a,n,p)     ( (zPex)zVecCopyArray( a, (n)+1, p ) )
+#define zPexClone(p)             ( (zPex)zVecClone( p ) )
+#define zPexCloneArray(a,n)      ( (zPex)zVecCloneArray( a, (n)+1 ) )
+
+#define zPexSetCoeffList(p, ...) ( (zPex)zVecSetElemList( p, __VA_ARGS__ ) )
+#define zPexCreateList(s, ...)   ( (zPex)zVecCreateList( (s)+1, __VA_ARGS__ ) )
+
+/*! \brief regulate a polynomial.
+ *
+ * zPexRegulate() regulates a polynomial \a p. The dimension of \a p is reduced so that the
+ * coefficient of the highest dimension is non-zero. If all coefficients of \a p are zero, \a p
+ * is reduced to the polynomial of dimension zero, the coefficient of which is zero.
+ * \return
+ * zPexRegulate() returns a pointer \a p.
+ */
+__ZM_EXPORT zPex zPexRegulate(zPex p);
 
 /*! \brief direct addision and substraction of polynomial expression.
  *
@@ -69,8 +142,8 @@ __ZM_EXPORT zPex zPexRgl(zPex *p);
  * \notes
  * The dimension of \a p1 must not be less than that of \a p2.
  */
-__ZM_EXPORT zPex zPexAddDRC(zPex p1, zPex p2);
-__ZM_EXPORT zPex zPexSubDRC(zPex p1, zPex p2);
+__ZM_EXPORT zPex zPexAddDRC(zPex p1, const zPex p2);
+__ZM_EXPORT zPex zPexSubDRC(zPex p1, const zPex p2);
 
 /*! \brief arithmatic of polynomial expression.
  *
@@ -87,20 +160,22 @@ __ZM_EXPORT zPex zPexSubDRC(zPex p1, zPex p2);
  * newly allocated.
  *
  * zPexDiv() divides a polynomial expression \a p by \a f.
- * The quotient is set where is pointed by \a q, and the
- * surplus is set whare is pointed by \a r.
+ * The quotient and the remainder are newly allocated, and
+ * set where are pointed by \a q and \a r, respectively.
+ * The results are regulated (see zPexRegulate()).
  * \return
  * zPexAdd(), zPexSub() and zPexMul() return a pointer to
  * the result.
  *
- * zPexDiv() returns a boolean value. If it fails to allocate
- * memory, the false value is returned. Otherwise, the true
- * value is returned.
+ * zPexDiv() returns the false value if \a f is the zero
+ * polynomial or it fails to allocate memory, where \a q
+ * and \a r are set for the null pointer. Otherwise, the
+ * true value is returned.
  */
-__ZM_EXPORT zPex zPexAdd(zPex p1, zPex p2);
-__ZM_EXPORT zPex zPexSub(zPex p1, zPex p2);
-__ZM_EXPORT zPex zPexMul(zPex p1, zPex p2);
-__ZM_EXPORT bool zPexDiv(zPex p, zPex f, zPex *q, zPex *r);
+__ZM_EXPORT zPex zPexAdd(const zPex p1, const zPex p2);
+__ZM_EXPORT zPex zPexSub(const zPex p1, const zPex p2);
+__ZM_EXPORT zPex zPexMul(const zPex p1, const zPex p2);
+__ZM_EXPORT bool zPexDiv(const zPex p, const zPex f, zPex *q, zPex *r);
 
 /*! \brief expand factors into a polynomial expression.
  *
@@ -118,8 +193,8 @@ __ZM_EXPORT bool zPexDiv(zPex p, zPex f, zPex *q, zPex *r);
  * \return
  * zPexExp() and zPexCExp() return a pointer to the result.
  */
-__ZM_EXPORT zPex zPexExp(zVec factor);
-__ZM_EXPORT zPex zPexCExp(zCVec factor);
+__ZM_EXPORT zPex zPexExp(const zVec factor);
+__ZM_EXPORT zPex zPexCExp(const zCVec factor);
 
 /*! \brief compute modulo of a primary expression.
  *
@@ -140,13 +215,14 @@ __ZM_EXPORT zPex zPexCExp(zCVec factor);
  * same dimension with \a p1. Otherwise, the null pointer
  * is returned.
  */
-__ZM_EXPORT zPex zPexModulo(zPex p1, double a, zPex p2);
+__ZM_EXPORT zPex zPexModulo(const zPex p1, double a, zPex p2);
 
 /*! \brief differentiate and integrate a polynomial expression.
  *
  * zPexDif() differentiates a polynoimal expression \a p,
  * and returns a pointer to the result, which is newly
- * allocated.
+ * allocated. The derivative of a polynomial of dimension
+ * zero is the zero polynomial of dimension zero.
  *
  * zPexIntg() integrates a polynoimal expression \a p.
  * The integration constant will be zero temporary. It
@@ -154,8 +230,8 @@ __ZM_EXPORT zPex zPexModulo(zPex p1, double a, zPex p2);
  * \return
  * These functions return a pointer to the result.
  */
-__ZM_EXPORT zPex zPexDif(zPex p);
-__ZM_EXPORT zPex zPexIntg(zPex p);
+__ZM_EXPORT zPex zPexDif(const zPex p);
+__ZM_EXPORT zPex zPexIntg(const zPex p);
 
 /*! \brief evaluate a polynomial expression for one argument.
  *
@@ -176,31 +252,33 @@ __ZM_EXPORT zPex zPexIntg(zPex p);
  * calculated.
  * zPexCVal() returns a pointer \a c.
  */
-__ZM_EXPORT double zPexVal(zPex p, double arg);
-__ZM_EXPORT zComplex *zPexCVal(zPex p, zComplex *arg, zComplex *c);
-__ZM_EXPORT double zPexDifVal(zPex p, int dim, double arg);
+__ZM_EXPORT double zPexVal(const zPex p, double arg);
+__ZM_EXPORT zComplex *zPexCVal(const zPex p, const zComplex *arg, zComplex *c);
+__ZM_EXPORT double zPexDifVal(const zPex p, int dim, double arg);
 
 /*! \brief scan a polynomial expression from a ZTK processor. */
 __ZM_EXPORT zPex zPexFromZTK(ZTK *ztk);
 
 /*! \brief scan and print a polynomial expression.
  *
- * zPexFScan() scans coefficients of a polynomial expression \a p
- * in ascending absolute value order from the current position of
- * a file \a fp.
+ * zPexFScan() scans the dimension and the coefficients of a
+ * polynomial expression in ascending order from the current
+ * position of a file \a fp, and creates a new polynomial.
  * zPexScan() scans them from the standerd input.
  *
- * zPexFPrint() prints coefficients of a polynomial expression
- * \a p in ascending absolute value order to the current position
- * of a file \a fp.
+ * zPexFPrint() prints the dimension and the coefficients of a
+ * polynomial expression \a p in ascending order to the current
+ * position of a file \a fp.
  * zPexPrint() prints them to the standerd output.
  * \return
- * zPexFScan() and zPexScan() return a pointer \a p.
+ * zPexFScan() and zPexScan() return a pointer to the newly
+ * allocated polynomial. If the dimension is not found or they
+ * fail to allocate memory, the null pointer is returned.
  * zPexFPrint() and zPexPrint() return no values.
  */
 __ZM_EXPORT zPex zPexFScan(FILE *fp);
-#define zPexScan(p)     zPexFScan( stdin, p )
-__ZM_EXPORT void zPexFPrint(FILE *fp, zPex p);
+#define zPexScan()      zPexFScan( stdin )
+__ZM_EXPORT void zPexFPrint(FILE *fp, const zPex p);
 #define zPexPrint(p)    zPexFPrint( stdout, p )
 
 /*! \brief expression of a polynomial expression.
@@ -218,13 +296,156 @@ __ZM_EXPORT void zPexFPrint(FILE *fp, zPex p);
  * zPexSExpr() returns a pointer \a str.
  * zPexFExpr() and zPexExpr() return the number of output charactors.
  */
-__ZM_EXPORT char *zPexSExpr(char *str, int size, zPex p, char c);
-__ZM_EXPORT int zPexFExpr(FILE *fp, zPex p, char c);
+__ZM_EXPORT char *zPexSExpr(char *str, int size, const zPex p, char c);
+__ZM_EXPORT int zPexFExpr(FILE *fp, const zPex p, char c);
 #define zPexExpr(p,c)   zPexFExpr( stdout, (p), (c) )
 #define zPexFExprX(f,p) zPexFExpr( (f), (p), 'x' )
 #define zPexExprX(p)    zPexExpr( p, 'x' )
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zPexStruct::zPexStruct(int _dim) : zVecStruct( _dim + 1 ){
+  if( _dim < 0 ) throw std::invalid_argument( "zPexStruct: negative dimension" );
+}
+inline zPex zPexStruct::_takeOver(zPex p){
+  if( !p ) return NULL;
+  move( *p );
+  zPexFree( p );
+  return this;
+}
+inline zPexStruct _zPexStructTakeOver(zPex p){
+  zPexStruct ret;
+  if( !ret._takeOver( p ) ) throw std::bad_alloc();
+  return ret;
+}
+inline void _zPexStructCheck(const zPexStruct &p, const char *op){
+  if( zVecSizeNC( &p ) <= 0 )
+    throw std::invalid_argument( std::string( "zPexStruct::" ) + op + ": empty polynomial" );
+}
+inline zPexStruct &zPexStruct::operator=(const zPexStruct &src){
+  if( this == &src ) return *this;
+  if( zVecSizeNC( &src ) <= 0 ){
+    _free();
+    return *this;
+  }
+  zPexStruct tmp( src.dim() );
+  zVecCopyNC( const_cast<zPex>(&src), &tmp );
+  move( tmp );
+  return *this;
+}
+inline zPexStruct &zPexStruct::operator=(zPexStruct &&src) noexcept{
+  if( this != &src ) move( src );
+  return *this;
+}
+inline zPexStruct operator+(const zPexStruct &p1, const zPexStruct &p2){
+  _zPexStructCheck( p1, "operator+" );
+  _zPexStructCheck( p2, "operator+" );
+  return _zPexStructTakeOver( zPexAdd( const_cast<zPex>(&p1), const_cast<zPex>(&p2) ) );
+}
+inline zPexStruct operator-(const zPexStruct &p1, const zPexStruct &p2){
+  _zPexStructCheck( p1, "operator-" );
+  _zPexStructCheck( p2, "operator-" );
+  return _zPexStructTakeOver( zPexSub( const_cast<zPex>(&p1), const_cast<zPex>(&p2) ) );
+}
+inline zPexStruct operator*(const zPexStruct &p1, const zPexStruct &p2){
+  _zPexStructCheck( p1, "operator*" );
+  _zPexStructCheck( p2, "operator*" );
+  return _zPexStructTakeOver( zPexMul( const_cast<zPex>(&p1), const_cast<zPex>(&p2) ) );
+}
+inline zPexStruct &zPexStruct::operator+=(const zPexStruct &p){
+  _zPexStructCheck( p, "operator+=" );
+  if( zVecSizeNC( this ) <= 0 ) return *this = p;
+  if( dim() < p.dim() ) return *this = *this + p;
+  zPexAddDRC( this, const_cast<zPex>(&p) );
+  zPexRegulate( this );
+  return *this;
+}
+inline zPexStruct &zPexStruct::operator-=(const zPexStruct &p){
+  _zPexStructCheck( p, "operator-=" );
+  if( zVecSizeNC( this ) <= 0 ){
+    *this = p;
+    zVecRevNCDRC( this );
+    return *this;
+  }
+  if( dim() < p.dim() ) return *this = *this - p;
+  zPexSubDRC( this, const_cast<zPex>(&p) );
+  zPexRegulate( this );
+  return *this;
+}
+inline void _zPexStructCheckDiv(double k, const char *op){
+  if( k == 0 )
+    throw zm::zero_division( std::string( "zPexStruct::" ) + op + ": division by zero" );
+}
+inline zPexStruct &zPexStruct::operator*=(double k){
+  _zPexStructCheck( *this, "operator*=" );
+  zVecMulNCDRC( this, k );
+  zPexRegulate( this );
+  return *this;
+}
+inline zPexStruct &zPexStruct::operator/=(double k){
+  _zPexStructCheck( *this, "operator/=" );
+  _zPexStructCheckDiv( k, "operator/=" );
+  zVecDivNCDRC( this, k );
+  return *this;
+}
+inline zPexStruct operator-(const zPexStruct &p){
+  _zPexStructCheck( p, "operator-" );
+  zPexStruct ret( p.dim() );
+  zVecRevNC( const_cast<zPex>(&p), &ret );
+  return ret;
+}
+inline zPexStruct operator*(const zPexStruct &p, double k){
+  _zPexStructCheck( p, "operator*" );
+  zPexStruct ret( p.dim() );
+  zVecMulNC( const_cast<zPex>(&p), k, &ret );
+  zPexRegulate( &ret );
+  return ret;
+}
+inline zPexStruct operator*(double k, const zPexStruct &p){ return p * k; }
+inline zPexStruct operator/(const zPexStruct &p, double k){
+  _zPexStructCheck( p, "operator/" );
+  _zPexStructCheckDiv( k, "operator/" );
+  zPexStruct ret( p.dim() );
+  zVecDivNC( const_cast<zPex>(&p), k, &ret );
+  return ret;
+}
+inline bool operator==(const zPexStruct &p1, const zPexStruct &p2){ return zPexMatch( const_cast<zPex>(&p1), const_cast<zPex>(&p2) ); }
+inline bool operator!=(const zPexStruct &p1, const zPexStruct &p2){ return !( p1 == p2 ); }
+inline int zPexStruct::dim() const { return zPexDim( this ); }
+inline zPex zPexStruct::copy(const zPex src){ return zPexCopy( src, this ); }
+inline zPex zPexStruct::copyArray(int _dim, const double array[]){ return zPexCopyArray( array, _dim, this ); }
+inline zPex zPexStruct::clone() const { return zPexClone( const_cast<zPex>(this) ); }
+inline zPex zPexStruct::setCoeffList(...){
+  va_list args;
+  va_start( args, this );
+  zVecSetElemVList( this, args );
+  va_end( args );
+  return this;
+}
+inline zPex zPexStruct::regulate(){ return zPexRegulate( this ); }
+inline bool zPexStruct::div(const zPex f, zPex *q, zPex *r) const { return zPexDiv( const_cast<zPex>(this), f, q, r ); }
+inline zPex zPexStruct::modulo(double a, zPex p) const { return zPexModulo( const_cast<zPex>(this), a, p ); }
+inline zPex zPexStruct::dif() const { return zPexDif( const_cast<zPex>(this) ); }
+inline zPex zPexStruct::intg() const { return zPexIntg( const_cast<zPex>(this) ); }
+inline double zPexStruct::val(double arg) const { return zPexVal( const_cast<zPex>(this), arg ); }
+inline zComplex zPexStruct::val(const zComplex &arg) const {
+  zComplex c;
+  zPexCVal( const_cast<zPex>(this), &arg, &c );
+  return c;
+}
+inline double zPexStruct::difVal(int _dim, double arg) const { return zPexDifVal( const_cast<zPex>(this), _dim, arg ); }
+inline void zPexStruct::fprint(FILE *fp) const { zPexFPrint( fp, const_cast<zPex>(this) ); }
+inline int zPexStruct::fexpr(FILE *fp, char c) const { return zPexFExpr( fp, const_cast<zPex>(this), c ); }
+inline int zPexStruct::fexprX(FILE *fp) const { return zPexFExprX( fp, const_cast<zPex>(this) ); }
+
+namespace zm { namespace pex {
+inline zPex alloc(int dim){ return zPexAlloc( dim ); }
+inline zPex cloneArray(const double array[], int dim){ return zPexCloneArray( array, dim ); }
+inline zPex expand(const zVec factor){ return zPexExp( factor ); }
+inline zPex expand(const zCVec factor){ return zPexCExp( factor ); }
+} } /* namespace zm::pex */
+#endif /* __cplusplus */
 
 #include <zm/zm_pex_eq.h> /* polynomial equation solver */
 

@@ -44,8 +44,8 @@ __BEGIN_DECLS
  * null pointer.
  */
 __ZM_EXPORT zCVec zPexBHDST(zPex pex, zCVec ans, double tol, int iter);
-__ZM_EXPORT zCVec zPexBH(zPex pex, zCVec ans, double tol, int iter);
-__ZM_EXPORT zCVec zPexDKA(zPex pex, zCVec ans, double tol, int iter);
+__ZM_EXPORT zCVec zPexBH(const zPex pex, zCVec ans, double tol, int iter);
+__ZM_EXPORT zCVec zPexDKA(const zPex pex, zCVec ans, double tol, int iter);
 
 __END_DECLS
 

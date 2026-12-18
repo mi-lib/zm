@@ -281,7 +281,7 @@ zCVec zPexBHDST(zPex pex, zCVec ans, double tol, int iter)
 }
 
 /* numerical solution of polynomial equation based on Bairstow-Hitchcock's method. */
-zCVec zPexBH(zPex pex, zCVec ans, double tol, int iter)
+zCVec zPexBH(const zPex pex, zCVec ans, double tol, int iter)
 {
   zPex as, ac;
   int e, k;
@@ -319,7 +319,7 @@ zCVec zPexBH(zPex pex, zCVec ans, double tol, int iter)
  * times the scales of the rounding errors of the values of the polynomial, after which the correction
  * continues while the residuals decrease, in order to improve the accuracy of ill-conditioned roots. */
 #define ZM_PEX_EQ_DKA_EXTRA 10
-zCVec zPexDKA(zPex pex, zCVec ans, double tol, int iter)
+zCVec zPexDKA(const zPex pex, zCVec ans, double tol, int iter)
 {
   int k, e, extra = 0;
   uint i, j, n;

@@ -96,9 +96,27 @@ void assert_pex_cval(void)
   zAssert( zPexCVal, result );
 }
 
+/* check if f q + r = p, where the errors are compared with tol times the scale of the rounding errors,
+ * max|f_i| max|q_i|. */
+#define TOL_PEX_DIV zTOL
+bool check_pex_div(const zPex p, const zPex f, const zPex q, const zPex r, double tol)
+{
+  zPex g;
+  int i;
+  bool ret = true;
+
+  if( !( g = zPexMul( f, q ) ) ) return false;
+  zPexAddDRC( g, r );
+  tol *= zVecElemAbsMax( f, NULL ) * zVecElemAbsMax( q, NULL );
+  for( i=0; i<=zMax(zPexDim(p),zPexDim(g)); i++ )
+    if( fabs( ( i <= zPexDim(p) ? zPexCoeff(p,i) : 0 ) - ( i <= zPexDim(g) ? zPexCoeff(g,i) : 0 ) ) > tol ) ret = false;
+  zPexFree( g );
+  return ret;
+}
+
 void assert_pex_div(void)
 {
-  zPex p, f, q, r, g;
+  zPex p, f, q, r;
   int i;
   bool result = true;
 
@@ -107,17 +125,90 @@ void assert_pex_div(void)
   for( i=0; i<N; i++ ){
     zVecRandUniform( p, -10, 10 );
     zVecRandUniform( f, -10, 10 );
-    zPexDiv( p, f, &q, &r );
-    g = zPexMul( f, q );
-    zPexAddDRC( g, r );
-    if( !zBoolStr( zPexEqual( p, g, zTOL ) ) ) result = false;
+    if( !zPexDiv( p, f, &q, &r ) || !check_pex_div( p, f, q, r, TOL_PEX_DIV ) ) result = false;
     zPexFree( q );
     zPexFree( r );
-    zPexFree( g );
   }
   zAssert( zPexDiv + zPexMul + zPexAdd, result );
   zPexFree( p );
   zPexFree( f );
+}
+
+void assert_pex_div_degenerate(void)
+{
+  zPex p, f, q, r, z;
+  bool result_low = true, result_const = true, result_zero = true, result_lead = true;
+
+  /* dimension of the dividend less than that of the divisor */
+  p = zPexCreateList( 1, 1.0, 2.0 );
+  f = zPexCreateList( 3, 1.0, 0.0, 0.0, 1.0 );
+  if( !zPexDiv( p, f, &q, &r ) || zPexDim(q) != 0 || zPexCoeff(q,0) != 0 || !zPexMatch( p, r ) ) result_low = false;
+  zPexFree( q ); zPexFree( r ); zPexFree( f );
+  /* constant divisor */
+  f = zPexCreateList( 0, 2.0 );
+  if( !zPexDiv( p, f, &q, &r ) || zPexDim(q) != 1 || zPexCoeff(q,0) != 0.5 || zPexCoeff(q,1) != 1.0 ||
+      zPexDim(r) != 0 || zPexCoeff(r,0) != 0 ) result_const = false;
+  zPexFree( q ); zPexFree( r ); zPexFree( f );
+  /* zero divisor */
+  z = zPexCreateList( 2, 0.0, 0.0, 0.0 );
+  eprintf( "(the following error message is expected.)\n" );
+  if( zPexDiv( p, z, &q, &r ) || q || r ) result_zero = false;
+  zPexFree( z );
+  /* divisor with zero leading coefficients: (x+2)/(0x^2+x+1) */
+  f = zPexCreateList( 2, 1.0, 1.0, 0.0 );
+  if( !zPexDiv( p, f, &q, &r ) || zPexDim(q) != 0 || zPexCoeff(q,0) != 2 || zPexDim(r) != 0 || zPexCoeff(r,0) != -1 ) result_lead = false;
+  zPexFree( q ); zPexFree( r ); zPexFree( f );
+  zPexFree( p );
+  zAssert( zPexDiv (dividend of lower dimension), result_low );
+  zAssert( zPexDiv (constant divisor), result_const );
+  zAssert( zPexDiv (zero divisor), result_zero );
+  zAssert( zPexDiv (divisor with zero leading coefficients), result_lead );
+}
+
+void assert_pex_equal(void)
+{
+  zPex p1, p2, p3;
+  bool result_match, result_equal;
+
+  p1 = zPexCreateList( 1, 1.0, 2.0 );
+  p2 = zPexCreateList( 3, 1.0, 2.0, 0.0, 0.0 );
+  p3 = zPexCreateList( 2, 1.0, 2.0, 1.0e-12 );
+  result_match = zPexMatch( p1, p2 ) && zPexMatch( p2, p1 ) && !zPexMatch( p1, p3 ) && !zPexMatch( p3, p2 );
+  result_equal = zPexEqual( p1, p2, zTOL ) && zPexEqual( p1, p3, zTOL ) && zPexEqual( p3, p2, zTOL ) && !zPexEqual( p3, p1, 1.0e-13 );
+  zPexSetCoeff( p2, 1, 2.1 );
+  result_match = result_match && !zPexMatch( p1, p2 );
+  result_equal = result_equal && !zPexEqual( p1, p2, zTOL );
+  zPexFree( p1 ); zPexFree( p2 ); zPexFree( p3 );
+  zAssert( zPexMatch, result_match );
+  zAssert( zPexEqual, result_equal );
+}
+
+void assert_pex_dif_const(void)
+{
+  zPex p, q;
+  bool result;
+
+  p = zPexCreateList( 0, 3.0 );
+  q = zPexDif( p );
+  result = q && zPexDim(q) == 0 && zPexCoeff(q,0) == 0;
+  zPexFree( p );
+  zPexFree( q );
+  zAssert( zPexDif (constant), result );
+}
+
+void assert_pex_expr_zero(void)
+{
+  zPex p;
+  char buf[BUFSIZ];
+
+  p = zPexCreateList( 2, 0.0, 0.0, 0.0 );
+  zPexSExpr( buf, BUFSIZ, p, 'x' );
+  zPexFree( p );
+  zAssert( zPexSExpr (zero polynomial), strcmp( buf, "0" ) == 0 );
+  p = zPexCreateList( 2, 1.0, -1.0, 3.0 );
+  zPexSExpr( buf, BUFSIZ, p, 'x' );
+  zPexFree( p );
+  zAssert( zPexSExpr (constant term), strcmp( buf, "3 x^2 - x + 1 " ) == 0 );
 }
 
 /* check if the residuals of a polynomial at the roots are not greater than tol times the scales of
@@ -139,7 +230,7 @@ void assert_pex_rgl(void)
   for( i=0; i<=DIM; i++ ){
     p = zPexAlloc( DIM );
     for( j=0; j<i; j++ ) zPexSetCoeff( p, j, zRandF(1,10) );
-    zPexRgl( &p );
+    zPexRegulate( p );
     if( i == 0 ){
       if( !pex_is_regulated_zero( p ) ) result_rgl = false;
     } else
@@ -190,7 +281,7 @@ void assert_pex_rgl(void)
   zPexFree( p );
   zPexFree( f );
   zPexFree( r );
-  zAssert( zPexRgl, result_rgl );
+  zAssert( zPexRegulate, result_rgl );
   zAssert( zPexDiv (divisible cases), result_div );
   zAssert( zPexAdd + zPexSub (vanishing cases), result_addsub );
   zAssert( zPexMul (product by zero), result_mul );
@@ -455,6 +546,10 @@ int main(void)
   assert_pex_cval();
   assert_pex_div();
   assert_pex_rgl();
+  assert_pex_div_degenerate();
+  assert_pex_equal();
+  assert_pex_dif_const();
+  assert_pex_expr_zero();
   assert_peqsolve();
   assert_peqsolve_scale();
   assert_pe_solve_compare();

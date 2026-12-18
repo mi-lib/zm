@@ -11,25 +11,38 @@
  * polynomial expression class
  * ********************************************************** */
 
-/* regulate polynomial. The zero polynomial is regulated to the one of dimension zero. */
-zPex zPexRgl(zPex *p)
+/* regulate a polynomial. The zero polynomial is regulated to the one of dimension zero. */
+zPex zPexRegulate(zPex p)
 {
-  int size;
-  zPex newp;
+  int dim;
 
-  for( size=zPexDim(*p); size>0 && zPexCoeff(*p,size)==0; size-- );
-  if( size != zPexDim(*p) ){
-    zPexSetDim( *p, size );
-    if( !( newp = zPexAlloc( size ) ) ) return NULL;
-    zPexCopy( *p, newp );
-    zPexFree( *p );
-    *p = newp;
-  }
-  return *p;
+  for( dim=zPexDim(p); dim>0 && zPexCoeff(p,dim)==0; dim-- );
+  zPexSetDim( p, dim );
+  return p;
+}
+
+/* check if two polynomials are equal, where the coefficients of the higher dimensions are zero. */
+bool zPexEqual(const zPex p1, const zPex p2, double tol)
+{
+  int i;
+
+  for( i=0; i<=zMax(zPexDim(p1),zPexDim(p2)); i++ )
+    if( !zEqual( i <= zPexDim(p1) ? zPexCoeff(p1,i) : 0, i <= zPexDim(p2) ? zPexCoeff(p2,i) : 0, tol ) ) return false;
+  return true;
+}
+
+/* check if two polynomials exactly match, where the coefficients of the higher dimensions are zero. */
+bool zPexMatch(const zPex p1, const zPex p2)
+{
+  int i;
+
+  for( i=0; i<=zMax(zPexDim(p1),zPexDim(p2)); i++ )
+    if( ( i <= zPexDim(p1) ? zPexCoeff(p1,i) : 0 ) != ( i <= zPexDim(p2) ? zPexCoeff(p2,i) : 0 ) ) return false;
+  return true;
 }
 
 /* add a polynomial expression directly to another. */
-zPex zPexAddDRC(zPex p1, zPex p2)
+zPex zPexAddDRC(zPex p1, const zPex p2)
 {
   int i, dim;
 
@@ -47,7 +60,7 @@ zPex zPexAddDRC(zPex p1, zPex p2)
 }
 
 /* subtract a polynomial expression directly from another. */
-zPex zPexSubDRC(zPex p1, zPex p2)
+zPex zPexSubDRC(zPex p1, const zPex p2)
 {
   int i, dim;
 
@@ -65,31 +78,31 @@ zPex zPexSubDRC(zPex p1, zPex p2)
 }
 
 /* add two polynomial expressions. */
-zPex zPexAdd(zPex p1, zPex p2)
+zPex zPexAdd(const zPex p1, const zPex p2)
 {
   zPex p;
 
   if( !( p = zPexAlloc( zMax( zPexDim(p1), zPexDim(p2) ) ) ) ) return NULL;
   zPexAddDRC( p, p1 );
   zPexAddDRC( p, p2 );
-  zPexRgl( &p );
+  zPexRegulate( p );
   return p;
 }
 
 /* substract a polynomial expression from another. */
-zPex zPexSub(zPex p1, zPex p2)
+zPex zPexSub(const zPex p1, const zPex p2)
 {
   zPex p;
 
   if( !( p = zPexAlloc( zMax( zPexDim(p1), zPexDim(p2) ) ) ) ) return NULL;
   zPexAddDRC( p, p1 );
   zPexSubDRC( p, p2 );
-  zPexRgl( &p );
+  zPexRegulate( p );
   return p;
 }
 
 /* multiply a polynomial expression by another. */
-zPex zPexMul(zPex p1, zPex p2)
+zPex zPexMul(const zPex p1, const zPex p2)
 {
   int i, j, dim1, dim2;
   zPex p;
@@ -100,53 +113,51 @@ zPex zPexMul(zPex p1, zPex p2)
   for( i=0; i<=dim2; i++ )
     for( j=0; j<=dim1; j++ )
       zPexCoeff(p,i+j) += zPexCoeff(p2,i)*zPexCoeff(p1,j);
-  zPexRgl( &p );
+  zPexRegulate( p );
   return p;
 }
 
-/* divide a polynomial expression directly by another. */
-static void _zPexDivDRC(zPex p, zPex f, zPex q, zPex *r)
+/* divide a polynomial expression directly by another, the dimension and the leading coefficient
+ * of which are m and non-zero, respectively. The quotient is put into q, and p is replaced with
+ * the remainder, the dimension of which is not reduced. */
+static void _zPexDivDRC(zPex p, const zPex f, int m, zPex q)
 {
-  int i, n, m;
+  int i, k;
   double a;
 
-  n = zPexDim( p );
-  m = zPexDim( f );
-  if( n < m ){
-    zPexCopy( p, *r );
-    zPexRgl( r );
-    return;
+  for( k=zPexDim(p)-m; k>=0; k-- ){
+    a = zPexCoeff(p,k+m) / zPexCoeff(f,m);
+    zPexSetCoeff( q, k, a );
+    for( i=0; i<m; i++ )
+      zPexCoeff(p,k+i) -= a * zPexCoeff(f,i);
+    zPexSetCoeff( p, k+m, 0 );
   }
-  a = zPexCoeff( p, n ) / zPexCoeff( f, m );
-  zPexSetCoeff( q, n-m, a );
-  zPexSetDim( q, n-m-1 );
-  for( i=1; i<=m; i++ )
-    zPexSetCoeff( p, n-i, zPexCoeff(p,n-i) - a*zPexCoeff(f,m-i) );
-  zPexSetDim( p, n-1 );
-  _zPexDivDRC( p, f, q, r );
-  zPexSetDim( p, n );
-  zPexSetDim( q, n-m );
-  return;
 }
 
 /* divide a polynomial expression by another. */
-bool zPexDiv(zPex p, zPex f, zPex *q, zPex *r)
+bool zPexDiv(const zPex p, const zPex f, zPex *q, zPex *r)
 {
-  zPex pcp;
-  int dim;
-  bool ret = true;
+  int m;
 
-  dim = zPexDim(p) - zPexDim(f);
-  if( !( pcp = zPexAlloc( zPexDim(p) ) ) ) return false;
-  zPexCopy( p, pcp );
-  *q = zPexAlloc( dim );
-  *r = zPexAlloc( zPexDim(f) - 1 );
-  if( *q && *r )
-    _zPexDivDRC( pcp, f, *q, r );
-  else
-    ret = false;
-  zPexFree( pcp );
-  return ret;
+  *q = *r = NULL;
+  for( m=zPexDim(f); m>0 && zPexCoeff(f,m)==0; m-- );
+  if( m < 0 || zPexCoeff(f,m) == 0 ){
+    ZRUNERROR( ZM_ERR_ZERODIV );
+    return false;
+  }
+  if( !( *r = zPexClone( p ) ) ) return false;
+  if( !( *q = zPexAlloc( zMax( zPexDim(p)-m, 0 ) ) ) ){
+    zPexFree( *r );
+    *r = NULL;
+    return false;
+  }
+  if( zPexDim(p) >= m ){
+    _zPexDivDRC( *r, f, m, *q );
+    zPexSetDim( *r, zMax( m-1, 0 ) );
+  }
+  zPexRegulate( *q );
+  zPexRegulate( *r );
+  return true;
 }
 
 /* expand factors into polynomial expression.
@@ -179,7 +190,7 @@ static zPex _zPexExp(zVec factor)
 }
 
 /* expand factors into a polynomial expression. */
-zPex zPexExp(zVec factor)
+zPex zPexExp(const zVec factor)
 {
   zVec f;
   zPex result;
@@ -222,7 +233,7 @@ static zPex _zPexExpIm(zCVec ifactor)
 }
 
 /* expand complex factors into a polynomial expression. */
-zPex zPexCExp(zCVec factor)
+zPex zPexCExp(const zCVec factor)
 {
   zVec rfactor;
   zCVec ifactor;
@@ -231,7 +242,9 @@ zPex zPexCExp(zCVec factor)
   if( !zCVecToReImVec( factor, &rfactor, &ifactor, zTOL ) ) return NULL;
   pr = rfactor ? _zPexExp( rfactor ) : NULL;
   pc = ifactor ? _zPexExpIm( ifactor ) : NULL;
-  if( pr && pc )
+  if( ( rfactor && !pr ) || ( ifactor && !pc ) )
+    p = NULL;
+  else if( pr && pc )
     p = zPexMul( pr, pc );
   else if( pr )
     p = zPexClone( pr );
@@ -245,7 +258,7 @@ zPex zPexCExp(zCVec factor)
 }
 
 /* modulo of a primary expression. */
-zPex zPexModulo(zPex p1, double a, zPex p2)
+zPex zPexModulo(const zPex p1, double a, zPex p2)
 {
   int i, j;
 
@@ -260,19 +273,20 @@ zPex zPexModulo(zPex p1, double a, zPex p2)
 }
 
 /* differentiate a polynomial expression. */
-zPex zPexDif(zPex p)
+zPex zPexDif(const zPex p)
 {
   int i, dim;
   zPex q;
 
-  if( !( q = zPexAlloc( ( dim = zPexDim(p) - 1 ) ) ) ) return NULL;
+  if( ( dim = zPexDim(p) - 1 ) < 0 ) return zPexAlloc( 0 ); /* zero polynomial */
+  if( !( q = zPexAlloc( dim ) ) ) return NULL;
   for( i=0; i<=dim; i++ )
     zPexSetCoeff( q, i, zPexCoeff(p,i+1)*(i+1) );
   return q;
 }
 
 /* integrate a polynomial expression. */
-zPex zPexIntg(zPex p)
+zPex zPexIntg(const zPex p)
 {
   int i, dim;
   zPex q;
@@ -284,7 +298,7 @@ zPex zPexIntg(zPex p)
 }
 
 /* evaluate a polynomial expression given an argument. */
-double zPexVal(zPex p, double arg)
+double zPexVal(const zPex p, double arg)
 {
   int i;
   double val;
@@ -296,7 +310,7 @@ double zPexVal(zPex p, double arg)
 }
 
 /* evaluate a polynomial expression given a complex number argument. */
-zComplex *zPexCVal(zPex p, zComplex *arg, zComplex *c)
+zComplex *zPexCVal(const zPex p, const zComplex *arg, zComplex *c)
 {
   int i;
   zComplex tmp;
@@ -311,7 +325,7 @@ zComplex *zPexCVal(zPex p, zComplex *arg, zComplex *c)
 }
 
 /* evaluate the differential value of a polynomial expression. */
-double zPexDifVal(zPex p, int dim, double arg)
+double zPexDifVal(const zPex p, int dim, double arg)
 {
   int i;
   double c, result;
@@ -346,6 +360,7 @@ zPex zPexFScan(FILE *fp)
 
   if( !zFInt( fp, &dim ) ){
     ZRUNERROR( ZM_ERR_PEX_DIMNOTFOUND );
+    return NULL;
   }
   if( !( p = zPexAlloc( dim ) ) ) return NULL;
   for( i=0; i<=dim; i++ )
@@ -357,7 +372,7 @@ zPex zPexFScan(FILE *fp)
 }
 
 /* print a polynomial expression to a file. */
-void zPexFPrint(FILE *fp, zPex p)
+void zPexFPrint(FILE *fp, const zPex p)
 {
   int i;
 
@@ -376,7 +391,7 @@ void zPexFPrint(FILE *fp, zPex p)
 } while(0)
 
 /* express a polynomial expression to a string. */
-char *zPexSExpr(char *str, int size, zPex p, char c)
+char *zPexSExpr(char *str, int size, const zPex p, char c)
 {
   int i, dim, len;
   char buf[BUFSIZ];
@@ -392,7 +407,8 @@ char *zPexSExpr(char *str, int size, zPex p, char c)
       else if( zPexCoeff(p,i) < 0 )
         __strcat_dec( str, " - ", len, size );
       if( zPexCoeff(p,i) != 0 ){
-        if( i == 0 || !zEqual( ( coeff = fabs( zPexCoeff(p,i) ) ), 1.0, zTOL ) ){
+        coeff = fabs( zPexCoeff(p,i) );
+        if( i == 0 || !zEqual( coeff, 1.0, zTOL ) ){
           sprintf( buf, "%.10g ", coeff );
           __strcat_dec( str, buf, len, size );
         }
@@ -406,12 +422,13 @@ char *zPexSExpr(char *str, int size, zPex p, char c)
         }
       }
     }
+    if( str[0] == '\0' ) sprintf( str, "0" ); /* zero polynomial */
   }
   return str;
 }
 
 /* express a polynomial expression to the current position of a file. */
-int zPexFExpr(FILE *fp, zPex p, char c)
+int zPexFExpr(FILE *fp, const zPex p, char c)
 {
   char buf[BUFSIZ];
 
