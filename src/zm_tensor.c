@@ -11,100 +11,49 @@
 /* tensor
  * ********************************************************** */
 
-/* set strides of a tensor from capacities. */
-static void _zTensorSetStride(int rank, const int capacity[], int stride[])
-{
-  int i, s = 1;
-
-  for( i=rank-1; i>=0; i-- ){
-    stride[i] = s;
-    s *= capacity[i];
-  }
-}
-
-/* product of integers. */
-static int _zTensorProd(int n, const int val[])
-{
-  int i, p = 1;
-
-  for( i=0; i<n; i++ ) p *= val[i];
-  return p;
-}
-
-/* check if a shape is valid. */
-static bool _zTensorShapeIsValid(int rank, const int shape[])
-{
-  int i;
-
-  if( rank < 0 ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANK, rank );
-    return false;
-  }
-  for( i=0; i<rank; i++ )
-    if( shape[i] < 0 ){
-      ZRUNERROR( ZM_ERR_TENSOR_INVALID_SIZE, shape[i], i );
-      return false;
-    }
-  return true;
-}
-
 /* allocate a tensor with capacities. */
-zTensor zTensorAllocCapacity(int rank, const int shape[], const int capacity[])
+zTensor zTensorAllocCapacity(int rank, const int size[], const int capacity[])
 {
   zTensor t;
-  int i, n;
 
-  if( !_zTensorShapeIsValid( rank, shape ) ) return NULL;
-  /* the structure and the arrays of shape, capacity and stride are allocated at once. */
-  if( !( t = (zTensor)zAlloc( char, sizeof(zTensorStruct) + sizeof(int) * 3 * ( rank > 0 ? rank : 1 ) ) ) ){
+  if( !( t = zAlloc( zTensorStruct, 1 ) ) ){
     ZALLOCERROR();
     return NULL;
   }
-  t->rank = rank;
-  t->shape = (int *)( t + 1 );
-  t->capacity = t->shape + rank;
-  t->stride = t->capacity + rank;
-  for( i=0; i<rank; i++ ){
-    t->shape[i] = shape[i];
-    t->capacity[i] = capacity && capacity[i] > shape[i] ? capacity[i] : shape[i];
-  }
-  _zTensorSetStride( rank, t->capacity, t->stride );
-  t->buf = NULL;
-  if( ( n = _zTensorProd( rank, t->capacity ) ) > 0 && !( t->buf = zAlloc( double, n ) ) ){
-    ZALLOCERROR();
-    zFree( t );
+  if( !zArrayNAllocCapacity( t, rank, size, capacity ) ){
+    free( t );
     return NULL;
   }
   return t;
 }
 
 /* allocate a tensor. */
-zTensor zTensorAlloc(int rank, const int shape[])
+zTensor zTensorAlloc(int rank, const int size[])
 {
-  return zTensorAllocCapacity( rank, shape, NULL );
+  return zTensorAllocCapacity( rank, size, NULL );
 }
 
-/* allocate a tensor of a shape given by variable arguments. */
+/* allocate a tensor of sizes given by variable arguments. */
 zTensor zTensorAllocList(int rank, ...)
 {
   zTensor t;
-  int *shape, i;
+  int *size, i;
   va_list args;
 
   if( rank < 0 ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANK, rank );
+    ZRUNERROR( ZEDA_ERR_ARRAYN_INVALID_RANK, rank );
     return NULL;
   }
   if( rank == 0 ) return zTensorAlloc( 0, NULL );
-  if( !( shape = zAlloc( int, rank ) ) ){
+  if( !( size = zAlloc( int, rank ) ) ){
     ZALLOCERROR();
     return NULL;
   }
   va_start( args, rank );
-  for( i=0; i<rank; i++ ) shape[i] = va_arg( args, int );
+  for( i=0; i<rank; i++ ) size[i] = va_arg( args, int );
   va_end( args );
-  t = zTensorAlloc( rank, shape );
-  zFree( shape );
+  t = zTensorAlloc( rank, size );
+  zFree( size );
   return t;
 }
 
@@ -112,228 +61,76 @@ zTensor zTensorAllocList(int rank, ...)
 void zTensorFree(zTensor t)
 {
   if( !t ) return;
-  zFree( t->buf );
-  zFree( t );
+  zTensorDestroy( t ); /* a borrowed buffer is not freed */
+  free( t );
 }
 
-/* make a view of an array. */
-zTensor zTensorAssign(zTensor t, int rank, int shape[], int stride[], double *buf)
+/* make a tensor borrow a buffer. */
+zTensor zTensorAssign(zTensor t, int rank, const int size[], const int stride[], double *buf)
 {
-  t->rank = rank;
-  t->shape = shape;
-  t->capacity = NULL;
-  t->stride = stride;
-  t->buf = buf;
-  return t;
+  return zArrayNAssign( t, rank, size, stride, buf ) ? t : NULL;
 }
 
-/* make a contiguous view of an array. */
-zTensor zTensorAssignContiguous(zTensor t, int rank, int shape[], int stride[], double *buf)
+/* make a tensor borrow a contiguous buffer. */
+zTensor zTensorAssignContiguous(zTensor t, int rank, const int size[], double *buf)
 {
-  _zTensorSetStride( rank, shape, stride );
-  return zTensorAssign( t, rank, shape, stride, buf );
+  return zArrayNAssignContiguous( t, rank, size, buf ) ? t : NULL;
 }
 
-/* check if an axis is valid. */
-static bool _zTensorAxisIsValid(const zTensorStruct *t, int axis)
+/* make a tensor borrow a sub-tensor at a position along an axis. */
+zTensor zTensorSelect(const zTensorStruct *src, int axis, int pos, zTensor view)
 {
-  if( axis < 0 || axis >= t->rank ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_AXIS, axis, t->rank );
-    return false;
-  }
-  return true;
+  return zArrayNSelect( src, axis, pos, view ) ? view : NULL;
 }
 
-/* check if a range along an axis is valid. */
-static bool _zTensorRangeIsValid(const zTensorStruct *t, int axis, int start, int len)
+/* make a tensor borrow a range of sub-tensors along an axis. */
+zTensor zTensorSlice(const zTensorStruct *src, int axis, int start, int len, zTensor view)
 {
-  if( !_zTensorAxisIsValid( t, axis ) ) return false;
-  if( start < 0 || len < 0 || start + len > t->shape[axis] ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANGE, start, start+len, axis, t->shape[axis] );
-    return false;
-  }
-  return true;
-}
-
-/* view of a sub-tensor at a position along an axis. */
-zTensor zTensorSelect(const zTensorStruct *src, int axis, int pos, zTensor view, int shape[], int stride[])
-{
-  int i, j;
-
-  if( !_zTensorRangeIsValid( src, axis, pos, 1 ) ) return NULL;
-  for( j=0, i=0; i<src->rank; i++ ){
-    if( i == axis ) continue;
-    shape[j] = src->shape[i];
-    stride[j++] = src->stride[i];
-  }
-  return zTensorAssign( view, src->rank-1, shape, stride, src->buf + pos * src->stride[axis] );
-}
-
-/* view of a range of sub-tensors along an axis. */
-zTensor zTensorSlice(const zTensorStruct *src, int axis, int start, int len, zTensor view, int shape[], int stride[])
-{
-  int i;
-
-  if( !_zTensorRangeIsValid( src, axis, start, len ) ) return NULL;
-  for( i=0; i<src->rank; i++ ){
-    shape[i] = src->shape[i];
-    stride[i] = src->stride[i];
-  }
-  shape[axis] = len;
-  return zTensorAssign( view, src->rank, shape, stride, src->buf + start * src->stride[axis] );
-}
-
-/* number of elements of a tensor. */
-int zTensorElemNum(const zTensorStruct *t)
-{
-  return _zTensorProd( t->rank, t->shape );
-}
-
-/* check if two tensors have the same shape. */
-bool zTensorShapeIsEqual(const zTensorStruct *t1, const zTensorStruct *t2)
-{
-  return zTensorShapeIs( t1, t2->rank, t2->shape );
-}
-
-/* check if a tensor has a given shape. */
-bool zTensorShapeIs(const zTensorStruct *t, int rank, const int shape[])
-{
-  int i;
-
-  if( t->rank != rank ) return false;
-  for( i=0; i<rank; i++ )
-    if( t->shape[i] != shape[i] ) return false;
-  return true;
-}
-
-/* pointer to an element of a tensor without checking the index. */
-double *zTensorElemPtrNC(const zTensorStruct *t, const int idx[])
-{
-  int i, offset = 0;
-
-  for( i=0; i<t->rank; i++ ) offset += idx[i] * t->stride[i];
-  return t->buf + offset;
-}
-
-/* pointer to an element of a tensor. */
-double *zTensorElemPtr(const zTensorStruct *t, const int idx[])
-{
-  int i;
-
-  for( i=0; i<t->rank; i++ )
-    if( idx[i] < 0 || idx[i] >= t->shape[i] ) return NULL;
-  return zTensorElemPtrNC( t, idx );
-}
-
-/* number of rows of a tensor. */
-int zTensorRowNum(const zTensorStruct *t)
-{
-  return t->rank > 0 ? _zTensorProd( t->rank-1, t->shape ) : 1;
-}
-
-/* pointer to the first element of a row of a tensor. */
-/* (the index of the row is decomposed into indices of axes by division, so that no work array is needed.) */
-double *zTensorRowBufNC(const zTensorStruct *t, int i)
-{
-  int axis, offset = 0;
-
-  for( axis=t->rank-2; axis>=0; axis-- ){
-    offset += ( i % t->shape[axis] ) * t->stride[axis];
-    i /= t->shape[axis];
-  }
-  return t->buf + offset;
+  return zArrayNSlice( src, axis, start, len, view ) ? view : NULL;
 }
 
 /* view a tensor of rank 1 as a vector. */
 zVec zTensorToVec(const zTensorStruct *t, zVec v)
 {
-  if( t->rank != 1 || ( t->shape[0] > 1 && t->stride[0] != 1 ) ){
-    ZRUNERROR( ZM_ERR_TENSOR_SHAPE_MISMATCH );
+  if( t->rank != 1 || ( t->size[0] > 1 && t->stride[0] != 1 ) ){
+    ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
     return NULL;
   }
-  zVecAssignArray( v, t->shape[0], t->buf );
+  zVecAssignArray( v, t->size[0], t->buf );
   return v;
 }
 
 /* view a tensor of rank 2 as a matrix. */
 zMat zTensorToMat(const zTensorStruct *t, zMat m)
 {
-  if( t->rank != 2 || ( t->shape[1] > 1 && t->stride[1] != 1 ) ||
-      ( t->shape[0] > 1 && t->stride[0] < t->shape[1] ) ){
-    ZRUNERROR( ZM_ERR_TENSOR_SHAPE_MISMATCH );
+  if( t->rank != 2 || ( t->size[1] > 1 && t->stride[1] != 1 ) ||
+      ( t->size[0] > 1 && t->stride[0] < t->size[1] ) ){
+    ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
     return NULL;
   }
-  zMatAssignArray( m, t->shape[0], t->shape[1], t->buf );
-  zMatRowCapacity(m) = t->shape[0];
-  zMatColCapacity(m) = t->shape[0] > 1 ? t->stride[0] : t->shape[1];
+  zMatAssignArray( m, t->size[0], t->size[1], t->buf );
+  zMatRowCapacity(m) = t->size[0];
+  zMatColCapacity(m) = t->size[0] > 1 ? t->stride[0] : t->size[1];
   return m;
 }
 
 /* element-wise operations */
 
-/* (Element-wise operations scan a tensor row by row, where a row consists of the last axes along which
- * elements are laid with a uniform stride, so that the address of the head of a row is computed only
- * for the remaining outer axes. It is effective for a tensor whose last axis is short.) */
-
-/* offset of the n-th block of the axes before an axis. */
-static int _zTensorOuterOffset(const zTensorStruct *t, int axis, int i)
-{
-  int a, offset = 0;
-
-  for( a=axis-1; a>=0; a-- ){
-    offset += ( i % t->shape[a] ) * t->stride[a];
-    i /= t->shape[a];
-  }
-  return offset;
-}
-
-/* the first of the last axes of a tensor along which elements are laid with a uniform stride. */
-static int _zTensorUniformAxis(const zTensorStruct *t)
-{
-  int a;
-
-  for( a=t->rank-1; a>0; a-- )
-    if( t->stride[a-1] != t->shape[a] * t->stride[a] ) break;
-  return a > 0 ? a : 0;
-}
-
-/* rows of tensors of the same shape to be scanned. */
-typedef struct{
-  int axis; /* the first axis of a row */
-  int num;  /* number of rows */
-  int len;  /* number of elements of a row */
-} _zTensorRows;
-
-/* rows of a tensor, each of which consists of axes after an axis. */
-static _zTensorRows *_zTensorRowsInit(_zTensorRows *rows, const zTensorStruct *t, int axis)
-{
-  rows->axis = axis;
-  rows->num = _zTensorProd( axis, t->shape );
-  rows->len = _zTensorProd( t->rank - axis, t->shape + axis );
-  return rows;
-}
-
-/* rows of a tensor. */
-#define _zTensorRows1(rows,t)    _zTensorRowsInit( rows, t, _zTensorUniformAxis( t ) )
-/* rows common to two tensors of the same shape. */
-#define _zTensorRows2(rows,t1,t2) _zTensorRowsInit( rows, t1, zMax( _zTensorUniformAxis( t1 ), _zTensorUniformAxis( t2 ) ) )
-/* rows common to three tensors of the same shape. */
-#define _zTensorRows3(rows,t1,t2,t3) _zTensorRowsInit( rows, t1, zMax( zMax( _zTensorUniformAxis( t1 ), _zTensorUniformAxis( t2 ) ), _zTensorUniformAxis( t3 ) ) )
-
-/* pointer to the head of the i-th row of a tensor. */
-#define _zTensorRowsBuf(rows,t,i) ( (t)->buf + _zTensorOuterOffset( t, (rows)->axis, i ) )
+/* (Element-wise operations scan a tensor row by row by zArrayNRows, where a row consists of the last axes
+ * along which elements are laid with a uniform stride, so that the address of the head of a row is computed
+ * only for the remaining outer axes. It is effective for a tensor whose last axis is short.) */
 
 /* set all elements of a tensor for a value. */
 zTensor zTensorSetAll(zTensor t, double val)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s;
   double *p;
 
-  _zTensorRows1( &rows, t );
+  zArrayNRows1( &rows, t );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ )
-    for( p=_zTensorRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s ) *p = val;
+    for( p=zArrayNRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s ) *p = val;
   return t;
 }
 
@@ -346,40 +143,40 @@ zTensor zTensorZero(zTensor t)
 /* set all elements of a tensor for uniform random numbers. */
 zTensor zTensorRandUniform(zTensor t, double min, double max)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s;
   double *p;
 
-  _zTensorRows1( &rows, t );
+  zArrayNRows1( &rows, t );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ )
-    for( p=_zTensorRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s ) *p = zRandF( min, max );
+    for( p=zArrayNRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s ) *p = zRandF( min, max );
   return t;
 }
 
-/* check shapes of tensors. */
-static bool _zTensorShapeCheck(const zTensorStruct *t1, const zTensorStruct *t2)
+/* check sizes of tensors. */
+static bool _zTensorSizeCheck(const zTensorStruct *t1, const zTensorStruct *t2)
 {
-  if( !zTensorShapeIsEqual( t1, t2 ) ){
-    ZRUNERROR( ZM_ERR_TENSOR_SHAPE_MISMATCH );
+  if( !zTensorSizeIsEqual( t1, t2 ) ){
+    ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
     return false;
   }
   return true;
 }
 
-/* copy a tensor without checking the shapes. */
+/* copy a tensor without checking the sizes. */
 zTensor zTensorCopyNC(const zTensorStruct *src, zTensor dest)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, ss, sd;
   double *ps, *pd;
 
-  _zTensorRows2( &rows, src, dest );
+  zArrayNRows2( &rows, src, dest );
   ss = zTensorRowStride( src );
   sd = zTensorRowStride( dest );
   for( i=0; i<rows.num; i++ ){
-    ps = _zTensorRowsBuf( &rows, src, i );
-    pd = _zTensorRowsBuf( &rows, dest, i );
+    ps = zArrayNRowsBuf( &rows, src, i );
+    pd = zArrayNRowsBuf( &rows, dest, i );
     if( ss == 1 && sd == 1 )
       memmove( pd, ps, sizeof(double)*rows.len );
     else
@@ -391,7 +188,7 @@ zTensor zTensorCopyNC(const zTensorStruct *src, zTensor dest)
 /* copy a tensor. */
 zTensor zTensorCopy(const zTensorStruct *src, zTensor dest)
 {
-  return _zTensorShapeCheck( src, dest ) ? zTensorCopyNC( src, dest ) : NULL;
+  return _zTensorSizeCheck( src, dest ) ? zTensorCopyNC( src, dest ) : NULL;
 }
 
 /* clone a tensor. */
@@ -399,26 +196,33 @@ zTensor zTensorClone(const zTensorStruct *src)
 {
   zTensor t;
 
-  if( !( t = zTensorAllocCapacity( src->rank, src->shape, src->capacity ) ) ) return NULL;
-  return zTensorCopyNC( src, t );
+  if( !( t = zAlloc( zTensorStruct, 1 ) ) ){
+    ZALLOCERROR();
+    return NULL;
+  }
+  if( !zArrayNClone( src, t ) ){
+    free( t );
+    return NULL;
+  }
+  return t;
 }
 
 /* element-wise binary operation of tensors: t = t1 + k1 * t2 or t = t1 * t2. */
 static zTensor _zTensorBinOp(const zTensorStruct *t1, const zTensorStruct *t2, double k, bool mul, zTensor t)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s1, s2, s;
   double *p1, *p2, *p;
 
-  if( !_zTensorShapeCheck( t1, t2 ) || !_zTensorShapeCheck( t1, t ) ) return NULL;
-  _zTensorRows3( &rows, t1, t2, t );
+  if( !_zTensorSizeCheck( t1, t2 ) || !_zTensorSizeCheck( t1, t ) ) return NULL;
+  zArrayNRows3( &rows, t1, t2, t );
   s1 = zTensorRowStride( t1 );
   s2 = zTensorRowStride( t2 );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ ){
-    p1 = _zTensorRowsBuf( &rows, t1, i );
-    p2 = _zTensorRowsBuf( &rows, t2, i );
-    p = _zTensorRowsBuf( &rows, t, i );
+    p1 = zArrayNRowsBuf( &rows, t1, i );
+    p2 = zArrayNRowsBuf( &rows, t2, i );
+    p = zArrayNRowsBuf( &rows, t, i );
     if( mul )
       for( j=0; j<rows.len; j++, p1+=s1, p2+=s2, p+=s ) *p = *p1 * *p2;
     else
@@ -438,17 +242,17 @@ zTensor zTensorCatDRC(zTensor t, double k, const zTensorStruct *src){ return _zT
 /* multiply a tensor by a scalar. */
 zTensor zTensorMul(const zTensorStruct *src, double k, zTensor dest)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, ss, sd;
   double *ps, *pd;
 
-  if( !_zTensorShapeCheck( src, dest ) ) return NULL;
-  _zTensorRows2( &rows, src, dest );
+  if( !_zTensorSizeCheck( src, dest ) ) return NULL;
+  zArrayNRows2( &rows, src, dest );
   ss = zTensorRowStride( src );
   sd = zTensorRowStride( dest );
   for( i=0; i<rows.num; i++ ){
-    ps = _zTensorRowsBuf( &rows, src, i );
-    pd = _zTensorRowsBuf( &rows, dest, i );
+    ps = zArrayNRowsBuf( &rows, src, i );
+    pd = zArrayNRowsBuf( &rows, dest, i );
     for( j=0; j<rows.len; j++, ps+=ss, pd+=sd ) *pd = k * *ps;
   }
   return dest;
@@ -459,17 +263,17 @@ zTensor zTensorMulDRC(zTensor t, double k){ return zTensorMul( t, k, t ); }
 /* inner product of tensors. */
 double zTensorDot(const zTensorStruct *t1, const zTensorStruct *t2)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s1, s2;
   double *p1, *p2, d = 0;
 
-  if( !_zTensorShapeCheck( t1, t2 ) ) return 0;
-  _zTensorRows2( &rows, t1, t2 );
+  if( !_zTensorSizeCheck( t1, t2 ) ) return 0;
+  zArrayNRows2( &rows, t1, t2 );
   s1 = zTensorRowStride( t1 );
   s2 = zTensorRowStride( t2 );
   for( i=0; i<rows.num; i++ ){
-    p1 = _zTensorRowsBuf( &rows, t1, i );
-    p2 = _zTensorRowsBuf( &rows, t2, i );
+    p1 = zArrayNRowsBuf( &rows, t1, i );
+    p2 = zArrayNRowsBuf( &rows, t2, i );
     for( j=0; j<rows.len; j++, p1+=s1, p2+=s2 ) d += *p1 * *p2;
   }
   return d;
@@ -484,14 +288,14 @@ double zTensorSqrSum(const zTensorStruct *t)
 /* maximum absolute value of elements of a tensor. */
 double zTensorAbsMax(const zTensorStruct *t)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s;
   double *p, m = 0;
 
-  _zTensorRows1( &rows, t );
+  zArrayNRows1( &rows, t );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ )
-    for( p=_zTensorRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s )
+    for( p=zArrayNRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s )
       if( fabs( *p ) > m ) m = fabs( *p );
   return m;
 }
@@ -499,17 +303,17 @@ double zTensorAbsMax(const zTensorStruct *t)
 /* check if two tensors are equal within a tolerance. */
 static bool _zTensorEqual(const zTensorStruct *t1, const zTensorStruct *t2, double tol)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s1, s2;
   double *p1, *p2;
 
-  if( !zTensorShapeIsEqual( t1, t2 ) ) return false;
-  _zTensorRows2( &rows, t1, t2 );
+  if( !zTensorSizeIsEqual( t1, t2 ) ) return false;
+  zArrayNRows2( &rows, t1, t2 );
   s1 = zTensorRowStride( t1 );
   s2 = zTensorRowStride( t2 );
   for( i=0; i<rows.num; i++ ){
-    p1 = _zTensorRowsBuf( &rows, t1, i );
-    p2 = _zTensorRowsBuf( &rows, t2, i );
+    p1 = zArrayNRowsBuf( &rows, t1, i );
+    p2 = zArrayNRowsBuf( &rows, t2, i );
     for( j=0; j<rows.len; j++, p1+=s1, p2+=s2 )
       if( !( fabs( *p1 - *p2 ) <= tol ) ) return false;
   }
@@ -521,127 +325,36 @@ bool zTensorEqual(const zTensorStruct *t1, const zTensorStruct *t2, double tol){
 
 /* structural change */
 
-/* check if the size of a tensor can be changed. */
-static bool _zTensorIsResizable(const zTensorStruct *t)
-{
-  if( !zTensorHasCapacity( t ) ){
-    ZRUNERROR( ZM_ERR_TENSOR_VIEW );
-    return false;
-  }
-  return true;
-}
-
 /* insert sub-tensors along an axis. */
 bool zTensorInsert(zTensor t, int axis, int pos, int n, double val)
 {
-  int i, nouter;
-  double *base, *p, *pe;
-
-  if( !_zTensorIsResizable( t ) || !_zTensorAxisIsValid( t, axis ) ) return false;
-  if( pos < 0 || n < 0 || pos > t->shape[axis] ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANGE, pos, pos+n, axis, t->shape[axis] );
-    return false;
-  }
-  if( t->shape[axis] + n > t->capacity[axis] ){
-    ZRUNERROR( ZM_ERR_TENSOR_CAPACITY, t->capacity[axis], axis, t->shape[axis] + n );
-    return false;
-  }
-  if( n == 0 ) return true;
-  nouter = _zTensorProd( axis, t->shape );
-  for( i=0; i<nouter; i++ ){
-    base = t->buf + _zTensorOuterOffset( t, axis, i );
-    memmove( base + (pos+n)*t->stride[axis], base + pos*t->stride[axis],
-      sizeof(double) * ( t->shape[axis] - pos ) * t->stride[axis] );
-    for( p=base+pos*t->stride[axis], pe=p+n*t->stride[axis]; p<pe; p++ ) *p = val;
-  }
-  t->shape[axis] += n;
-  return true;
+  return zArrayNInsert( t, axis, pos, n, &val );
 }
 
 /* delete sub-tensors along an axis. */
 bool zTensorDelete(zTensor t, int axis, int pos, int n)
 {
-  int i, nouter;
-  double *base;
-
-  if( !_zTensorIsResizable( t ) || !_zTensorRangeIsValid( t, axis, pos, n ) ) return false;
-  if( n == 0 ) return true;
-  nouter = _zTensorProd( axis, t->shape );
-  for( i=0; i<nouter; i++ ){
-    base = t->buf + _zTensorOuterOffset( t, axis, i );
-    memmove( base + pos*t->stride[axis], base + (pos+n)*t->stride[axis],
-      sizeof(double) * ( t->shape[axis] - pos - n ) * t->stride[axis] );
-  }
-  t->shape[axis] -= n;
-  return true;
-}
-
-/* reallocate the buffer of a tensor with new capacities. */
-static bool _zTensorRealloc(zTensor t, const int capacity[])
-{
-  zTensorStruct tmp;
-  int *stride, i, n;
-  double *buf = NULL;
-
-  if( !( stride = zAlloc( int, t->rank > 0 ? t->rank : 1 ) ) ){
-    ZALLOCERROR();
-    return false;
-  }
-  _zTensorSetStride( t->rank, capacity, stride );
-  if( ( n = _zTensorProd( t->rank, capacity ) ) > 0 && !( buf = zAlloc( double, n ) ) ){
-    ZALLOCERROR();
-    zFree( stride );
-    return false;
-  }
-  if( zTensorElemNum( t ) > 0 )
-    zTensorCopyNC( t, zTensorAssign( &tmp, t->rank, t->shape, stride, buf ) );
-  for( i=0; i<t->rank; i++ ){
-    t->capacity[i] = capacity[i];
-    t->stride[i] = stride[i];
-  }
-  zFree( t->buf );
-  t->buf = buf;
-  zFree( stride );
-  return true;
+  return zArrayNDelete( t, axis, pos, n );
 }
 
 /* increase the capacity of an axis of a tensor. */
 bool zTensorReserve(zTensor t, int axis, int capacity)
 {
-  int *cap, i;
-  bool ret;
-
-  if( !_zTensorIsResizable( t ) || !_zTensorAxisIsValid( t, axis ) ) return false;
-  if( capacity <= t->capacity[axis] ) return true;
-  if( !( cap = zAlloc( int, t->rank ) ) ){
-    ZALLOCERROR();
-    return false;
-  }
-  for( i=0; i<t->rank; i++ ) cap[i] = t->capacity[i];
-  cap[axis] = capacity;
-  ret = _zTensorRealloc( t, cap );
-  zFree( cap );
-  return ret;
+  return zArrayNReserve( t, axis, capacity );
 }
 
 /* decrease the capacities of a tensor to the sizes. */
 bool zTensorShrink(zTensor t)
 {
-  int i;
-
-  if( !_zTensorIsResizable( t ) ) return false;
-  for( i=0; i<t->rank; i++ )
-    if( t->capacity[i] != t->shape[i] ) break;
-  if( i == t->rank ) return true;
-  return _zTensorRealloc( t, t->shape );
+  return zArrayNShrink( t );
 }
 
 /* I/O in text format */
 
-/* read the rank and the shape of a tensor from a ZTK format processor. */
-static int *_zTensorShapeFromZTK(ZTK *ztk, int *rank)
+/* read the rank and the sizes of a tensor from a ZTK format processor. */
+static int *_zTensorSizeFromZTK(ZTK *ztk, int *rank)
 {
-  int *shape, i;
+  int *size, i;
 
   if( !ZTKValPtr(ztk) ){
     ZRUNERROR( ZM_ERR_TENSOR_READ );
@@ -649,35 +362,35 @@ static int *_zTensorShapeFromZTK(ZTK *ztk, int *rank)
   }
   *rank = ZTKInt( ztk );
   if( *rank < 0 ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANK, *rank );
+    ZRUNERROR( ZEDA_ERR_ARRAYN_INVALID_RANK, *rank );
     return NULL;
   }
-  if( !( shape = zAlloc( int, *rank > 0 ? *rank : 1 ) ) ){
+  if( !( size = zAlloc( int, *rank > 0 ? *rank : 1 ) ) ){
     ZALLOCERROR();
     return NULL;
   }
   for( i=0; i<*rank; i++ ){
     if( !ZTKValPtr(ztk) ){
       ZRUNERROR( ZM_ERR_TENSOR_READ );
-      zFree( shape );
+      zFree( size );
       return NULL;
     }
-    shape[i] = ZTKInt( ztk );
+    size[i] = ZTKInt( ztk );
   }
-  return shape;
+  return size;
 }
 
 /* read elements of a tensor from a ZTK format processor. */
 static zTensor _zTensorElemFromZTK(zTensor t, ZTK *ztk)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s;
   double *p;
 
-  _zTensorRows1( &rows, t );
+  zArrayNRows1( &rows, t );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ )
-    for( p=_zTensorRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s ){
+    for( p=zArrayNRowsBuf(&rows,t,i), j=0; j<rows.len; j++, p+=s ){
       if( !ZTKValPtr(ztk) ){
         ZRUNERROR( ZM_ERR_TENSOR_READ );
         return NULL;
@@ -691,11 +404,11 @@ static zTensor _zTensorElemFromZTK(zTensor t, ZTK *ztk)
 zTensor zTensorFromZTK(ZTK *ztk)
 {
   zTensor t;
-  int rank, *shape;
+  int rank, *size;
 
-  if( !( shape = _zTensorShapeFromZTK( ztk, &rank ) ) ) return NULL;
-  t = zTensorAlloc( rank, shape );
-  zFree( shape );
+  if( !( size = _zTensorSizeFromZTK( ztk, &rank ) ) ) return NULL;
+  t = zTensorAlloc( rank, size );
+  zFree( size );
   if( !t ) return NULL;
   if( !_zTensorElemFromZTK( t, ztk ) ){
     zTensorFree( t );
@@ -707,13 +420,13 @@ zTensor zTensorFromZTK(ZTK *ztk)
 /* read elements of an allocated tensor from a ZTK format processor. */
 zTensor zTensorCopyFromZTK(zTensor t, ZTK *ztk)
 {
-  int rank, *shape;
+  int rank, *size;
   bool ret;
 
-  if( !( shape = _zTensorShapeFromZTK( ztk, &rank ) ) ) return NULL;
-  if( !( ret = zTensorShapeIs( t, rank, shape ) ) )
-    ZRUNERROR( ZM_ERR_TENSOR_SHAPE_MISMATCH );
-  zFree( shape );
+  if( !( size = _zTensorSizeFromZTK( ztk, &rank ) ) ) return NULL;
+  if( !( ret = zTensorSizeIs( t, rank, size ) ) )
+    ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
+  zFree( size );
   return ret ? _zTensorElemFromZTK( t, ztk ) : NULL;
 }
 
@@ -721,25 +434,25 @@ zTensor zTensorCopyFromZTK(zTensor t, ZTK *ztk)
 zTensor zTensorFScan(FILE *fp)
 {
   zTensor t;
-  int rank, *shape, i, n;
+  int rank, *size, i, n;
   double *p;
 
   if( !zFInt( fp, &rank ) || rank < 0 ){
     ZRUNERROR( ZM_ERR_TENSOR_READ );
     return NULL;
   }
-  if( !( shape = zAlloc( int, rank > 0 ? rank : 1 ) ) ){
+  if( !( size = zAlloc( int, rank > 0 ? rank : 1 ) ) ){
     ZALLOCERROR();
     return NULL;
   }
   for( i=0; i<rank; i++ )
-    if( !zFInt( fp, &shape[i] ) ){
+    if( !zFInt( fp, &size[i] ) ){
       ZRUNERROR( ZM_ERR_TENSOR_READ );
-      zFree( shape );
+      zFree( size );
       return NULL;
     }
-  t = zTensorAlloc( rank, shape );
-  zFree( shape );
+  t = zTensorAlloc( rank, size );
+  zFree( size );
   if( !t ) return NULL;
   /* a newly allocated tensor is contiguous. */
   for( p=t->buf, n=zTensorElemNum(t), i=0; i<n; i++, p++ )
@@ -764,11 +477,11 @@ void zTensorFPrint(FILE *fp, const zTensorStruct *t)
   }
   fprintf( fp, "%d (", t->rank );
   for( i=0; i<t->rank; i++ )
-    fprintf( fp, "%s%d", i > 0 ? ", " : "", t->shape[i] );
+    fprintf( fp, "%s%d", i > 0 ? ", " : "", t->size[i] );
   fprintf( fp, ") {\n" );
   len = zTensorRowLen( t );
   s = zTensorRowStride( t );
-  block = t->rank > 1 ? t->shape[t->rank-2] : 1;
+  block = t->rank > 1 ? t->size[t->rank-2] : 1;
   if( zTensorElemNum( t ) > 0 )
     for( i=0, n=zTensorRowNum(t); i<n; i++ ){
       if( i > 0 && block > 0 && i % block == 0 ) fprintf( fp, "\n" );
@@ -785,18 +498,18 @@ void zTensorFPrint(FILE *fp, const zTensorStruct *t)
 /* write a tensor to a ZBD file. */
 bool zTensorFWriteZBD(zBinFile *bf, const zTensorStruct *t)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s;
   double *p;
 
   if( zBinFileIntFWrite( bf, ZTENSOR_ZBD_TYPE_DOUBLE ) < 1 ||
       zBinFileIntFWrite( bf, t->rank ) < 1 ||
-      zBinFileIntArrayFWrite( bf, t->shape, t->rank ) < (size_t)t->rank ) goto FAILURE;
+      zBinFileIntArrayFWrite( bf, t->size, t->rank ) < (size_t)t->rank ) goto FAILURE;
   if( zTensorElemNum( t ) == 0 ) return true;
-  _zTensorRows1( &rows, t );
+  zArrayNRows1( &rows, t );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ ){
-    p = _zTensorRowsBuf( &rows, t, i );
+    p = zArrayNRowsBuf( &rows, t, i );
     if( s == 1 ){
       if( zBinFileDoubleArrayFWrite( bf, p, rows.len ) < (size_t)rows.len ) goto FAILURE;
     } else
@@ -809,10 +522,10 @@ bool zTensorFWriteZBD(zBinFile *bf, const zTensorStruct *t)
   return false;
 }
 
-/* read the type, the rank and the shape of a tensor from a ZBD file. */
-static int *_zTensorShapeFReadZBD(zBinFile *bf, int *rank)
+/* read the type, the rank and the sizes of a tensor from a ZBD file. */
+static int *_zTensorSizeFReadZBD(zBinFile *bf, int *rank)
 {
-  int type, *shape;
+  int type, *size;
 
   if( zBinFileIntFRead( bf, &type ) < 1 || zBinFileIntFRead( bf, rank ) < 1 ){
     ZRUNERROR( ZM_ERR_TENSOR_READ );
@@ -823,37 +536,33 @@ static int *_zTensorShapeFReadZBD(zBinFile *bf, int *rank)
     return NULL;
   }
   if( *rank < 0 ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANK, *rank );
+    ZRUNERROR( ZEDA_ERR_ARRAYN_INVALID_RANK, *rank );
     return NULL;
   }
-  if( !( shape = zAlloc( int, *rank > 0 ? *rank : 1 ) ) ){
+  if( !( size = zAlloc( int, *rank > 0 ? *rank : 1 ) ) ){
     ZALLOCERROR();
     return NULL;
   }
-  if( zBinFileIntArrayFRead( bf, shape, *rank ) < (size_t)*rank ){
+  if( zBinFileIntArrayFRead( bf, size, *rank ) < (size_t)*rank ){
     ZRUNERROR( ZM_ERR_TENSOR_READ );
-    zFree( shape );
+    zFree( size );
     return NULL;
   }
-  if( !_zTensorShapeIsValid( *rank, shape ) ){
-    zFree( shape );
-    return NULL;
-  }
-  return shape;
+  return size;
 }
 
 /* read elements of a tensor from a ZBD file. */
 static zTensor _zTensorElemFReadZBD(zBinFile *bf, zTensor t)
 {
-  _zTensorRows rows;
+  zArrayNRows rows;
   int i, j, s;
   double *p;
 
   if( zTensorElemNum( t ) == 0 ) return t;
-  _zTensorRows1( &rows, t );
+  zArrayNRows1( &rows, t );
   s = zTensorRowStride( t );
   for( i=0; i<rows.num; i++ ){
-    p = _zTensorRowsBuf( &rows, t, i );
+    p = zArrayNRowsBuf( &rows, t, i );
     if( s == 1 ){
       if( zBinFileDoubleArrayFRead( bf, p, rows.len ) < (size_t)rows.len ) goto FAILURE;
     } else
@@ -870,11 +579,11 @@ static zTensor _zTensorElemFReadZBD(zBinFile *bf, zTensor t)
 zTensor zTensorFReadZBD(zBinFile *bf)
 {
   zTensor t;
-  int rank, *shape;
+  int rank, *size;
 
-  if( !( shape = _zTensorShapeFReadZBD( bf, &rank ) ) ) return NULL;
-  t = zTensorAlloc( rank, shape );
-  zFree( shape );
+  if( !( size = _zTensorSizeFReadZBD( bf, &rank ) ) ) return NULL;
+  t = zTensorAlloc( rank, size );
+  zFree( size );
   if( !t ) return NULL;
   if( !_zTensorElemFReadZBD( bf, t ) ){
     zTensorFree( t );
@@ -886,13 +595,13 @@ zTensor zTensorFReadZBD(zBinFile *bf)
 /* read elements of an allocated tensor from a ZBD file. */
 zTensor zTensorCopyFReadZBD(zBinFile *bf, zTensor t)
 {
-  int rank, *shape;
+  int rank, *size;
   bool ret;
 
-  if( !( shape = _zTensorShapeFReadZBD( bf, &rank ) ) ) return NULL;
-  if( !( ret = zTensorShapeIs( t, rank, shape ) ) )
-    ZRUNERROR( ZM_ERR_TENSOR_SHAPE_MISMATCH );
-  zFree( shape );
+  if( !( size = _zTensorSizeFReadZBD( bf, &rank ) ) ) return NULL;
+  if( !( ret = zTensorSizeIs( t, rank, size ) ) )
+    ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
+  zFree( size );
   return ret ? _zTensorElemFReadZBD( bf, t ) : NULL;
 }
 
@@ -901,7 +610,7 @@ zTensor zTensorCopyFReadZBD(zBinFile *bf, zTensor t)
  * ********************************************************** */
 
 /* allocate a ring buffer of tensors. */
-bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const int shape[], const int capacity[])
+bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const int size[], const int capacity[])
 {
   int *s, *c, i;
 
@@ -912,7 +621,7 @@ bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const int shape[], c
     return false;
   }
   if( rank < 0 ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANK, rank );
+    ZRUNERROR( ZEDA_ERR_ARRAYN_INVALID_RANK, rank );
     return false;
   }
   if( !( s = zAlloc( int, 2*(rank+1) ) ) ){
@@ -922,8 +631,8 @@ bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const int shape[], c
   c = s + rank + 1;
   s[0] = c[0] = len;
   for( i=0; i<rank; i++ ){
-    s[i+1] = shape[i];
-    c[i+1] = capacity ? capacity[i] : shape[i];
+    s[i+1] = size[i];
+    c[i+1] = capacity ? capacity[i] : size[i];
   }
   ring->data = zTensorAllocCapacity( rank+1, s, c );
   zFree( s );
@@ -938,37 +647,46 @@ void zTensorRingFree(zTensorRing *ring)
   ring->head = 0;
 }
 
+/* a temporary view of the i-th tensor of a ring buffer without allocation. */
+/* (the view shares the sizes, the capacities and the strides of the ring buffer except the time axis,
+ * so that it must not be destroyed nor be passed to a function that frees or reallocates it.) */
+static zTensor _zTensorRingTmpView(const zTensorStruct *data, int i, zTensor view)
+{
+  view->mode = ZEDA_ARRAY_BORROWED;
+  view->rank = data->rank - 1;
+  view->size = data->size + 1;
+  view->capacity = data->capacity + 1;
+  view->stride = data->stride + 1;
+  view->buf = data->buf + i * data->stride[0];
+  return view;
+}
+
 /* push a tensor to a ring buffer. */
 bool zTensorRingPush(zTensorRing *ring, const zTensorStruct *t)
 {
   zTensorStruct view;
-  int i;
 
-  if( t->rank != ring->data->rank - 1 ) goto FAILURE;
-  for( i=0; i<t->rank; i++ )
-    if( t->shape[i] != ring->data->shape[i+1] ) goto FAILURE;
+  if( !zTensorSizeIsEqual( t, _zTensorRingTmpView( ring->data, 0, &view ) ) ){
+    ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
+    return false;
+  }
   ring->head = ( ring->head + 1 ) % zTensorRingLen( ring );
-  /* the view shares the shape and the stride arrays of the ring except the time axis. */
-  zTensorAssign( &view, t->rank, ring->data->shape+1, ring->data->stride+1,
-    ring->data->buf + ring->head * ring->data->stride[0] );
-  zTensorCopyNC( t, &view );
+  zTensorCopyNC( t, _zTensorRingTmpView( ring->data, ring->head, &view ) );
   return true;
- FAILURE:
-  ZRUNERROR( ZM_ERR_TENSOR_SHAPE_MISMATCH );
-  return false;
 }
 
-/* view of a tensor in a ring buffer. */
-zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view, int shape[], int stride[])
+/* make a tensor borrow a tensor in a ring buffer. */
+zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view)
 {
   int len;
 
   len = zTensorRingLen( ring );
   if( k < 0 || k >= len ){
-    ZRUNERROR( ZM_ERR_TENSOR_INVALID_RANGE, k, k+1, 0, len );
+    ZRUNERROR( ZEDA_ERR_ARRAYN_INVALID_RANGE, k, k+1, 0, len );
+    zTensorDestroy( view );
     return NULL;
   }
-  return zTensorSelect( ring->data, 0, ( ring->head - k + len ) % len, view, shape, stride );
+  return zTensorSelect( ring->data, 0, ( ring->head - k + len ) % len, view );
 }
 
 /* set all tensors in a ring buffer for zero. */
@@ -1020,7 +738,7 @@ bool zTensorRingResize(zTensorRing *ring, int len)
   }
   c = s + rank;
   for( i=0; i<rank; i++ ){
-    s[i] = ring->data->shape[i];
+    s[i] = ring->data->size[i];
     c[i] = ring->data->capacity[i];
   }
   s[0] = c[0] = len;
@@ -1029,13 +747,9 @@ bool zTensorRingResize(zTensorRing *ring, int len)
   if( !data ) return false;
   /* the latest m tensors are copied so that the latest one comes to the index m-1. */
   m = len < oldlen ? len : oldlen;
-  for( i=0; i<m; i++ ){
-    zTensorAssign( &src, rank-1, ring->data->shape+1, ring->data->stride+1,
-      ring->data->buf + ( ( ring->head - i + oldlen ) % oldlen ) * ring->data->stride[0] );
-    zTensorAssign( &dest, rank-1, data->shape+1, data->stride+1,
-      data->buf + ( m - 1 - i ) * data->stride[0] );
-    zTensorCopyNC( &src, &dest );
-  }
+  for( i=0; i<m; i++ )
+    zTensorCopyNC( _zTensorRingTmpView( ring->data, ( ring->head - i + oldlen ) % oldlen, &src ),
+      _zTensorRingTmpView( data, m - 1 - i, &dest ) );
   zTensorFree( ring->data );
   ring->data = data;
   ring->head = m - 1;

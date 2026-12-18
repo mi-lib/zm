@@ -9,8 +9,6 @@
 
 #include <zm/zm.h>
 
-__BEGIN_DECLS
-
 /* ********************************************************** */
 /* tensor
  * ********************************************************** */
@@ -18,127 +16,167 @@ __BEGIN_DECLS
 /*! \struct zTensorStruct and zTensor
  * \brief tensor of real numbers of an arbitrary rank.
  *
- * A tensor has the size of each axis \a shape, the capacity of each axis \a capacity and the distance
- * between adjacent elements along each axis \a stride, all of which are arrays of \a rank integers.
+ * A tensor is an array of an arbitrary rank defined by ZEDA_DEF_ARRAY_N_CLASS(), which has the size
+ * of each axis \a size, the capacity of each axis \a capacity and the distance between adjacent
+ * elements along each axis \a stride, all of which are arrays of \a rank integers.
  * Elements are stored in the row-major order, namely, the last axis is contiguous (the stride of the
- * last axis is one) unless the tensor is a view made by zTensorAssign().
+ * last axis is one) unless the tensor borrows the buffer of another tensor.
  * The strides of a tensor allocated by zTensorAlloc() are determined from the capacities, so that the
  * size of each axis can be increased up to the capacity without moving the other elements.
  * A tensor of rank 0 has one element.
+ *
+ * The sizes, the capacities and the strides are always allocated by the tensor itself, even if the
+ * buffer is borrowed (see zTensorAssign()). Hence, a tensor structure prepared by the user has to be
+ * initialized by zTensorInit() in advance, and destroyed by zTensorDestroy() after use.
+ *
+ * In C++, zTensorStruct(rank, size) allocates a tensor, and the destructor frees it. They throw
+ * std::invalid_argument if the rank or a size is negative, and std::bad_alloc if they fail to
+ * allocate memory. The copy constructor and the copy assignment are not available.
+ * A tensor allocated by zTensorAlloc() can be deleted by delete, and one allocated by new can be freed
+ * by zTensorFree().
  */
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zTensorStruct ){
-  int rank;      /*!< rank */
-  int *shape;    /*!< size of each axis */
-  int *capacity; /*!< capacity of each axis (the null pointer for a view) */
-  int *stride;   /*!< stride of each axis */
-  double *buf;   /*!< buffer of elements */
-};
+#ifdef __cplusplus
+ZEDA_DEF_ARRAY_N_CLASS( _zTensorStruct, double );
+struct zTensorStruct;
 typedef zTensorStruct *zTensor;
+struct zTensorStruct : public _zTensorStruct {
+  zTensorStruct() {}
+  zTensorStruct(int _rank, const int _size[]);
+  zTensorStruct(int _rank, const int _size[], const int _stride[], double *_buf);
+  ~zTensorStruct() {}
+  static void *operator new(size_t size);
+  static void *operator new(size_t size, void *ptr) noexcept;
+  static void operator delete(void *ptr) noexcept;
+  static void operator delete(void *ptr, void *place) noexcept;
+};
+#else
+ZEDA_DEF_ARRAY_N_CLASS( zTensorStruct, double );
+typedef zTensorStruct *zTensor;
+#endif /* __cplusplus */
 
-#define zTensorRank(t)         (t)->rank
-#define zTensorShape(t,i)      (t)->shape[(i)]
-#define zTensorCapacity(t,i)   (t)->capacity[(i)]
-#define zTensorStride(t,i)     (t)->stride[(i)]
-#define zTensorBufNC(t)        (t)->buf
+__BEGIN_DECLS
 
-/*! \brief check if a tensor has capacities, namely, if it is not a view. */
-#define zTensorHasCapacity(t)  ( (t)->capacity != NULL )
+#define zTensorRank(t)         zArrayNRank(t)
+#define zTensorSize(t,i)       zArrayNSize(t,i)
+#define zTensorCapacity(t,i)   zArrayNCapacity(t,i)
+#define zTensorStride(t,i)     zArrayNStride(t,i)
+#define zTensorBufNC(t)        zArrayNBuf(t)
+
+/*! \brief check if a tensor allocates its buffer by itself or borrows it. */
+#define zTensorIsAllocated(t)  zArrayNIsAllocated(t)
+#define zTensorIsBorrowed(t)   zArrayNIsBorrowed(t)
 
 /*! \brief the number of elements that can be added along an axis without reallocation. */
-#define zTensorCapacityLeft(t,axis) ( zTensorHasCapacity(t) ? (t)->capacity[(axis)] - (t)->shape[(axis)] : 0 )
+#define zTensorCapacityLeft(t,axis) zArrayNCapacityLeft(t,axis)
+
+/*! \brief initialize and destroy a tensor structure.
+ *
+ * zTensorInit() initializes a tensor structure \a t prepared by the user to be empty.
+ * zTensorDestroy() frees the sizes, the capacities and the strides of \a t, and also the buffer if
+ * it is allocated by \a t itself. \a t becomes empty. The structure \a t itself is not freed.
+ */
+#define zTensorInit(t)         zArrayNInit(t)
+#define zTensorDestroy(t)      zArrayNFree(t)
 
 /*! \brief allocate and free a tensor.
  *
  * zTensorAlloc() allocates a tensor of rank \a rank, the sizes of whose axes are given by an array
- * \a shape. The capacity of each axis is the same with the size.
+ * \a size. The capacity of each axis is the same with the size.
  * zTensorAllocCapacity() allocates a tensor of rank \a rank, the sizes of whose axes are given by
- * \a shape, and the capacities of whose axes are given by \a capacity. If \a capacity is the null
+ * \a size, and the capacities of whose axes are given by \a capacity. If \a capacity is the null
  * pointer, the capacities are the same with the sizes. A capacity smaller than the size is replaced
  * with the size.
  * zTensorAllocList() allocates a tensor of rank \a rank, the sizes of whose axes are given by the
  * following variable arguments of int type.
  * All elements of the allocated tensor are zero.
  *
- * zTensorFree() frees a tensor \a t allocated by the above functions. It must not be applied to a
- * view made by zTensorAssign().
+ * zTensorFree() destroys a tensor \a t, and frees \a t itself. It can be applied to a tensor that
+ * borrows a buffer if the structure is allocated by zAlloc() (or new in C++).
  * \return
  * zTensorAlloc(), zTensorAllocCapacity() and zTensorAllocList() return a pointer to the newly
  * allocated tensor, or the null pointer if they fail.
  */
-__ZM_EXPORT zTensor zTensorAlloc(int rank, const int shape[]);
-__ZM_EXPORT zTensor zTensorAllocCapacity(int rank, const int shape[], const int capacity[]);
+__ZM_EXPORT zTensor zTensorAlloc(int rank, const int size[]);
+__ZM_EXPORT zTensor zTensorAllocCapacity(int rank, const int size[], const int capacity[]);
 __ZM_EXPORT zTensor zTensorAllocList(int rank, ...);
 __ZM_EXPORT void zTensorFree(zTensor t);
 
-/*! \brief make a view of an array.
+/*! \brief make a tensor borrow a buffer.
  *
- * zTensorAssign() makes a tensor \a t a view of an array \a buf. \a t has to point to a tensor
- * structure prepared by the user. \a shape and \a stride are arrays of \a rank integers prepared by
- * the user, which are referred by \a t but not copied.
- * zTensorAssignContiguous() stores the strides of a contiguous tensor of \a shape to \a stride, and
- * then assigns \a buf in the same way.
- * A view has no capacity, and none of zTensorInsert(), zTensorDelete(), zTensorReserve() and
- * zTensorShrink() can be applied to it. It must not be freed by zTensorFree().
+ * zTensorAssign() makes a tensor \a t of rank \a rank borrow a buffer \a buf, the sizes and the
+ * strides of whose axes are given by \a size and \a stride, respectively. \a size and \a stride
+ * are copied to \a t.
+ * zTensorAssignContiguous() does the same with zTensorAssign() for a buffer in which elements are
+ * contiguously stored in the row-major order.
+ * The previous contents of \a t are destroyed in advance.
+ * A tensor that borrows a buffer has no extra capacity, and none of zTensorInsert(), zTensorDelete(),
+ * zTensorReserve() and zTensorShrink() can be applied to it. The buffer is not freed by
+ * zTensorDestroy() or zTensorFree().
  * \return
- * zTensorAssign() and zTensorAssignContiguous() return \a t.
+ * zTensorAssign() and zTensorAssignContiguous() return \a t, or the null pointer if they fail, in
+ * which case \a t is empty.
  */
-__ZM_EXPORT zTensor zTensorAssign(zTensor t, int rank, int shape[], int stride[], double *buf);
-__ZM_EXPORT zTensor zTensorAssignContiguous(zTensor t, int rank, int shape[], int stride[], double *buf);
+__ZM_EXPORT zTensor zTensorAssign(zTensor t, int rank, const int size[], const int stride[], double *buf);
+__ZM_EXPORT zTensor zTensorAssignContiguous(zTensor t, int rank, const int size[], double *buf);
 
-/*! \brief make a view of a part of a tensor.
+/*! \brief make a tensor borrow a part of another.
  *
- * zTensorSelect() makes a tensor \a view of rank one less than that of \a src, which refers the
- * sub-tensor of \a src at \a pos along an axis \a axis. \a shape and \a stride are arrays of
- * (rank of \a src - 1) integers prepared by the user.
- * zTensorSlice() makes a tensor \a view of the same rank with \a src, which refers a range of
- * \a len sub-tensors from \a start along \a axis. \a shape and \a stride are arrays of (rank of
- * \a src) integers prepared by the user.
+ * zTensorSelect() makes a tensor \a view of rank one less than that of \a src borrow the sub-tensor
+ * of \a src at \a pos along an axis \a axis.
+ * zTensorSlice() makes a tensor \a view of the same rank with \a src borrow a range of \a len
+ * sub-tensors of \a src from \a start along \a axis.
+ * The previous contents of \a view are destroyed in advance. \a view has to differ from \a src.
  * \return
  * zTensorSelect() and zTensorSlice() return \a view, or the null pointer if the specified range is
- * invalid.
+ * invalid or they fail to allocate memory, in which case \a view is empty.
  */
-__ZM_EXPORT zTensor zTensorSelect(const zTensorStruct *src, int axis, int pos, zTensor view, int shape[], int stride[]);
-__ZM_EXPORT zTensor zTensorSlice(const zTensorStruct *src, int axis, int start, int len, zTensor view, int shape[], int stride[]);
+__ZM_EXPORT zTensor zTensorSelect(const zTensorStruct *src, int axis, int pos, zTensor view);
+__ZM_EXPORT zTensor zTensorSlice(const zTensorStruct *src, int axis, int start, int len, zTensor view);
 
-/*! \brief the number of elements of a tensor. */
-__ZM_EXPORT int zTensorElemNum(const zTensorStruct *t);
+/*! \brief the number of elements of a tensor (0 for an empty tensor). */
+#define zTensorElemNum(t)      zArrayNElemNum(t)
 
-/*! \brief check if the shapes of two tensors are the same. */
-__ZM_EXPORT bool zTensorShapeIsEqual(const zTensorStruct *t1, const zTensorStruct *t2);
+/*! \brief check if the sizes of two tensors are the same. */
+#define zTensorSizeIsEqual(t1,t2) zArrayNSizeIsEqual(t1,t2)
 
-/*! \brief check if a tensor has a given shape. */
-__ZM_EXPORT bool zTensorShapeIs(const zTensorStruct *t, int rank, const int shape[]);
+/*! \brief check if a tensor has given rank and sizes. */
+#define zTensorSizeIs(t,rank,size) zArrayNSizeIs(t,rank,size)
 
 /*! \brief pointer to an element of a tensor.
  *
  * zTensorElemPtr() returns a pointer to the element of a tensor \a t at an index \a idx, which is an
  * array of the same number of integers with the rank of \a t. If \a idx is out of the range, the
  * null pointer is returned. zTensorElemPtrNC() does not check the range.
+ * zTensorElem1NC(), zTensorElem2NC() and zTensorElem3NC() are the elements of a tensor of rank 1,
+ * 2 and 3, respectively, without checking the range.
  */
-__ZM_EXPORT double *zTensorElemPtr(const zTensorStruct *t, const int idx[]);
-__ZM_EXPORT double *zTensorElemPtrNC(const zTensorStruct *t, const int idx[]);
-
-#define zTensorElem1NC(t,i)     (t)->buf[(i)*(t)->stride[0]]
-#define zTensorElem2NC(t,i,j)   (t)->buf[(i)*(t)->stride[0]+(j)*(t)->stride[1]]
-#define zTensorElem3NC(t,i,j,k) (t)->buf[(i)*(t)->stride[0]+(j)*(t)->stride[1]+(k)*(t)->stride[2]]
+#define zTensorElemPtr(t,idx)   zArrayNElem(t,idx)
+#define zTensorElemPtrNC(t,idx) zArrayNElemNC(t,idx)
+#define zTensorElem1NC(t,i)     ( *zArrayNElem1NC(t,i) )
+#define zTensorElem2NC(t,i,j)   ( *zArrayNElem2NC(t,i,j) )
+#define zTensorElem3NC(t,i,j,k) ( *zArrayNElem3NC(t,i,j,k) )
 
 /*! \brief rows of a tensor.
  *
  * A row of a tensor is a sequence of elements along the last axis, which is contiguous unless the
- * tensor is a view. A tensor of rank r has (the product of the sizes of the first r-1 axes) rows.
- * zTensorRowNum() returns the number of rows of a tensor \a t.
+ * tensor borrows the buffer of another. A tensor of rank r has (the product of the sizes of the first
+ * r-1 axes) rows.
+ * zTensorRowNum() returns the number of rows of a tensor \a t (0 for an empty tensor).
  * zTensorRowLen() returns the size of the last axis of \a t (1 for a tensor of rank 0).
+ * zTensorRowStride() returns the stride of the last axis of \a t (1 for a tensor of rank 0).
  * zTensorRowBufNC() returns a pointer to the first element of the \a i th row of \a t.
  */
-__ZM_EXPORT int zTensorRowNum(const zTensorStruct *t);
-#define zTensorRowLen(t)   ( (t)->rank > 0 ? (t)->shape[(t)->rank-1] : 1 )
-#define zTensorRowStride(t) ( (t)->rank > 0 ? (t)->stride[(t)->rank-1] : 1 )
-__ZM_EXPORT double *zTensorRowBufNC(const zTensorStruct *t, int i);
+#define zTensorRowNum(t)       zArrayNRowNum(t)
+#define zTensorRowLen(t)       zArrayNRowLen(t)
+#define zTensorRowStride(t)    zArrayNRowStride(t)
+#define zTensorRowBufNC(t,i)   zArrayNRowBufNC(t,i)
 
 /*! \brief view a tensor of rank 1 or 2 as a vector or a matrix.
  *
- * zTensorToVec() makes a vector \a v a view of a tensor \a t of rank 1 whose elements are contiguous.
- * zTensorToMat() makes a matrix \a m a view of a tensor \a t of rank 2 whose last axis is contiguous.
+ * zTensorToVec() makes a vector \a v borrow the buffer of a tensor \a t of rank 1 whose elements are
+ * contiguous.
+ * zTensorToMat() makes a matrix \a m borrow the buffer of a tensor \a t of rank 2 whose last axis is
+ * contiguous.
  * The column capacity of \a m is set for the stride of the first axis of \a t.
  * \a v and \a m have to point to structures prepared by the user.
  * \return
@@ -162,12 +200,12 @@ __ZM_EXPORT zTensor zTensorRandUniform(zTensor t, double min, double max);
 
 /*! \brief copy and clone a tensor.
  *
- * zTensorCopy() copies elements of a tensor \a src to another tensor \a dest of the same shape.
- * zTensorCopyNC() does the same without checking the shapes.
- * zTensorClone() allocates a new tensor of the same shape and capacities with \a src (the capacities
- * are the same with the sizes if \a src is a view), and copies the elements.
+ * zTensorCopy() copies elements of a tensor \a src to another tensor \a dest of the same sizes.
+ * zTensorCopyNC() does the same without checking the sizes.
+ * zTensorClone() allocates a new tensor of the same sizes and capacities with \a src (the capacities
+ * are the same with the sizes if \a src borrows its buffer), and copies the elements.
  * \return
- * zTensorCopy() returns \a dest, or the null pointer if the shapes are different.
+ * zTensorCopy() returns \a dest, or the null pointer if the sizes are different.
  * zTensorClone() returns a pointer to the newly allocated tensor, or the null pointer if it fails.
  */
 __ZM_EXPORT zTensor zTensorCopyNC(const zTensorStruct *src, zTensor dest);
@@ -182,13 +220,13 @@ __ZM_EXPORT zTensor zTensorClone(const zTensorStruct *src);
  * zTensorCat() computes \a t1 + \a k \a t2, and stores the result to \a t.
  * zTensorAddDRC(), zTensorSubDRC(), zTensorMulDRC() and zTensorCatDRC() directly update the first
  * argument \a t as \a t += \a src, \a t -= \a src, \a t *= \a k and \a t += \a k \a src, respectively.
- * All tensors have to have the same shape. \a t may be the same with \a t1 or \a t2.
+ * All tensors have to have the same sizes. \a t may be the same with \a t1 or \a t2.
  * zTensorDot() returns the sum of the element-wise products of \a t1 and \a t2.
  * zTensorSqrSum() returns the sum of squares of the elements of \a t.
  * zTensorAbsMax() returns the maximum absolute value of the elements of \a t.
  * \return
- * The functions that return a tensor return the updated tensor, or the null pointer if the shapes
- * are different. zTensorDot() returns zero if the shapes are different.
+ * The functions that return a tensor return the updated tensor, or the null pointer if the sizes
+ * are different. zTensorDot() returns zero if the sizes are different.
  */
 __ZM_EXPORT zTensor zTensorAdd(const zTensorStruct *t1, const zTensorStruct *t2, zTensor t);
 __ZM_EXPORT zTensor zTensorSub(const zTensorStruct *t1, const zTensorStruct *t2, zTensor t);
@@ -205,8 +243,8 @@ __ZM_EXPORT double zTensorAbsMax(const zTensorStruct *t);
 
 /*! \brief check if two tensors are equal.
  *
- * zTensorMatch() checks if two tensors \a t1 and \a t2 have the same shape and exactly the same
- * elements. zTensorEqual() checks if they have the same shape and the differences of all elements
+ * zTensorMatch() checks if two tensors \a t1 and \a t2 have the same sizes and exactly the same
+ * elements. zTensorEqual() checks if they have the same sizes and the differences of all elements
  * are within a tolerance \a tol.
  */
 __ZM_EXPORT bool zTensorMatch(const zTensorStruct *t1, const zTensorStruct *t2);
@@ -220,7 +258,7 @@ __ZM_EXPORT bool zTensorEqual(const zTensorStruct *t1, const zTensorStruct *t2, 
  * them are moved forward.
  * Neither of them allocates memory; zTensorInsert() fails if the capacity of \a axis is not enough.
  * Use zTensorReserve() in advance to increase the capacity.
- * They cannot be applied to a view.
+ * They cannot be applied to a tensor that borrows its buffer.
  *
  * zTensorReserve() increases the capacity of \a axis of \a t to \a capacity. It reallocates the
  * buffer if \a capacity is larger than the current capacity, and does nothing otherwise.
@@ -230,9 +268,9 @@ __ZM_EXPORT bool zTensorEqual(const zTensorStruct *t1, const zTensorStruct *t2, 
  * buffer is reallocated.
  * \return
  * zTensorInsert() and zTensorDelete() return the true value if they succeed. If the range is invalid,
- * the capacity is not enough or \a t is a view, they return the false value without changing \a t.
+ * the capacity is not enough or \a t borrows its buffer, they return the false value without changing \a t.
  * zTensorReserve() and zTensorShrink() return the true value if they succeed, or the false value if
- * they fail to allocate memory or \a t is a view, in which case \a t is not changed.
+ * they fail to allocate memory or \a t borrows its buffer, in which case \a t is not changed.
  */
 __ZM_EXPORT bool zTensorInsert(zTensor t, int axis, int pos, int n, double val);
 __ZM_EXPORT bool zTensorDelete(zTensor t, int axis, int pos, int n);
@@ -251,12 +289,12 @@ __ZM_EXPORT bool zTensorShrink(zTensor t);
  *
  * zTensorFromZTK() allocates a new tensor and reads it from the current key field of a ZTK format
  * processor \a ztk. zTensorCopyFromZTK() reads elements to an allocated tensor \a t; the rank and the
- * shape in \a ztk have to be the same with those of \a t.
+ * sizes in \a ztk have to be the same with those of \a t.
  * zTensorFScan() allocates a new tensor and reads it from the current position of a file \a fp.
  * zTensorFPrint() prints a tensor \a t to \a fp in the above format.
  * \return
  * zTensorFromZTK() and zTensorFScan() return a pointer to the newly allocated tensor, or the null
- * pointer if they fail. zTensorCopyFromZTK() returns \a t, or the null pointer if the shape is
+ * pointer if they fail. zTensorCopyFromZTK() returns \a t, or the null pointer if the sizes are
  * different.
  */
 __ZM_EXPORT zTensor zTensorFromZTK(ZTK *ztk);
@@ -274,12 +312,12 @@ __ZM_EXPORT void zTensorFPrint(FILE *fp, const zTensorStruct *t);
  * zTensorFWriteZBD() writes a tensor \a t to a ZBD file \a bf, the header of which has to be written
  * in advance.
  * zTensorFReadZBD() allocates a new tensor and reads it from \a bf, the header of which has to be read
- * in advance. zTensorCopyFReadZBD() reads elements to an allocated tensor \a t; the rank and the shape
+ * in advance. zTensorCopyFReadZBD() reads elements to an allocated tensor \a t; the rank and the sizes
  * in \a bf have to be the same with those of \a t.
  * \return
  * zTensorFWriteZBD() returns the true value if it succeeds, or the false value otherwise.
  * zTensorFReadZBD() returns a pointer to the newly allocated tensor, or the null pointer if it fails.
- * zTensorCopyFReadZBD() returns \a t, or the null pointer if it fails or the shape is different.
+ * zTensorCopyFReadZBD() returns \a t, or the null pointer if it fails or the sizes are different.
  */
 #define ZTENSOR_ZBD_TYPE_DOUBLE 0
 #define ZTENSOR_ZBD_TYPE_FLOAT  1 /* reserved */
@@ -292,7 +330,7 @@ __ZM_EXPORT zTensor zTensorCopyFReadZBD(zBinFile *bf, zTensor t);
  * ********************************************************** */
 
 /*! \struct zTensorRing
- * \brief ring buffer of tensors of the same shape.
+ * \brief ring buffer of tensors of the same sizes.
  *
  * A ring buffer of tensors is a tensor \a data whose first axis is the time axis, and the index of the
  * latest sub-tensor \a head. The length of the buffer is the size of the first axis of \a data.
@@ -305,32 +343,32 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zTensorRing ){
 /*! \brief allocate and free a ring buffer of tensors.
  *
  * zTensorRingAlloc() allocates a ring buffer \a ring of \a len tensors of rank \a rank, the sizes and
- * the capacities of whose axes are given by \a shape and \a capacity, respectively. If \a capacity is
+ * the capacities of whose axes are given by \a size and \a capacity, respectively. If \a capacity is
  * the null pointer, the capacities are the same with the sizes. All elements are zero.
  * zTensorRingFree() frees \a ring.
  * \return
  * zTensorRingAlloc() returns the true value if it succeeds, or the false value otherwise.
  */
-__ZM_EXPORT bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const int shape[], const int capacity[]);
+__ZM_EXPORT bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const int size[], const int capacity[]);
 __ZM_EXPORT void zTensorRingFree(zTensorRing *ring);
 
 /*! \brief the length of a ring buffer of tensors. */
-#define zTensorRingLen(ring) zTensorShape( (ring)->data, 0 )
+#define zTensorRingLen(ring) zTensorSize( (ring)->data, 0 )
 
 /*! \brief push and refer a tensor in a ring buffer.
  *
  * zTensorRingPush() advances the head of a ring buffer \a ring, and copies a tensor \a t to the head.
- * \a t has to have the same shape with the tensors in \a ring.
- * zTensorRingGet() makes a tensor \a view a view of the tensor \a k steps before the head of \a ring
- * (\a k = 0 for the latest one). \a shape and \a stride are arrays of the rank of the tensors in
- * \a ring prepared by the user.
+ * \a t has to have the same sizes with the tensors in \a ring.
+ * zTensorRingGet() makes a tensor \a view borrow the tensor \a k steps before the head of \a ring
+ * (\a k = 0 for the latest one). The previous contents of \a view are destroyed in advance.
  * zTensorRingZero() sets all elements of the tensors in \a ring for zero.
  * \return
- * zTensorRingPush() returns the true value if it succeeds, or the false value if the shape is
- * different. zTensorRingGet() returns \a view, or the null pointer if \a k is out of the range.
+ * zTensorRingPush() returns the true value if it succeeds, or the false value if the sizes are
+ * different. zTensorRingGet() returns \a view, or the null pointer if \a k is out of the range, in
+ * which case \a view is empty.
  */
 __ZM_EXPORT bool zTensorRingPush(zTensorRing *ring, const zTensorStruct *t);
-__ZM_EXPORT zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view, int shape[], int stride[]);
+__ZM_EXPORT zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view);
 __ZM_EXPORT void zTensorRingZero(zTensorRing *ring);
 
 /*! \brief insert and delete sub-tensors of tensors in a ring buffer.
@@ -351,5 +389,33 @@ __ZM_EXPORT bool zTensorRingShrink(zTensorRing *ring);
 __ZM_EXPORT bool zTensorRingResize(zTensorRing *ring, int len);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zTensorStruct::zTensorStruct(int _rank, const int _size[]){
+  int i;
+  if( _rank < 0 ) throw std::invalid_argument( "zTensorStruct: invalid rank" );
+  for( i=0; i<_rank; i++ )
+    if( _size[i] < 0 ) throw std::invalid_argument( "zTensorStruct: invalid size" );
+  if( !zArrayNAlloc( this, _rank, _size ) ) throw std::bad_alloc();
+}
+inline zTensorStruct::zTensorStruct(int _rank, const int _size[], const int _stride[], double *_buf){
+  int i;
+  if( _rank < 0 ) throw std::invalid_argument( "zTensorStruct: invalid rank" );
+  for( i=0; i<_rank; i++ )
+    if( _size[i] < 0 ) throw std::invalid_argument( "zTensorStruct: invalid size" );
+  if( !zArrayNAssign( this, _rank, _size, _stride, _buf ) ) throw std::bad_alloc();
+}
+inline void *zTensorStruct::operator new(size_t size){
+  void *ptr;
+  if( !( ptr = zAlloc( char, size ) ) ){
+    ZALLOCERROR();
+    throw std::bad_alloc();
+  }
+  return ptr;
+}
+inline void *zTensorStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
+inline void zTensorStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
+inline void zTensorStruct::operator delete(void *, void *) noexcept{}
+#endif /* __cplusplus */
 
 #endif /* __ZM_TENSOR_H__ */

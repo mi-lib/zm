@@ -13,12 +13,12 @@ static double val_at(int rank, const int idx[])
 }
 
 /* move an index to the next one in row-major order. */
-static bool idx_next(int rank, const int shape[], int idx[])
+static bool idx_next(int rank, const int size[], int idx[])
 {
   int i;
 
   for( i=rank-1; i>=0; i-- ){
-    if( ++idx[i] < shape[i] ) return true;
+    if( ++idx[i] < size[i] ) return true;
     idx[i] = 0;
   }
   return false;
@@ -33,16 +33,16 @@ static void fill_idx(zTensor t)
   memset( idx, 0, sizeof(idx) );
   do{
     *zTensorElemPtrNC( t, idx ) = val_at( t->rank, idx );
-  } while( idx_next( t->rank, t->shape, idx ) );
+  } while( idx_next( t->rank, t->size, idx ) );
 }
 
 void assert_alloc(void)
 {
   zTensor t;
-  int shape[] = { 2, 3, 4 }, capacity[] = { 3, 5, 6 };
+  int size[] = { 2, 3, 4 }, capacity[] = { 3, 5, 6 };
   int idx[] = { 1, 2, 3 }, bad[] = { 2, 0, 0 };
 
-  t = zTensorAllocCapacity( 3, shape, capacity );
+  t = zTensorAllocCapacity( 3, size, capacity );
   zAssert( zTensorAllocCapacity,
     t && zTensorElemNum(t) == 24 && zTensorStride(t,2) == 1 && zTensorStride(t,1) == 6 && zTensorStride(t,0) == 30 &&
     zTensorRowNum(t) == 6 && zTensorAbsMax(t) == 0 );
@@ -77,29 +77,29 @@ static bool check_insdel(zTensor t, int axis, int pos, int n, bool ins, double v
       if( idx[axis] >= pos ) org[axis] += n;
     }
     if( *zTensorElemPtrNC( t, idx ) != val_at( t->rank, org ) ) return false;
-  } while( idx_next( t->rank, t->shape, idx ) );
+  } while( idx_next( t->rank, t->size, idx ) );
   return true;
 }
 
 void assert_insert_delete(void)
 {
   zTensor t;
-  int shape[] = { 3, 4, 5 }, capacity[] = { 6, 7, 8 };
+  int size[] = { 3, 4, 5 }, capacity[] = { 6, 7, 8 };
   int axis;
   bool result_ins = true, result_del = true, result_cap = true;
 
   for( axis=0; axis<3; axis++ ){
-    t = zTensorAllocCapacity( 3, shape, capacity );
+    t = zTensorAllocCapacity( 3, size, capacity );
     fill_idx( t );
-    if( !zTensorInsert( t, axis, 1, 2, -1 ) || t->shape[axis] != shape[axis] + 2 ||
+    if( !zTensorInsert( t, axis, 1, 2, -1 ) || t->size[axis] != size[axis] + 2 ||
         !check_insdel( t, axis, 1, 2, true, -1 ) ) result_ins = false;
-    if( zTensorInsert( t, axis, 0, 2, 0 ) || t->shape[axis] != shape[axis] + 2 ) result_cap = false;
+    if( zTensorInsert( t, axis, 0, 2, 0 ) || t->size[axis] != size[axis] + 2 ) result_cap = false;
     zTensorFree( t );
-    t = zTensorAllocCapacity( 3, shape, capacity );
+    t = zTensorAllocCapacity( 3, size, capacity );
     fill_idx( t );
-    if( !zTensorDelete( t, axis, 1, 2 ) || t->shape[axis] != shape[axis] - 2 ||
+    if( !zTensorDelete( t, axis, 1, 2 ) || t->size[axis] != size[axis] - 2 ||
         !check_insdel( t, axis, 1, 2, false, 0 ) ) result_del = false;
-    if( zTensorDelete( t, axis, 1, shape[axis] ) ) result_del = false;
+    if( zTensorDelete( t, axis, 1, size[axis] ) ) result_del = false;
     zTensorFree( t );
   }
   zAssert( zTensorInsert, result_ins );
@@ -110,17 +110,17 @@ void assert_insert_delete(void)
 void assert_reserve_shrink(void)
 {
   zTensor t, org;
-  int shape[] = { 3, 4, 5 };
+  int size[] = { 3, 4, 5 };
   int axis;
   bool result = true;
 
-  org = zTensorAlloc( 3, shape );
+  org = zTensorAlloc( 3, size );
   fill_idx( org );
   for( axis=0; axis<3; axis++ ){
     t = zTensorClone( org );
     if( !zTensorReserve( t, axis, 9 ) || t->capacity[axis] != 9 || !zTensorMatch( t, org ) ) result = false;
     if( !zTensorInsert( t, axis, 3, 4, 0 ) || !zTensorDelete( t, axis, 3, 4 ) || !zTensorMatch( t, org ) ) result = false;
-    if( !zTensorShrink( t ) || t->capacity[axis] != shape[axis] || !zTensorMatch( t, org ) ) result = false;
+    if( !zTensorShrink( t ) || t->capacity[axis] != size[axis] || !zTensorMatch( t, org ) ) result = false;
     zTensorFree( t );
   }
   zAssert( zTensorReserve + zTensorShrink, result );
@@ -131,23 +131,24 @@ void assert_view(void)
 {
   zTensor t;
   zTensorStruct v, w;
-  int shape[] = { 3, 4, 5 }, capacity[] = { 4, 6, 7 };
-  int vs[3], vst[3], ws[3], wst[3];
+  int size[] = { 3, 4, 5 }, capacity[] = { 4, 6, 7 };
   int idx[3], vidx[2];
   bool result_sel = true, result_slc = true;
   zMatStruct m;
   zVecStruct vec;
 
-  t = zTensorAllocCapacity( 3, shape, capacity );
+  t = zTensorAllocCapacity( 3, size, capacity );
   fill_idx( t );
-  zTensorSelect( t, 1, 2, &v, vs, vst );
+  zTensorInit( &v );
+  zTensorInit( &w );
+  zTensorSelect( t, 1, 2, &v );
   memset( idx, 0, sizeof(idx) );
   do{
     vidx[0] = idx[0]; vidx[1] = idx[2];
     if( idx[1] == 2 && *zTensorElemPtrNC( &v, vidx ) != val_at( 3, idx ) ) result_sel = false;
-  } while( idx_next( 3, shape, idx ) );
-  zAssert( zTensorSelect, result_sel && v.rank == 2 && v.shape[0] == 3 && v.shape[1] == 5 );
-  zTensorSlice( t, 2, 1, 3, &w, ws, wst );
+  } while( idx_next( 3, size, idx ) );
+  zAssert( zTensorSelect, result_sel && v.rank == 2 && v.size[0] == 3 && v.size[1] == 5 );
+  zTensorSlice( t, 2, 1, 3, &w );
   {
     int sidx[3], oidx[3];
 
@@ -155,16 +156,19 @@ void assert_view(void)
     do{
       oidx[0] = sidx[0]; oidx[1] = sidx[1]; oidx[2] = sidx[2] + 1;
       if( *zTensorElemPtrNC( &w, sidx ) != val_at( 3, oidx ) ) result_slc = false;
-    } while( idx_next( 3, ws, sidx ) );
+    } while( idx_next( 3, w.size, sidx ) );
   }
-  zAssert( zTensorSlice, result_slc && w.shape[2] == 3 && zTensorElemNum(&w) == 36 );
+  zAssert( zTensorSlice, result_slc && w.size[2] == 3 && zTensorElemNum(&w) == 36 );
   /* matrix view of a selected tensor with a gap in each row */
-  zTensorSelect( t, 0, 1, &v, vs, vst );
+  zTensorSelect( t, 0, 1, &v );
   zTensorToMat( &v, &m );
   zAssert( zTensorToMat, zMatRowSizeNC(&m) == 4 && zMatColSizeNC(&m) == 5 && zMatElemNC(&m,2,3) == 20304 );
-  zTensorSelect( &v, 0, 2, &w, ws, wst );
+  zTensorSelect( &v, 0, 2, &w );
   zTensorToVec( &w, &vec );
   zAssert( zTensorToVec, zVecSizeNC(&vec) == 5 && zVecElemNC(&vec,3) == 20304 );
+  zAssert( zTensorSelect (invalid range), !zTensorSelect( t, 0, 3, &w ) && w.mode == ZEDA_ARRAY_NONE && !w.size );
+  zTensorDestroy( &v );
+  zTensorDestroy( &w );
   zTensorFree( t );
 }
 
@@ -172,12 +176,11 @@ void assert_arith(void)
 {
   zTensor t1, t2, t3, t4;
   zTensorStruct v1, v2;
-  int s1[3], st1[3], s2[3], st2[3];
-  int shape[] = { 2, 3, 4 }, capacity[] = { 3, 3, 7 };
+  int size[] = { 2, 3, 4 }, capacity[] = { 3, 3, 7 };
 
-  t1 = zTensorAllocCapacity( 3, shape, capacity );
-  t2 = zTensorAlloc( 3, shape );
-  t3 = zTensorAlloc( 3, shape );
+  t1 = zTensorAllocCapacity( 3, size, capacity );
+  t2 = zTensorAlloc( 3, size );
+  t3 = zTensorAlloc( 3, size );
   zTensorRandUniform( t1, -1, 1 );
   zTensorRandUniform( t2, -1, 1 );
   zTensorAdd( t1, t2, t3 );
@@ -193,63 +196,62 @@ void assert_arith(void)
   zTensorSetAll( t2, 1 );
   zAssert( zTensorMulElem + zTensorDot, zIsTol( zTensorDot( t3, t2 ) - zTensorSqrSum( t1 ), TOL ) );
   /* views with different strides */
-  zTensorSlice( t1, 2, 1, 2, &v1, s1, st1 );
+  zTensorInit( &v1 );
+  zTensorInit( &v2 );
+  zTensorSlice( t1, 2, 1, 2, &v1 );
   t4 = zTensorClone( &v1 );
-  zTensorSlice( t3, 2, 2, 2, &v2, s2, st2 );
+  zTensorSlice( t3, 2, 2, 2, &v2 );
   zTensorCopy( &v1, &v2 );
   zAssert( zTensorCopy (view), zTensorMatch( &v2, t4 ) && zTensorCopy( t1, t4 ) == NULL );
+  zTensorDestroy( &v1 );
+  zTensorDestroy( &v2 );
   zTensorFree( t1 );
   zTensorFree( t2 );
   zTensorFree( t3 );
   zTensorFree( t4 );
 }
 
-/* layouts of tensors of shape (3, 4, 2, 5) with various strides. */
+/* layouts of tensors of sizes (3, 4, 2, 5) with various strides. */
 #define LAYOUT_NUM 7
 
 typedef struct{
   zTensor holder;      /* allocated tensor */
   zTensorStruct view;  /* tensor to be tested */
-  int shape[5], stride[5];
 } layout_t;
 
 static void layout_make(layout_t *l, int k)
 {
-  int shape[] = { 3, 4, 2, 5 };
+  int size[] = { 3, 4, 2, 5 };
   int cap0[] = { 6, 4, 2, 5 };    /* contiguous */
   int cap1[] = { 3, 6, 2, 5 };    /* the last two axes are contiguous */
   int cap3[] = { 3, 4, 2, 7 };    /* only the last axis is contiguous */
-  int shape5[] = { 3, 4, 2, 5, 3 };
-  int shape_s[] = { 3, 4, 4, 5 };
-  int i;
+  int size5[] = { 3, 4, 2, 5, 3 };
+  int size_s[] = { 3, 4, 4, 5 };
 
+  zTensorInit( &l->view );
   switch( k ){
-  case 0: l->holder = zTensorAlloc( 4, shape ); break;
-  case 1: l->holder = zTensorAllocCapacity( 4, shape, cap0 ); break;
-  case 2: l->holder = zTensorAllocCapacity( 4, shape, cap1 ); break;
-  case 3: l->holder = zTensorAllocCapacity( 4, shape, cap3 ); break;
+  case 0: l->holder = zTensorAlloc( 4, size ); break;
+  case 1: l->holder = zTensorAllocCapacity( 4, size, cap0 ); break;
+  case 2: l->holder = zTensorAllocCapacity( 4, size, cap1 ); break;
+  case 3: l->holder = zTensorAllocCapacity( 4, size, cap3 ); break;
   case 4: /* uniform but non-unit stride */
-    l->holder = zTensorAlloc( 5, shape5 );
-    zTensorSelect( l->holder, 4, 1, &l->view, l->shape, l->stride );
+    l->holder = zTensorAlloc( 5, size5 );
+    zTensorSelect( l->holder, 4, 1, &l->view );
     return;
   case 5: /* a slice along the third axis */
-    l->holder = zTensorAlloc( 4, shape_s );
-    zTensorSlice( l->holder, 2, 1, 2, &l->view, l->shape, l->stride );
+    l->holder = zTensorAlloc( 4, size_s );
+    zTensorSlice( l->holder, 2, 1, 2, &l->view );
     return;
   case 6: /* every other element along the fourth axis, laid with a uniform stride as a whole */
-    shape5[3] = 10;
-    l->holder = zTensorAlloc( 5, shape5 );
-    zTensorSelect( l->holder, 4, 2, &l->view, l->shape, l->stride );
-    l->shape[3] = 5;
-    l->stride[3] *= 2;
+    size5[3] = 10;
+    l->holder = zTensorAlloc( 5, size5 );
+    zTensorSelect( l->holder, 4, 2, &l->view );
+    l->view.size[3] = l->view.capacity[3] = 5;
+    l->view.stride[3] *= 2;
     return;
   default: return;
   }
-  for( i=0; i<4; i++ ){
-    l->shape[i] = l->holder->shape[i];
-    l->stride[i] = l->holder->stride[i];
-  }
-  zTensorAssign( &l->view, 4, l->shape, l->stride, l->holder->buf );
+  zTensorAssign( &l->view, 4, l->holder->size, l->holder->stride, l->holder->buf );
 }
 
 /* check elements of a tensor by a reference function of the index. */
@@ -260,7 +262,7 @@ static bool check_elem(const zTensorStruct *t, double (* f)(const int *, void *)
   memset( idx, 0, sizeof(idx) );
   do{
     if( *zTensorElemPtrNC( t, idx ) != f( idx, arg ) ) return false;
-  } while( idx_next( t->rank, t->shape, idx ) );
+  } while( idx_next( t->rank, t->size, idx ) );
   return true;
 }
 
@@ -278,7 +280,7 @@ static double ref_dot(const zTensorStruct *t1, const zTensorStruct *t2)
   memset( idx, 0, sizeof(idx) );
   do{
     d += *zTensorElemPtrNC( t1, idx ) * *zTensorElemPtrNC( t2, idx );
-  } while( idx_next( t1->rank, t1->shape, idx ) );
+  } while( idx_next( t1->rank, t1->size, idx ) );
   return d;
 }
 
@@ -360,6 +362,9 @@ void assert_layout(void)
     if( m != n - zTensorElemNum( &la[a].view ) ) result_set = false;
   }
   for( a=0; a<LAYOUT_NUM; a++ ){
+    zTensorDestroy( &la[a].view );
+    zTensorDestroy( &lb[a].view );
+    zTensorDestroy( &lc[a].view );
     zTensorFree( la[a].holder );
     zTensorFree( lb[a].holder );
     zTensorFree( lc[a].holder );
@@ -378,13 +383,13 @@ void assert_layout(void)
 void assert_io(void)
 {
   zTensor t, t2, t3;
-  int shape[] = { 2, 3, 4 }, capacity[] = { 3, 5, 6 };
+  int size[] = { 2, 3, 4 }, capacity[] = { 3, 5, 6 };
   FILE *fp;
   ZTK ztk;
   zBinFile bf;
   bool result;
 
-  t = zTensorAllocCapacity( 3, shape, capacity );
+  t = zTensorAllocCapacity( 3, size, capacity );
   zTensorRandUniform( t, -10, 10 );
   /* text */
   fp = fopen( "tensor_test.ztk", "w" );
@@ -419,7 +424,7 @@ void assert_io(void)
       zBinFileOpen( &bf, "tensor_test.zbd", "r" );
       zBinFileHeaderFRead( &bf );
       t2 = zTensorFReadZBD( &bf );
-      t3 = zTensorAllocCapacity( 3, shape, capacity );
+      t3 = zTensorAllocCapacity( 3, size, capacity );
       if( !t2 || !zTensorMatch( t, t2 ) || !zTensorCopyFReadZBD( &bf, t3 ) || !zTensorMatch( t, t3 ) ) result = false;
       zBinFileClose( &bf );
       zTensorFree( t2 );
@@ -438,37 +443,39 @@ void assert_ring(void)
   zTensorRing ring;
   zTensor t;
   zTensorStruct v;
-  int shape[] = { 2, 3 }, capacity[] = { 4, 3 }, vs[2], vst[2];
+  int size[] = { 2, 3 }, capacity[] = { 4, 3 };
   int i;
   bool result = true;
 
-  zTensorRingAlloc( &ring, 4, 2, shape, capacity );
-  t = zTensorAlloc( 2, shape );
+  zTensorInit( &v );
+  zTensorRingAlloc( &ring, 4, 2, size, capacity );
+  t = zTensorAlloc( 2, size );
   for( i=0; i<6; i++ ){
     zTensorSetAll( t, i );
     zTensorRingPush( &ring, t );
   }
   for( i=0; i<4; i++ ){
-    zTensorRingGet( &ring, i, &v, vs, vst );
+    zTensorRingGet( &ring, i, &v );
     if( zTensorElem2NC(&v,1,2) != 5 - i ) result = false;
   }
-  zAssert( zTensorRingPush + zTensorRingGet, result && zTensorRingGet( &ring, 4, &v, vs, vst ) == NULL );
+  zAssert( zTensorRingPush + zTensorRingGet, result && zTensorRingGet( &ring, 4, &v ) == NULL );
   result = zTensorRingInsert( &ring, 0, 1, 2, -1 );
-  zTensorRingGet( &ring, 1, &v, vs, vst );
-  zAssert( zTensorRingInsert, result && v.shape[0] == 4 && zTensorElem2NC(&v,0,0) == 4 &&
+  zTensorRingGet( &ring, 1, &v );
+  zAssert( zTensorRingInsert, result && v.size[0] == 4 && zTensorElem2NC(&v,0,0) == 4 &&
     zTensorElem2NC(&v,1,2) == -1 && zTensorElem2NC(&v,3,1) == 4 && !zTensorRingInsert( &ring, 0, 0, 1, 0 ) );
   zTensorRingDelete( &ring, 0, 1, 2 );
   result = zTensorRingResize( &ring, 2 );
   for( i=0; i<2; i++ ){
-    zTensorRingGet( &ring, i, &v, vs, vst );
+    zTensorRingGet( &ring, i, &v );
     if( zTensorElem2NC(&v,1,2) != 5 - i ) result = false;
   }
   zTensorRingResize( &ring, 5 );
-  zTensorRingGet( &ring, 1, &v, vs, vst );
+  zTensorRingGet( &ring, 1, &v );
   if( zTensorElem2NC(&v,0,0) != 4 ) result = false;
-  zTensorRingGet( &ring, 2, &v, vs, vst );
+  zTensorRingGet( &ring, 2, &v );
   if( zTensorElem2NC(&v,0,0) != 0 ) result = false;
   zAssert( zTensorRingResize, result && zTensorRingLen(&ring) == 5 );
+  zTensorDestroy( &v );
   zTensorFree( t );
   zTensorRingFree( &ring );
 }

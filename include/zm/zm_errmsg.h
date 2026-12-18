@@ -150,13 +150,7 @@
 
 #define ZM_ERR_OSCIL_INVALID_TERM          "invalid natural term of the oscillator"
 
-#define ZM_ERR_TENSOR_INVALID_RANK         "invalid rank %d"
-#define ZM_ERR_TENSOR_INVALID_SIZE         "invalid size %d of axis %d"
-#define ZM_ERR_TENSOR_INVALID_AXIS         "invalid axis %d for a tensor of rank %d"
-#define ZM_ERR_TENSOR_INVALID_RANGE        "invalid range [%d,%d) along axis %d of size %d"
-#define ZM_ERR_TENSOR_SHAPE_MISMATCH       "shape mismatch of tensors"
-#define ZM_ERR_TENSOR_VIEW                 "cannot change the size of a view"
-#define ZM_ERR_TENSOR_CAPACITY             "capacity %d of axis %d is not enough for size %d"
+#define ZM_ERR_TENSOR_SIZE_MISMATCH        "size mismatch of tensors"
 #define ZM_ERR_TENSOR_INVALID_TYPE         "unsupported type %d of elements"
 #define ZM_ERR_TENSOR_READ                 "failed to read a tensor"
 #define ZM_ERR_TENSOR_WRITE                "failed to write a tensor"
