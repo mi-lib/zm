@@ -736,9 +736,34 @@ static zVec _zOptDMVecCG(zOptDM *opt, const zVec var, zVec d, void *util)
 
 /* constructor and destructor */
 
+/* initialize a solver based on descent method to be empty. */
+zOptDM *zOptDMInit(zOptDM *opt)
+{
+  opt->eval = NULL;
+  opt->grad = NULL;
+  opt->hess = NULL;
+  opt->eps_min = ZM_OPT_DM_EPS;
+  opt->tol_grad = ZM_OPT_DM_GRAD_MIN;
+  opt->lm_damp_coeff = ZM_OPT_DM_LM_DEFAULT_DAMP_COEFF;
+  opt->_grad = NULL;
+  opt->_hess = NULL;
+  opt->_vec = NULL;
+  opt->_step = NULL;
+  opt->_damp = NULL;
+  opt->_update_h = NULL;
+  opt->_scale = opt->_xscale = opt->_g0 = opt->_dec0 = 0;
+  opt->_to_start = false;
+  opt->_x = opt->_d = opt->_g = opt->_p = opt->_q = opt->_r = NULL;
+  opt->_h = opt->_hw = NULL;
+  opt->_idx = NULL;
+  opt->_b = opt->_df = opt->_cf = 0;
+  return opt;
+}
+
 /* create an unconstrained nonlinear optimization solver based on descent method. */
 zOptDM *zOptDMCreate(zOptDM *opt, int dim, double (* eval)(const zVec,void*), zVec (* grad)(const zVec,zVec,void*), zMat (* hess)(const zVec,zMat,void*))
 {
+  zOptDMInit( opt );
   if( !( opt->eval = eval ) ){
     ZRUNERROR( ZM_ERR_OPT_NOEVALUATOR );
     return NULL;

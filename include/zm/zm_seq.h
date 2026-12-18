@@ -12,13 +12,35 @@
 
 /*! \struct zSeq
  * \brief a sequence of vectors with intervals.
+ *
+ * In C++, the constructor initializes a sequence, and the destructor frees it (see zSeqInit() and
+ * zSeqFree()). A sequence can be neither copied nor moved. The methods return the same with the
+ * corresponding functions, where fscan() and scanFile() free the previous vectors in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zSeqData ){
   double dt;
   zVec v;
 };
 
+#ifdef __cplusplus
+ZEDA_DEF_LIST_CLASS( _zSeqList, zSeqCell, zSeqData );
+struct zSeq : public _zSeqList {
+  zSeq();
+  zSeq(const zSeq &) = delete;
+  zSeq &operator=(const zSeq &) = delete;
+  ~zSeq();
+  void _free();
+  zSeqCell *enqueue(zVec v, double dt);
+  zSeqCell *dequeue();
+  zSeqCell *jump(int step);
+  bool scanFile(const char filename[]);
+  zSeq *fscan(FILE *fp);
+  bool printFile(const char filename[]) const;
+  void fprint(FILE *fp=stdout) const;
+};
+#else
 ZEDA_DEF_LIST_CLASS( zSeq, zSeqCell, zSeqData );
+#endif /* __cplusplus */
 
 __BEGIN_DECLS
 
@@ -49,6 +71,8 @@ __ZM_EXPORT void zSeqFree(zSeq *seq);
  *
  * zSeqEnqueue() enqueues a new vector at the tail of \a seq,
  * while zSeqDequeue() dequeues the vector at the head of \a seq.
+ * \a v enqueued is freed by zSeqFree(), and the cell dequeued has to
+ * be freed by zSeqCellFree().
  * These two functions do not modify the cursor.
  * \return
  * zSeqEnqueue() and zSeqDequeue() return a pointer to \a v,
@@ -97,14 +121,33 @@ __ZM_EXPORT zSeqCell *zSeqJump(zSeq *seq, int step);
  * values.
  */
 #define ZSEQ_SUFFIX "zvs"
-__ZM_EXPORT bool zSeqScanFile(zSeq *seq, char filename[]);
+__ZM_EXPORT bool zSeqScanFile(zSeq *seq, const char filename[]);
 __ZM_EXPORT zSeq *zSeqFScan(FILE *fp, zSeq *seq);
 #define zSeqScan(s)  zSeqFScan( stdin, (s) )
 
-__ZM_EXPORT bool zSeqPrintFile(zSeq *seq, char filename[]);
+__ZM_EXPORT bool zSeqPrintFile(zSeq *seq, const char filename[]);
 __ZM_EXPORT void zSeqFPrint(FILE *fp, zSeq *seq);
 #define zSeqPrint(s) zSeqFPrint( stdout, (s) )
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zSeq::zSeq(){ zSeqInit( this ); }
+inline zSeq::~zSeq(){ zSeqFree( this ); }
+inline void zSeq::_free(){ zSeqFree( this ); }
+inline zSeqCell *zSeq::enqueue(zVec v, double dt){ return zSeqEnqueue( this, v, dt ); }
+inline zSeqCell *zSeq::dequeue(){ return zSeqDequeue( this ); }
+inline zSeqCell *zSeq::jump(int step){ return zSeqJump( this, step ); }
+inline bool zSeq::scanFile(const char filename[]){
+  zSeqFree( this );
+  return zSeqScanFile( this, filename );
+}
+inline zSeq *zSeq::fscan(FILE *fp){
+  zSeqFree( this );
+  return zSeqFScan( fp, this );
+}
+inline bool zSeq::printFile(const char filename[]) const { return zSeqPrintFile( const_cast<zSeq*>(this), filename ); }
+inline void zSeq::fprint(FILE *fp) const { zSeqFPrint( fp, const_cast<zSeq*>(this) ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_SEQ_H__ */

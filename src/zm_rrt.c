@@ -77,7 +77,7 @@ static zVec _zRRTExtendFuncDefault(zVec vfrom, zVec vto, double eps, zVec v, voi
 }
 
 /* default (dummy) collision-check function. */
-static bool _zRRTCheckCollisionFuncDefault(zVec v, void *dummy){ return true; }
+static bool _zRRTCheckCollisionFuncDefault(zVec v, void *dummy){ return false; }
 
 /* default (dummy) goal-check function. */
 static bool _zRRTCheckGoalFuncDefault(zVec v, void *dummy){ return true; }

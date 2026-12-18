@@ -8,6 +8,14 @@
 
 #include <zm/zm_stat.h>
 
+/* initialize a histogram. */
+zHistogram *zHistogramInit(zHistogram *histogram)
+{
+  histogram->min = histogram->max = 0;
+  histogram->bin = NULL;
+  return histogram;
+}
+
 /* allocate bin of a histogram. */
 zHistogram *zHistogramAllocBin(zHistogram *histogram, double min, double max, size_t num)
 {
@@ -25,6 +33,7 @@ zHistogram *zHistogramAllocBin(zHistogram *histogram, double min, double max, si
 void zHistogramDestroy(zHistogram *histogram)
 {
   zIndexFree( histogram->bin );
+  zHistogramInit( histogram );
 }
 
 /* vote a data and increment bin of a histogram. */
@@ -60,26 +69,27 @@ zHistogram *zHistogramCreateAuto(zHistogram *histogram, const double data[], siz
 }
 
 /* minimum value of the range of a bin. */
-double zHistogramBinMin(zHistogram *histogram, int i)
+double zHistogramBinMin(const zHistogram *histogram, int i)
 {
   i = zLimit( i, 0, zIndexSizeNC(histogram->bin)-1 );
   return histogram->min + ( histogram->max - histogram->min ) * (double)i/zIndexSizeNC(histogram->bin);
 }
 
 /* maximum value of the range of a bin. */
-double zHistogramBinMax(zHistogram *histogram, int i)
+double zHistogramBinMax(const zHistogram *histogram, int i)
 {
-  return zHistogramBinMin( histogram, i+1 );
+  i = zLimit( i, 0, zIndexSizeNC(histogram->bin)-1 );
+  return histogram->min + ( histogram->max - histogram->min ) * (double)(i+1)/zIndexSizeNC(histogram->bin);
 }
 
 /* middle value of the range of a bin. */
-double zHistogramBinMid(zHistogram *histogram, int i)
+double zHistogramBinMid(const zHistogram *histogram, int i)
 {
   return 0.5 * ( zHistogramBinMax(histogram,i) + zHistogramBinMin(histogram,i) );
 }
 
 /* print out a histogram to a file. */
-void zHistogramFPrint(FILE *fp, zHistogram *histogram)
+void zHistogramFPrint(FILE *fp, const zHistogram *histogram)
 {
   int i;
 

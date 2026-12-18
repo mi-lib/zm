@@ -158,28 +158,22 @@ zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
   gng->_vm = zVecAlloc( dim );
   if( !gng->_v || !gng->_vm ){
     ZALLOCERROR();
-    zVecFree( gng->_v );
-    zVecFree( gng->_vm );
-    return NULL;
+    goto ZGNG_INIT_ERROR;
   }
   /* first two units */
   gng->sampler( gng->_v, util );
-  if( !( unit1 = _zGNGUnitAlloc( gng->_v ) ) ) goto ZGNG_INIT1_ERROR;
+  if( !( unit1 = _zGNGUnitAlloc( gng->_v ) ) ) goto ZGNG_INIT_ERROR;
+  zListInsertHead( &gng->unitlist, unit1 );
   do{
     gng->sampler( gng->_v, util );
   } while( zVecEqual( gng->_v, unit1->data.v, zTOL ) );
-  if( !( unit2 = _zGNGUnitAlloc( gng->_v ) ) ) goto ZGNG_INIT2_ERROR;
-  zListInsertHead( &gng->unitlist, unit1 );
+  if( !( unit2 = _zGNGUnitAlloc( gng->_v ) ) ) goto ZGNG_INIT_ERROR;
   zListInsertHead( &gng->unitlist, unit2 );
-  if( !_zGNGConnect( gng, unit1, unit2 ) ) goto ZGNG_INIT2_ERROR;
+  if( !_zGNGConnect( gng, unit1, unit2 ) ) goto ZGNG_INIT_ERROR;
   return gng;
 
- ZGNG_INIT2_ERROR:
-  _zGNGUnitDestroy( unit2 );
- ZGNG_INIT1_ERROR:
-  _zGNGUnitDestroy( unit1 );
-  zVecFree( gng->_v );
-  zVecFree( gng->_vm );
+ ZGNG_INIT_ERROR:
+  zGNGDestroy( gng );
   return NULL;
 }
 
@@ -187,12 +181,22 @@ zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
 bool zGNGDestroy(zGNG *gng)
 {
   zGNGEdge *ec;
+  zGNGUnit *uc;
+  bool ret = true;
 
   while( !zListIsEmpty( &gng->edgelist ) ){
     ec = zListHead(&gng->edgelist);
     _zGNGPurgeEdge( gng, ec );
   }
-  return true;
+  /* units without edges, which remain only if the initialization fails */
+  while( !zListIsEmpty( &gng->unitlist ) ){
+    zListDeleteHead( &gng->unitlist, &uc );
+    if( !_zGNGUnitDestroy( uc ) ) ret = false;
+  }
+  zVecFree( gng->_v );
+  zVecFree( gng->_vm );
+  gng->_v = gng->_vm = NULL;
+  return ret;
 }
 
 static void _zGNGFindProximity2(zGNG *gng, zVec v, zGNGUnit **unit1, zGNGUnit **unit2)
@@ -311,7 +315,7 @@ bool zGNGUpdate(zGNG *gng, void *util)
 /* for debug */
 
 /* print out data of Growing Neural Gas. */
-void zGNGFPrint(FILE *fp, zGNG *gng)
+void zGNGFPrint(FILE *fp, const zGNG *gng)
 {
   zGNGUnit *uc;
   zGNGEdge *ec;
@@ -327,7 +331,7 @@ void zGNGFPrint(FILE *fp, zGNG *gng)
 }
 
 /* output edges of Growing Neural Gas. */
-void zGNGFWrite(FILE *fp, zGNG *gng)
+void zGNGFWrite(FILE *fp, const zGNG *gng)
 {
   zGNGEdge *ec;
 

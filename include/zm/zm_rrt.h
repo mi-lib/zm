@@ -32,6 +32,13 @@ ZEDA_DEF_LIST_CLASS( zRRTList, zRRTListCell, zRRTNode );
 
 /*! \struct zRRT
  * \brief data structure for RRT family.
+ *
+ * In C++, zRRT(min, max, eps, distance, extend, chk_collision, chk_goal) initializes the data structure
+ * (see zRRTInit()), and the destructor destroys the trees. It throws std::invalid_argument if \a min or
+ * \a max is the null pointer, their sizes differ, or \a eps is not positive. \a min and \a max are not
+ * copied, so that they have to be kept while the data structure is used. The data structure can be
+ * neither copied nor moved. The methods return the same with the corresponding functions, where init()
+ * destroys the previous trees in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zRRT ){
   zRRTList slist; /*!< RRT from start node */
@@ -46,6 +53,24 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zRRT ){
   bool (* _check_collision)(zVec,void*); /* collision-check function */
   bool (* _check_goal)(zVec,void*); /* goal-check function */
   /*! \endcond */
+#ifdef __cplusplus
+  zRRT() : min{NULL}, max{NULL}, eps{0}, _distance{NULL}, _extend{NULL}, _check_collision{NULL}, _check_goal{NULL} {}
+  zRRT(zVec _min, zVec _max, double _eps, double (* distance)(zVec,zVec,void*)=NULL, zVec (* extend)(zVec,zVec,double,zVec,void*)=NULL, bool (* chk_collision)(zVec,void*)=NULL, bool (* chk_goal)(zVec,void*)=NULL);
+  zRRT(const zRRT &) = delete;
+  zRRT &operator=(const zRRT &) = delete;
+  ~zRRT();
+  void init(zVec _min, zVec _max, double _eps, double (* distance)(zVec,zVec,void*)=NULL, zVec (* extend)(zVec,zVec,double,zVec,void*)=NULL, bool (* chk_collision)(zVec,void*)=NULL, bool (* chk_goal)(zVec,void*)=NULL);
+  void destroy();
+  void setDistanceFunc(double (* distance)(zVec,zVec,void*));
+  void setExtendFunc(zVec (* extend)(zVec,zVec,double,zVec,void*));
+  void setCheckCollisionFunc(bool (* chk_collision)(zVec,void*));
+  void setCheckGoalFunc(bool (* chk_goal)(zVec,void*));
+  bool findPath(zVec start, int iter, void *util, zVecList *path, double *cost);
+  bool findPathOpt(zVec start, int iter, void *util, zVecList *path, double *cost);
+  bool findPathDual(zVec start, zVec goal, int iter, void *util, zVecList *path, double *cost);
+  bool shortcutPath(void *util, zVecList *path, double *cost);
+  bool escape(zVec start, int iter, void *util, zVec goal);
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -98,5 +123,28 @@ __ZM_EXPORT bool zRRTEscape(zRRT *rrt, zVec start, int iter, void *util, zVec go
 /*! \} */
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zRRT::zRRT(zVec _min, zVec _max, double _eps, double (* distance)(zVec,zVec,void*), zVec (* extend)(zVec,zVec,double,zVec,void*), bool (* chk_collision)(zVec,void*), bool (* chk_goal)(zVec,void*)) : zRRT(){
+  if( !_min || !_max || !zVecSizeEqual( _min, _max ) ) throw std::invalid_argument( "zRRT: invalid bounds" );
+  if( !( _eps > 0 ) ) throw std::invalid_argument( "zRRT: invalid delta length" );
+  zRRTInit( this, _min, _max, _eps, distance, extend, chk_collision, chk_goal );
+}
+inline zRRT::~zRRT(){ zRRTDestroy( this ); }
+inline void zRRT::init(zVec _min, zVec _max, double _eps, double (* distance)(zVec,zVec,void*), zVec (* extend)(zVec,zVec,double,zVec,void*), bool (* chk_collision)(zVec,void*), bool (* chk_goal)(zVec,void*)){
+  zRRTDestroy( this );
+  zRRTInit( this, _min, _max, _eps, distance, extend, chk_collision, chk_goal );
+}
+inline void zRRT::destroy(){ zRRTDestroy( this ); }
+inline void zRRT::setDistanceFunc(double (* distance)(zVec,zVec,void*)){ zRRTSetDistanceFunc( this, distance ); }
+inline void zRRT::setExtendFunc(zVec (* extend)(zVec,zVec,double,zVec,void*)){ zRRTSetExtendFunc( this, extend ); }
+inline void zRRT::setCheckCollisionFunc(bool (* chk_collision)(zVec,void*)){ zRRTSetCheckCollisionFunc( this, chk_collision ); }
+inline void zRRT::setCheckGoalFunc(bool (* chk_goal)(zVec,void*)){ zRRTSetCheckGoalFunc( this, chk_goal ); }
+inline bool zRRT::findPath(zVec start, int iter, void *util, zVecList *path, double *cost){ return zRRTFindPath( this, start, iter, util, path, cost ); }
+inline bool zRRT::findPathOpt(zVec start, int iter, void *util, zVecList *path, double *cost){ return zRRTFindPathOpt( this, start, iter, util, path, cost ); }
+inline bool zRRT::findPathDual(zVec start, zVec goal, int iter, void *util, zVecList *path, double *cost){ return zRRTFindPathDual( this, start, goal, iter, util, path, cost ); }
+inline bool zRRT::shortcutPath(void *util, zVecList *path, double *cost){ return zRRTShortcutPath( this, util, path, cost ); }
+inline bool zRRT::escape(zVec start, int iter, void *util, zVec goal){ return zRRTEscape( this, start, iter, util, goal ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_RRT_H__ */

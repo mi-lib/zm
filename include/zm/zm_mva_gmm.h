@@ -45,11 +45,34 @@ ZEDA_DEF_LIST_CLASS( zGMMList, zGMMListCell, zGMMUnit );
 
 /*! \struct zGMM
  * \brief Gaussian mixture model class.
+ *
+ * In C++, zGMM(k, size) initializes a Gaussian mixture model of \a k Gaussians on \a size-dimensional
+ * vectors (see zGMMInit()), and the destructor destroys it. It throws std::invalid_argument if \a k or
+ * \a size is not positive, and std::bad_alloc if it fails to allocate memory. A model can be neither
+ * copied nor moved. The methods return the same with the corresponding functions, where init() destroys
+ * the previous model in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGMM ){
   zGMMList glist; /*!< list of Gaussian models */
   zVecClusterMethod method; /*!< methods for clustering */
   double log_likelihood; /*!< log-likelihood */
+#ifdef __cplusplus
+  zGMM();
+  zGMM(int k, int size);
+  zGMM(const zGMM &) = delete;
+  zGMM &operator=(const zGMM &) = delete;
+  ~zGMM();
+  zGMM *init(int k, int size);
+  void destroy();
+  bool setErrorFunc(int error_size, zVec (* error_fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util);
+  bool setDistFunc(double (* dist_fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util);
+  bool setCoreFunc(int core_size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util);
+  bool setLoadedMeanFunc(zVec (* lm_fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util);
+  bool setMethodLS(void *util);
+  zGMM *createEM(const zVecList *points);
+  double aic() const;
+  double bic(const zVecAddrList *sample) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -83,5 +106,27 @@ __ZM_EXPORT double zGMMAIC(const zGMM *gmm);
 __ZM_EXPORT double zGMMBIC(const zGMM *gmm, const zVecAddrList *sample);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zGMM::zGMM() : log_likelihood{-HUGE_VAL} { zVecClusterMethodInit( &method ); }
+inline zGMM::zGMM(int k, int size) : zGMM(){
+  if( k < 1 || size < 1 ) throw std::invalid_argument( "zGMM: invalid number of Gaussians or size" );
+  if( !zGMMInit( this, k, size ) ) throw std::bad_alloc();
+}
+inline zGMM::~zGMM(){ zGMMDestroy( this ); }
+inline zGMM *zGMM::init(int k, int size){
+  zGMMDestroy( this );
+  return zGMMInit( this, k, size );
+}
+inline void zGMM::destroy(){ zGMMDestroy( this ); }
+inline bool zGMM::setErrorFunc(int error_size, zVec (* error_fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util){ return zGMMSetErrorFunc( this, error_size, error_fp, util ); }
+inline bool zGMM::setDistFunc(double (* dist_fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util){ return zGMMSetDistFunc( this, dist_fp, util ); }
+inline bool zGMM::setCoreFunc(int core_size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util){ return zGMMSetCoreFunc( this, core_size, core_fp, util ); }
+inline bool zGMM::setLoadedMeanFunc(zVec (* lm_fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util){ return zGMMSetLoadedMeanFunc( this, lm_fp, util ); }
+inline bool zGMM::setMethodLS(void *util){ return zGMMSetMethodLS( this, util ); }
+inline zGMM *zGMM::createEM(const zVecList *points){ return zGMMCreateEM( this, points ); }
+inline double zGMM::aic() const { return zGMMAIC( this ); }
+inline double zGMM::bic(const zVecAddrList *sample) const { return zGMMBIC( this, sample ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_MVA_GMM__ */

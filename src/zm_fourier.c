@@ -28,7 +28,7 @@ void zFourierFree(zFourier *f)
 }
 
 /* value of a Fourier series. */
-double zFourierVal(zFourier *f, double t)
+double zFourierVal(const zFourier *f, double t)
 {
   int i;
   double s, c, val = 0;
@@ -41,7 +41,7 @@ double zFourierVal(zFourier *f, double t)
 }
 
 /* velocity of a Fourier series. */
-double zFourierVel(zFourier *f, double t)
+double zFourierVel(const zFourier *f, double t)
 {
   int i;
   double s, c, val = 0;
@@ -54,7 +54,7 @@ double zFourierVel(zFourier *f, double t)
 }
 
 /* acceleration of a Fourier series. */
-double zFourierAcc(zFourier *f, double t)
+double zFourierAcc(const zFourier *f, double t)
 {
   int i;
   double s, c, val = 0;
@@ -67,7 +67,7 @@ double zFourierAcc(zFourier *f, double t)
 }
 
 /* print out coefficients of a Fourier series. */
-void zFourierFPrint(FILE *fp, zFourier *fourier)
+void zFourierFPrint(FILE *fp, const zFourier *fourier)
 {
   int i;
 

@@ -24,6 +24,12 @@
  * 1. Levenberg-Marquardt's method,
  * 2. Newton-Raphson's method, and
  * 3. Broyden's method.
+  *
+ * In C++, zNLE(nv, ne, f, jac) creates a solver of \a ne equations on \a nv variables (see
+ * zNLECreate()), and the destructor destroys it. It throws std::invalid_argument if \a nv or \a ne is
+ * not positive or \a f is the null pointer, and std::bad_alloc if it fails to allocate memory. A
+ * solver can be neither copied nor moved. The methods return the same with the corresponding
+ * functions, where create() destroys the previous solver in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNLE ){
   zVec (*f)(const zVec,zVec,void*);
@@ -42,6 +48,21 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNLE ){
   zMat _j;
   zOptDM _opt;
   /*! \endcond */
+#ifdef __cplusplus
+  zNLE();
+  zNLE(int nv, int ne, zVec (* fp)(const zVec,zVec,void*), zMat (* jacfp)(const zVec,zMat,void*)=NULL);
+  zNLE(const zNLE &) = delete;
+  zNLE &operator=(const zNLE &) = delete;
+  ~zNLE();
+  zNLE *create(int nv, int ne, zVec (* fp)(const zVec,zVec,void*), zMat (* jacfp)(const zVec,zMat,void*)=NULL);
+  void destroy();
+  zNLE *assignLM(const char *dampmethod=NULL, const char *stepmethod=NULL, double scale=0);
+  zNLE *assignNR();
+  zNLE *assignBroyden();
+  void setNRDampCoeff(double coeff);
+  void setEPSMin(double e);
+  int solve(zVec var, void *_util, double tol_step, double tol_err, int iter, double *err=NULL);
+#endif /* __cplusplus */
 };
 
 /*! \brief default coefficient of the damping of Newton-Raphson's method and Broyden's method.
@@ -91,6 +112,15 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNLE ){
 #define zNLESetNRDampCoeff(nle,coeff) ( (nle)->nr_damp_coeff = (coeff) )
 
 __BEGIN_DECLS
+
+/*! \brief initialize a solver of nonlinear equations to be empty.
+ *
+ * zNLEInit() initializes a solver \a nle so that zNLEDestroy() can be applied to it.
+ * zNLECreate() initializes \a nle in advance in the same way.
+ * \return
+ * zNLEInit() returns a pointer \a nle.
+ */
+__ZM_EXPORT zNLE *zNLEInit(zNLE *nle);
 
 /*! \brief create a simultaneous nonlinear equations solver.
  *
@@ -177,6 +207,27 @@ __ZM_EXPORT zNLE *zNLEAssignBroyden(zNLE *nle);
 #define zNLESolve(nle,var,util,tol_step,tol_err,iter,err) (nle)->_solve( nle, var, util, tol_step, tol_err, iter, err )
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zNLE::zNLE(){ zNLEInit( this ); }
+inline zNLE::zNLE(int nv, int ne, zVec (* fp)(const zVec,zVec,void*), zMat (* jacfp)(const zVec,zMat,void*)) : zNLE(){
+  if( nv < 1 || ne < 1 ) throw std::invalid_argument( "zNLE: invalid number of variables or equations" );
+  if( !fp ) throw std::invalid_argument( "zNLE: no residual function" );
+  if( !zNLECreate( this, nv, ne, fp, jacfp ) ) throw std::bad_alloc();
+}
+inline zNLE::~zNLE(){ zNLEDestroy( this ); }
+inline zNLE *zNLE::create(int nv, int ne, zVec (* fp)(const zVec,zVec,void*), zMat (* jacfp)(const zVec,zMat,void*)){
+  zNLEDestroy( this );
+  return zNLECreate( this, nv, ne, fp, jacfp );
+}
+inline void zNLE::destroy(){ zNLEDestroy( this ); }
+inline zNLE *zNLE::assignLM(const char *dampmethod, const char *stepmethod, double scale){ return zNLEAssignLM( this, dampmethod, stepmethod, scale ); }
+inline zNLE *zNLE::assignNR(){ return zNLEAssignNR( this ); }
+inline zNLE *zNLE::assignBroyden(){ return zNLEAssignBroyden( this ); }
+inline void zNLE::setNRDampCoeff(double coeff){ zNLESetNRDampCoeff( this, coeff ); }
+inline void zNLE::setEPSMin(double e){ zNLESetEPSMin( this, e ); }
+inline int zNLE::solve(zVec var, void *_util, double tol_step, double tol_err, int iter, double *err){ return zNLESolve( this, var, _util, tol_step, tol_err, iter, err ); }
+#endif /* __cplusplus */
 
 /*! \} */
 

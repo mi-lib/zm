@@ -199,13 +199,17 @@ zNURBS *zNURBSClone(const zNURBS *src, zNURBS *dest)
   if( !zBSplineParamClone( &src->param, &dest->param ) ) return NULL;
   if( zNURBSCPNum(src) > 0 ){
     zArrayAlloc( &dest->cparray, zNURBSCPCell, zNURBSCPNum(src) );
-    if( zNURBSCPNum(dest) != zNURBSCPNum(src) ) return NULL;
+    if( zNURBSCPNum(dest) != zNURBSCPNum(src) ) goto ZNURBS_CLONE_ERROR;
     for( i=0; i<zNURBSCPNum(src); i++ ){
-      if( !( zNURBSCP(dest,i) = zVecClone( zNURBSCP(src,i) ) ) ) return NULL;
+      if( !( zNURBSCP(dest,i) = zVecClone( zNURBSCP(src,i) ) ) ) goto ZNURBS_CLONE_ERROR;
       zNURBSSetWeight( dest, i, zNURBSWeight(src,i) );
     }
   }
   return dest;
+
+ ZNURBS_CLONE_ERROR:
+  zNURBSDestroy( dest );
+  return NULL;
 }
 
 /* compute a vector on a NURBS curve. */
@@ -380,9 +384,13 @@ static const ZTKPrp __ztk_prp_nurbs[] = {
 zNURBS *zNURBSFromZTK(zNURBS *nurbs, ZTK *ztk)
 {
   zNURBSInit( nurbs );
-  if( !_ZTKEvalKey( nurbs, NULL, ztk, __ztk_prp_nurbs ) ) return NULL;
+  if( !_ZTKEvalKey( nurbs, NULL, ztk, __ztk_prp_nurbs ) ){
+    zNURBSDestroy( nurbs );
+    return NULL;
+  }
   if( ( nurbs->param.order = zNURBSKnotNum(nurbs) - zNURBSCPNum(nurbs) - 1 ) <= 0 ){
     ZRUNERROR( ZM_ERR_NURBS_INVALID_KNOTSIZE, zNURBSKnotNum(nurbs), zNURBSCPNum(nurbs) + 1 );
+    zNURBSDestroy( nurbs );
     return NULL;
   }
   return nurbs;

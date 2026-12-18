@@ -24,6 +24,12 @@
  * 2. Levenberg-Marquardt's method,
  * 3. variable metric method (quasi Newton's method, secant method), and
  * 4. conjugate gradient method (Fletcher-Reeves' method).
+ *
+ * In C++, zOptDM(dim, eval, grad, hess) creates a solver (see zOptDMCreate()), and the destructor
+ * destroys it. It throws std::invalid_argument if \a dim is not positive or \a eval is the null
+ * pointer, and std::bad_alloc if it fails to allocate memory. A solver can be neither copied nor moved.
+ * The methods return the same with the corresponding functions, where create() destroys the previous
+ * solver in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zOptDM ){
   double (* eval)(const zVec,void*);
@@ -53,6 +59,23 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zOptDM ){
   double _df; /* decrease factor */
   double _cf; /* curvature factor */
   /*! \endcond */
+#ifdef __cplusplus
+  zOptDM();
+  zOptDM(int dim, double (* evalfp)(const zVec,void*), zVec (* gradfp)(const zVec,zVec,void*)=NULL, zMat (* hessfp)(const zVec,zMat,void*)=NULL);
+  zOptDM(const zOptDM &) = delete;
+  zOptDM &operator=(const zOptDM &) = delete;
+  ~zOptDM();
+  zOptDM *create(int dim, double (* evalfp)(const zVec,void*), zVec (* gradfp)(const zVec,zVec,void*)=NULL, zMat (* hessfp)(const zVec,zMat,void*)=NULL);
+  void destroy();
+  zOptDM *assignSD(const char *stepmethod=NULL, double scale=0);
+  zOptDM *assignLM(const char *dampmethod=NULL, const char *stepmethod=NULL, double scale=0);
+  zOptDM *assignVM(const char *updatemethod=NULL, const char *stepmethod=NULL, double scale=0);
+  zOptDM *assignCG(const char *stepmethod=NULL, double scale=0);
+  void setTolGrad(double t);
+  void setEPSMin(double e);
+  void setLMDampCoeff(double c);
+  int solve(zVec var, void *util, double tol, int iter, double *val=NULL);
+#endif /* __cplusplus */
 };
 
 /*! \brief default threshold of the gradient vector for convergence of descent method.
@@ -161,6 +184,15 @@ __BEGIN_DECLS
  * round-off error in representing the perturbed variable.
  */
 __ZM_EXPORT double zOptDMDiffStep(const zVec var, int i, double xmax, double eps, double ratio);
+
+/*! \brief initialize a solver based on descent method to be empty.
+ *
+ * zOptDMInit() initializes a solver \a opt so that zOptDMDestroy() can be applied to it.
+ * zOptDMCreate() initializes \a opt in advance in the same way.
+ * \return
+ * zOptDMInit() returns a pointer \a opt.
+ */
+__ZM_EXPORT zOptDM *zOptDMInit(zOptDM *opt);
 
 /*! \brief create an unconstrained nonlinear optimization solver based on descent method.
  *
@@ -285,5 +317,28 @@ __ZM_EXPORT int zOptDMSolve(zOptDM *opt, zVec var, void *util, double tol, int i
 /*! \} */
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zOptDM::zOptDM(){ zOptDMInit( this ); }
+inline zOptDM::zOptDM(int dim, double (* evalfp)(const zVec,void*), zVec (* gradfp)(const zVec,zVec,void*), zMat (* hessfp)(const zVec,zMat,void*)) : zOptDM(){
+  if( dim < 1 ) throw std::invalid_argument( "zOptDM: invalid dimension" );
+  if( !evalfp ) throw std::invalid_argument( "zOptDM: no evaluation function" );
+  if( !zOptDMCreate( this, dim, evalfp, gradfp, hessfp ) ) throw std::bad_alloc();
+}
+inline zOptDM::~zOptDM(){ zOptDMDestroy( this ); }
+inline zOptDM *zOptDM::create(int dim, double (* evalfp)(const zVec,void*), zVec (* gradfp)(const zVec,zVec,void*), zMat (* hessfp)(const zVec,zMat,void*)){
+  zOptDMDestroy( this );
+  return zOptDMCreate( this, dim, evalfp, gradfp, hessfp );
+}
+inline void zOptDM::destroy(){ zOptDMDestroy( this ); }
+inline zOptDM *zOptDM::assignSD(const char *stepmethod, double scale){ return zOptDMAssignSD( this, stepmethod, scale ); }
+inline zOptDM *zOptDM::assignLM(const char *dampmethod, const char *stepmethod, double scale){ return zOptDMAssignLM( this, dampmethod, stepmethod, scale ); }
+inline zOptDM *zOptDM::assignVM(const char *updatemethod, const char *stepmethod, double scale){ return zOptDMAssignVM( this, updatemethod, stepmethod, scale ); }
+inline zOptDM *zOptDM::assignCG(const char *stepmethod, double scale){ return zOptDMAssignCG( this, stepmethod, scale ); }
+inline void zOptDM::setTolGrad(double t){ zOptDMSetTolGrad( this, t ); }
+inline void zOptDM::setEPSMin(double e){ zOptDMSetEPSMin( this, e ); }
+inline void zOptDM::setLMDampCoeff(double c){ zOptDMSetLMDampCoeff( this, c ); }
+inline int zOptDM::solve(zVec var, void *util, double tol, int iter, double *val){ return zOptDMSolve( this, var, util, tol, iter, val ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_OPT_DM_H__ */

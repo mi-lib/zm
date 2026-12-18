@@ -78,7 +78,7 @@ zSeqCell *zSeqJump(zSeq *seq, int step)
 }
 
 /* scan a sequence from a file. */
-bool zSeqScanFile(zSeq *seq, char filename[])
+bool zSeqScanFile(zSeq *seq, const char filename[])
 {
   FILE *fp;
 
@@ -103,6 +103,7 @@ zSeq *zSeqFScan(FILE *fp, zSeq *seq)
     }
     if( !zFDouble( fp, &cp->data.dt ) ){
       ZRUNERROR( ZM_ERR_SEQ_DT_NOTFOUND );
+      free( cp );
       break;
     }
     if( !( cp->data.v = zVecFScan( fp ) ) ){
@@ -116,7 +117,7 @@ zSeq *zSeqFScan(FILE *fp, zSeq *seq)
 }
 
 /* print a sequence to a file. */
-bool zSeqPrintFile(zSeq *seq, char filename[])
+bool zSeqPrintFile(zSeq *seq, const char filename[])
 {
   char fname[BUFSIZ];
   FILE *fp;

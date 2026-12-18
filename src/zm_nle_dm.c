@@ -245,10 +245,26 @@ static int _zNLESolveBroyden(zNLE *nle, zVec var, void *util, double tol_step, d
   return _zNLESolveNewton( nle, var, util, tol_step, tol_err, iter, err, _zNLEUpdateJacobiBroyden );
 }
 
+/* initialize a solver of nonlinear equations to be empty. */
+zNLE *zNLEInit(zNLE *nle)
+{
+  nle->f = NULL;
+  nle->jac = NULL;
+  nle->util = NULL;
+  nle->wn = nle->we = NULL;
+  nle->nr_damp_coeff = ZM_NLE_NR_DEFAULT_DAMP_COEFF;
+  nle->_jac = NULL;
+  nle->_solve = NULL;
+  nle->_f = nle->_fw = nle->_fp = nle->_adg = nle->_prg = NULL;
+  nle->_j = NULL;
+  zOptDMInit( &nle->_opt );
+  return nle;
+}
+
 /* create a simultaneous nonlinear equations solver. */
 zNLE *zNLECreate(zNLE *nle, int nv, int ne, zVec (* f)(const zVec,zVec,void*), zMat (* jac)(const zVec,zMat,void*))
 {
-  nle->util = NULL;
+  zNLEInit( nle );
   nle->wn = zVecAlloc( nv );
   nle->we = zVecAlloc( ne );
   nle->_f = zVecAlloc( ne );

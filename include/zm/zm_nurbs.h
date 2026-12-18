@@ -98,10 +98,47 @@ ZEDA_DEF_ARRAY_CLASS( zNURBSCPArray, zNURBSCPCell );
  *
  * zNURBS is a NURBS curve made from a sequence of control
  * points in n-dimensional space.
+ *
+ * In C++, zNURBS(seq, order) creates a NURBS curve from a sequence \a seq (see zNURBSCreate()), and
+ * the destructor destroys it. It throws std::invalid_argument if \a order is not positive or not less
+ * than the size of \a seq, and std::bad_alloc if it fails to allocate memory. A curve can be neither
+ * copied nor moved. The methods return the same with the corresponding functions and macros, where
+ * create() and fromZTK() destroy the previous curve, and clone() destroys \a dest in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBS ){
   zBSplineParam param;   /*!< \brief B-spline parameter */
   zNURBSCPArray cparray; /*!< \brief an array of control points */
+#ifdef __cplusplus
+  zNURBS();
+  zNURBS(const zSeq *seq, int order);
+  zNURBS(const zNURBS &) = delete;
+  zNURBS &operator=(const zNURBS &) = delete;
+  ~zNURBS();
+  bool create(const zSeq *seq, int order);
+  void destroy();
+  zNURBS *clone(zNURBS *dest) const;
+  int knotNum() const;
+  double knot(int i) const;
+  void setKnot(int i, double v);
+  double knotS() const;
+  double knotE() const;
+  double knotSlice(int k) const;
+  int slice() const;
+  void setSlice(int s);
+  int cpNum() const;
+  double weight(int i) const;
+  void setWeight(int i, double v);
+  zVec cp(int i) const;
+  void knotNormalize();
+  void knotScale(double knot_s, double knot_e);
+  zVec vec(double t, zVec v) const;
+  zVec vecDiff(double t, int diff, zVec v) const;
+  double vecNN(const zVec v, zVec nn) const;
+  void knotFPrint(FILE *fp=stdout) const;
+  void cpFPrint(FILE *fp=stdout) const;
+  zNURBS *fromZTK(ZTK *ztk);
+  void fprintZTK(FILE *fp=stdout) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -209,7 +246,7 @@ __ZM_EXPORT double zNURBSVecNN(const zNURBS *nurbs, const zVec v, zVec nn);
 
 /* for debug */
 
-#define zNURBSKnotFPrint(fp,nurbs) zVecFPrint( fp, (nurbs)->knot )
+#define zNURBSKnotFPrint(fp,nurbs) zVecFPrint( fp, (nurbs)->param.knot )
 
 __ZM_EXPORT void zNURBSCPFPrint(FILE *fp, const zNURBS *nurbs);
 
@@ -271,5 +308,47 @@ __ZM_EXPORT zVec zBSplineVec(const zBSpline *bspline, double t, zVec v);
 __ZM_EXPORT zVec zBSplineVecDiff(const zBSpline *bspline, double t, int diff, zVec v);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zNURBS::zNURBS(){ zNURBSInit( this ); }
+inline zNURBS::zNURBS(const zSeq *seq, int order) : zNURBS(){
+  if( order < 1 || zListSize(seq) <= order ) throw std::invalid_argument( "zNURBS: invalid order" );
+  if( !zNURBSCreate( this, seq, order ) ) throw std::bad_alloc();
+}
+inline zNURBS::~zNURBS(){ zNURBSDestroy( this ); }
+inline bool zNURBS::create(const zSeq *seq, int order){
+  zNURBSDestroy( this );
+  return zNURBSCreate( this, seq, order );
+}
+inline void zNURBS::destroy(){ zNURBSDestroy( this ); }
+inline zNURBS *zNURBS::clone(zNURBS *dest) const {
+  zNURBSDestroy( dest );
+  return zNURBSClone( this, dest );
+}
+inline int zNURBS::knotNum() const { return zNURBSKnotNum( this ); }
+inline double zNURBS::knot(int i) const { return zNURBSKnot( this, i ); }
+inline void zNURBS::setKnot(int i, double v){ zNURBSSetKnot( this, i, v ); }
+inline double zNURBS::knotS() const { return zNURBSKnotS( this ); }
+inline double zNURBS::knotE() const { return zNURBSKnotE( this ); }
+inline double zNURBS::knotSlice(int k) const { return zNURBSKnotSlice( this, k ); }
+inline int zNURBS::slice() const { return zNURBSSlice( this ); }
+inline void zNURBS::setSlice(int s){ zNURBSSetSlice( this, s ); }
+inline int zNURBS::cpNum() const { return zNURBSCPNum( this ); }
+inline double zNURBS::weight(int i) const { return zNURBSWeight( this, i ); }
+inline void zNURBS::setWeight(int i, double v){ zNURBSSetWeight( this, i, v ); }
+inline zVec zNURBS::cp(int i) const { return zNURBSCP( this, i ); }
+inline void zNURBS::knotNormalize(){ zNURBSKnotNormalize( this ); }
+inline void zNURBS::knotScale(double knot_s, double knot_e){ zNURBSKnotScale( this, knot_s, knot_e ); }
+inline zVec zNURBS::vec(double t, zVec v) const { return zNURBSVec( this, t, v ); }
+inline zVec zNURBS::vecDiff(double t, int diff, zVec v) const { return zNURBSVecDiff( this, t, diff, v ); }
+inline double zNURBS::vecNN(const zVec v, zVec nn) const { return zNURBSVecNN( this, v, nn ); }
+inline void zNURBS::knotFPrint(FILE *fp) const { zNURBSKnotFPrint( fp, this ); }
+inline void zNURBS::cpFPrint(FILE *fp) const { zNURBSCPFPrint( fp, this ); }
+inline zNURBS *zNURBS::fromZTK(ZTK *ztk){
+  zNURBSDestroy( this );
+  return zNURBSFromZTK( this, ztk );
+}
+inline void zNURBS::fprintZTK(FILE *fp) const { zNURBSFPrintZTK( fp, this ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_NURBS_H__ */

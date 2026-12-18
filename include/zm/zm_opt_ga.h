@@ -70,8 +70,21 @@ __ZM_EXPORT zOptGAChromosome *zOptGAChromosomeXover(const zOptGAChromosome *c1, 
 
 __END_DECLS
 
+/* default parameters of genetic algorithm */
+#define ZOPT_GA_DEFAULT_GENERATION 1000
+#define ZOPT_GA_DEFAULT_POPULATION  100
+#define ZOPT_GA_RATE_SURVIVAL         0.3
+#define ZOPT_GA_RATE_MUTATION         0.05
+
 /*! \struct zOptGA
  * \brief GA solver class
+ *
+ * In C++, zOptGA(f, util, min, max, population, rate_survival, rate_mutation) creates a genetic
+ * population (see zOptGACreate()), and the destructor destroys it. It throws std::invalid_argument if
+ * \a f, \a min or \a max is the null pointer, the sizes of \a min and \a max differ, or \a population is
+ * not positive, and std::bad_alloc if it fails to allocate memory. A genetic population can be neither
+ * copied nor moved. The methods return the same with the corresponding functions, where create()
+ * destroys the previous population in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zOptGA ){
   int population;
@@ -82,6 +95,19 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zOptGA ){
   double rate_mutation;
   double (* f)(zVec,void*);
   double eval;
+#ifdef __cplusplus
+  zOptGA();
+  zOptGA(double (* _f)(const zVec,void*), void *util, const zVec _min, const zVec _max, int _population=ZOPT_GA_DEFAULT_POPULATION, double _rate_survival=ZOPT_GA_RATE_SURVIVAL, double _rate_mutation=ZOPT_GA_RATE_MUTATION);
+  zOptGA(const zOptGA &) = delete;
+  zOptGA &operator=(const zOptGA &) = delete;
+  ~zOptGA();
+  bool create(double (* _f)(const zVec,void*), void *util, const zVec _min, const zVec _max, int _population=ZOPT_GA_DEFAULT_POPULATION, double _rate_survival=ZOPT_GA_RATE_SURVIVAL, double _rate_mutation=ZOPT_GA_RATE_MUTATION);
+  void destroy();
+  double rand(void *util);
+  double reproduce(void *util);
+  double solve(zVec ans, void *util, int generation=ZOPT_GA_DEFAULT_GENERATION);
+  void fprint(FILE *fp=stdout) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -140,11 +166,6 @@ __ZM_EXPORT double zOptGAReproduce(zOptGA *ga, void *util);
  */
 __ZM_EXPORT double zOptGASolve(zOptGA *ga, zVec ans, void *util, int generation);
 
-#define ZOPT_GA_DEFAULT_GENERATION 1000
-#define ZOPT_GA_DEFAULT_POPULATION  100
-#define ZOPT_GA_RATE_SURVIVAL         0.3
-#define ZOPT_GA_RATE_MUTATION         0.05
-
 /*! \brief solve an optimization problem by genetic algorithm. */
 __ZM_EXPORT int zOptSolveGA(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, int population, double rate_survival, double rate_mutation, zVec ans, double *eval);
 
@@ -156,5 +177,25 @@ __ZM_EXPORT int zOptSolveGADefault(double (* f)(const zVec,void*), void *util, c
 __ZM_EXPORT void zOptGAFPrint(FILE *fp, const zOptGA *ga);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zOptGA::zOptGA(double (* _f)(const zVec,void*), void *util, const zVec _min, const zVec _max, int _population, double _rate_survival, double _rate_mutation) : zOptGA(){
+  if( !_f ) throw std::invalid_argument( "zOptGA: no evaluation function" );
+  if( !_min || !_max || !zVecSizeEqual( _min, _max ) ) throw std::invalid_argument( "zOptGA: invalid bounds" );
+  if( _population < 1 ) throw std::invalid_argument( "zOptGA: invalid population" );
+  if( !zOptGACreate( this, _f, util, _min, _max, _population, _rate_survival, _rate_mutation ) ) throw std::bad_alloc();
+}
+inline zOptGA::zOptGA(){ zOptGAInit( this ); }
+inline zOptGA::~zOptGA(){ zOptGADestroy( this ); }
+inline bool zOptGA::create(double (* _f)(const zVec,void*), void *util, const zVec _min, const zVec _max, int _population, double _rate_survival, double _rate_mutation){
+  zOptGADestroy( this );
+  return zOptGACreate( this, _f, util, _min, _max, _population, _rate_survival, _rate_mutation );
+}
+inline void zOptGA::destroy(){ zOptGADestroy( this ); }
+inline double zOptGA::rand(void *util){ return zOptGARand( this, util ); }
+inline double zOptGA::reproduce(void *util){ return zOptGAReproduce( this, util ); }
+inline double zOptGA::solve(zVec ans, void *util, int generation){ return zOptGASolve( this, ans, util, generation ); }
+inline void zOptGA::fprint(FILE *fp) const { zOptGAFPrint( fp, this ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_OPT_GA_H__ */

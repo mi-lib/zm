@@ -90,10 +90,10 @@ bool zOptGACreate(zOptGA *ga, double (* f)(const zVec,void*), void *util, const 
     ZALLOCERROR();
     return false;
   }
+  ga->population = population; /* to free the individuals allocated in case of an error */
   for( i=0; i<population; i++ )
     if( !zOptGAChromosomeAlloc( &ga->individual[i], zVecSizeNC(min) ) ) goto ZOPT_GA_CREATE_ERROR;
 
-  ga->population = population;
   ga->min = zVecClone( min );
   ga->max = zVecClone( max );
   if( !ga->min || !ga->max ) goto ZOPT_GA_CREATE_ERROR;
