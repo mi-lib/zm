@@ -12,6 +12,10 @@
 /*! \struct zMatStruct and zMat
  * \brief double-precision floating-point value matrix class.
  * \notes each element of a matrix (size=r*c) is at (0 - r-1,0 - c-1).
+ *
+ * In C++, the same operators with zVecStruct are available for zMatStruct (not for zMat, which
+ * is a pointer), and the assignment works in the same way. In addition, m * v and m1 * m2 return
+ * the products of a matrix and a vector and of two matrices, respectively.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY2_CLASS( _zMatStruct, double );
@@ -19,9 +23,14 @@ struct zMatStruct;
 typedef zMatStruct* zMat;
 struct zMatStruct : public _zMatStruct {
   zMatStruct() {}
-  zMatStruct(int _rowsize, int _colsize) : _zMatStruct( _rowsize, _colsize ) {}
+  zMatStruct(int _rowsize, int _colsize) : _zMatStruct( _rowsize, _colsize ) { if( _rowsize > 0 && _colsize > 0 && !buf ) throw std::bad_alloc(); }
   zMatStruct(int _rowsize, int _colsize, double *_buf) : _zMatStruct( _rowsize, _colsize, _buf ) {}
+  zMatStruct(zMatStruct &&src) noexcept;
   ~zMatStruct() {}
+  static void *operator new(size_t size);
+  static void *operator new(size_t size, void *ptr) noexcept;
+  static void operator delete(void *ptr) noexcept;
+  static void operator delete(void *ptr, void *place) noexcept;
   bool isSqr();
   void assignArray(int _rowsize, int _colsize, double *_buf);
   double *operator[](int rowpos);
@@ -33,6 +42,11 @@ struct zMatStruct : public _zMatStruct {
   zMat randUniform(double min, double max);
   zMat rand(const zMat min, const zMat max);
   zMatStruct &operator=(const zMatStruct &src);
+  zMatStruct &operator=(zMatStruct &&src);
+  zMatStruct &operator+=(const zMatStruct &m);
+  zMatStruct &operator-=(const zMatStruct &m);
+  zMatStruct &operator*=(double k);
+  zMatStruct &operator/=(double k);
   zMat copyArray(int _rowsize, int _colsize, const double array[]);
   zMat clone();
   zMat get(int rowpos, int colpos, zMat dest);
@@ -62,8 +76,6 @@ struct zMatStruct : public _zMatStruct {
   double infNorm();
   zMat transpose(zMat tmat);
   double trace();
-  friend bool operator==(const zMatStruct &m1, const zMatStruct &m2);
-  friend bool operator!=(const zMatStruct &m1, const zMatStruct &m2);
   friend std::ostream &operator<<(std::ostream &stream, const zMat mat);
 };
 #else
@@ -182,6 +194,10 @@ __ZM_EXPORT zMat zMatSetElemList(zMat m, ... );
  *
  * zMatZero() and zMatTouchup() return a pointer \a m.
  * \notes
+ * In C++, a matrix can also be created by new (e.g. new zMatStruct{ row, col }), or as a variable
+ * (e.g. zMatStruct m{ row, col }). If it fails to allocate memory, it throws std::bad_alloc, while
+ * zMatAlloc() returns the null pointer.
+ *
  * Because of a bug in glibc, the following call does not work as expected.
  *   v = zVecCreateList( 3, 1, 2, 3 );
  * It should be written as follows.
@@ -254,8 +270,8 @@ __ZM_EXPORT zMat zMatRand(zMat m, const zMat min, const zMat max);
  * \a src and \a dest are inconsistent. If it is not urgent and you are not hasty, you'd better
  * use zMatCopy() for safety.
  *
- * In C++, a matrix created by zMatClone(), zMatCloneArray() or the member function clone() has
- * to be freed by zMatFree(), not by delete, while a matrix created by new has to be freed by delete.
+ * In C++, a matrix created by new and one created by zMatAlloc(), zMatClone(), zMatCloneArray() or
+ * the member function clone() can be freed by either of zMatFree() and delete.
  */
 __ZM_EXPORT zMat zMatCopyNC(const zMat src, zMat dest);
 __ZM_EXPORT zMat zMatCopy(const zMat src, zMat dest);
@@ -706,6 +722,17 @@ __ZM_EXPORT void zMatImg(const zMat m);
 __END_DECLS
 
 #ifdef __cplusplus
+inline void *zMatStruct::operator new(size_t size){
+  void *ptr;
+  if( !( ptr = zAlloc( char, size ) ) ){
+    ZALLOCERROR();
+    throw std::bad_alloc();
+  }
+  return ptr;
+}
+inline void *zMatStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
+inline void zMatStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
+inline void zMatStruct::operator delete(void *, void *) noexcept{}
 inline bool zMatStruct::isSqr(){ return zMatIsSqr( this ); }
 inline void zMatStruct::assignArray(int _rowsize, int _colsize, double *_buf){ zMatAssignArray( this, _rowsize, _colsize, _buf ); }
 inline double *zMatStruct::operator[](int rowpos){ return zMatRowBufNC(this,rowpos); }
@@ -722,7 +749,64 @@ inline zMat zMatStruct::ident(){ return zMatIdent( this ); }
 inline zMat zMatStruct::diag(const zVec d){ return zMatDiag( this, d ); }
 inline zMat zMatStruct::randUniform(double min, double max){ return zMatRandUniform( this, min, max ); }
 inline zMat zMatStruct::rand(const zMat min, const zMat max){ return zMatRand( this, min, max ); }
-inline zMatStruct &zMatStruct::operator=(const zMatStruct &src){ return *zMatCopy( const_cast<zMatStruct*>(&src), this ); }
+inline void _zMatStructCheckSize(const zMatStruct &m1, const zMatStruct &m2, const char *op){
+  if( !zMatSizeEqual( &m1, &m2 ) )
+    throw zm::size_mismatch( std::string( "zMatStruct::operator" ) + op + ": size mismatch" );
+}
+inline void _zMatStructCheckDiv(double k, const char *op){
+  if( k == 0 )
+    throw zm::zero_division( std::string( "zMatStruct::operator" ) + op + ": division by zero" );
+}
+inline void _zMatStructMove(zMatStruct &src, zMatStruct &dest) noexcept{
+  zArray2Free( &dest );
+  dest.mode = src.mode;
+  dest.capacity[0] = src.capacity[0]; dest.capacity[1] = src.capacity[1];
+  dest.size[0] = src.size[0]; dest.size[1] = src.size[1];
+  dest.buf = src.buf;
+  zArray2Init( &src );
+}
+inline zMatStruct::zMatStruct(zMatStruct &&src) noexcept : _zMatStruct(){ _zMatStructMove( src, *this ); }
+inline zMatStruct &zMatStruct::operator=(const zMatStruct &src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE ){
+    zMatStruct tmp( src.size[0], src.size[1] );
+    zMatCopyNC( const_cast<zMat>(&src), &tmp );
+    _zMatStructMove( tmp, *this );
+  } else{
+    _zMatStructCheckSize( *this, src, "=" );
+    zMatCopyNC( const_cast<zMat>(&src), this );
+  }
+  return *this;
+}
+inline zMatStruct &zMatStruct::operator=(zMatStruct &&src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE )
+    _zMatStructMove( src, *this );
+  else{
+    _zMatStructCheckSize( *this, src, "=" );
+    zMatCopyNC( &src, this );
+  }
+  return *this;
+}
+inline zMatStruct &zMatStruct::operator+=(const zMatStruct &m){
+  _zMatStructCheckSize( *this, m, "+=" );
+  zMatAddNCDRC( this, const_cast<zMat>(&m) );
+  return *this;
+}
+inline zMatStruct &zMatStruct::operator-=(const zMatStruct &m){
+  _zMatStructCheckSize( *this, m, "-=" );
+  zMatSubNCDRC( this, const_cast<zMat>(&m) );
+  return *this;
+}
+inline zMatStruct &zMatStruct::operator*=(double k){
+  zMatMulNCDRC( this, k );
+  return *this;
+}
+inline zMatStruct &zMatStruct::operator/=(double k){
+  _zMatStructCheckDiv( k, "/=" );
+  zMatDivNCDRC( this, k );
+  return *this;
+}
 inline zMat zMatStruct::copyArray(int _rowsize, int _colsize, const double array[]){ return zMatCopyArray( array, _rowsize, _colsize, this ); }
 inline zMat zMatStruct::clone(){ return zMatClone( this ); }
 inline zMat zMatStruct::get(int rowpos, int colpos, zMat dest){ return zMatGet( this, rowpos, colpos, dest ); }
@@ -752,8 +836,89 @@ inline double zMatStruct::norm(){ return zMatNorm( this ); }
 inline double zMatStruct::infNorm(){ return zMatInfNorm( this ); }
 inline zMat zMatStruct::transpose(zMat tmat){ return zMatT( this, tmat ); }
 inline double zMatStruct::trace(){ return zMatTrace( this ); }
-inline bool operator==(const zMatStruct &m1, const zMatStruct &m2){ return zMatEqual( const_cast<zMatStruct*>(&m1), const_cast<zMatStruct*>(&m2), zTOL ); }
-inline bool operator!=(const zMatStruct &m1, const zMatStruct &m2){ return !zMatEqual( const_cast<zMatStruct*>(&m1), const_cast<zMatStruct*>(&m2), zTOL ); }
+/* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
+inline zMatStruct operator-(const zMatStruct &m){
+  zMatStruct ret( m.size[0], m.size[1] );
+  zMatRevNC( const_cast<zMat>(&m), &ret );
+  return ret;
+}
+inline zMatStruct operator-(zMatStruct &&m){
+  if( !zArray2IsAllocated( &m ) ) return -static_cast<const zMatStruct &>( m );
+  zMatRevNCDRC( &m );
+  return std::move( m );
+}
+inline zMatStruct operator+(const zMatStruct &m1, const zMatStruct &m2){
+  _zMatStructCheckSize( m1, m2, "+" );
+  zMatStruct ret( m1.size[0], m1.size[1] );
+  zMatAddNC( const_cast<zMat>(&m1), const_cast<zMat>(&m2), &ret );
+  return ret;
+}
+inline zMatStruct operator+(zMatStruct &&m1, const zMatStruct &m2){
+  if( !zArray2IsAllocated( &m1 ) ) return static_cast<const zMatStruct &>( m1 ) + m2;
+  return std::move( m1 += m2 );
+}
+inline zMatStruct operator+(const zMatStruct &m1, zMatStruct &&m2){
+  return std::move( m2 ) + m1;
+}
+inline zMatStruct operator+(zMatStruct &&m1, zMatStruct &&m2){
+  return zArray2IsAllocated( &m1 ) ? std::move( m1 ) + static_cast<const zMatStruct &>( m2 ) : std::move( m2 ) + static_cast<const zMatStruct &>( m1 );
+}
+inline zMatStruct operator-(const zMatStruct &m1, const zMatStruct &m2){
+  _zMatStructCheckSize( m1, m2, "-" );
+  zMatStruct ret( m1.size[0], m1.size[1] );
+  zMatSubNC( const_cast<zMat>(&m1), const_cast<zMat>(&m2), &ret );
+  return ret;
+}
+inline zMatStruct operator-(zMatStruct &&m1, const zMatStruct &m2){
+  if( !zArray2IsAllocated( &m1 ) ) return static_cast<const zMatStruct &>( m1 ) - m2;
+  return std::move( m1 -= m2 );
+}
+inline zMatStruct operator-(const zMatStruct &m1, zMatStruct &&m2){
+  if( !zArray2IsAllocated( &m2 ) ) return m1 - static_cast<const zMatStruct &>( m2 );
+  _zMatStructCheckSize( m1, m2, "-" );
+  zMatSubNC( const_cast<zMat>(&m1), &m2, &m2 );
+  return std::move( m2 );
+}
+inline zMatStruct operator-(zMatStruct &&m1, zMatStruct &&m2){
+  return zArray2IsAllocated( &m1 ) ? std::move( m1 ) - static_cast<const zMatStruct &>( m2 ) : static_cast<const zMatStruct &>( m1 ) - std::move( m2 );
+}
+inline zMatStruct operator*(const zMatStruct &m, double k){
+  zMatStruct ret( m.size[0], m.size[1] );
+  zMatMulNC( const_cast<zMat>(&m), k, &ret );
+  return ret;
+}
+inline zMatStruct operator*(zMatStruct &&m, double k){
+  if( !zArray2IsAllocated( &m ) ) return static_cast<const zMatStruct &>( m ) * k;
+  return std::move( m *= k );
+}
+inline zMatStruct operator*(double k, const zMatStruct &m){ return m * k; }
+inline zMatStruct operator*(double k, zMatStruct &&m){ return std::move( m ) * k; }
+inline zMatStruct operator/(const zMatStruct &m, double k){
+  _zMatStructCheckDiv( k, "/" );
+  zMatStruct ret( m.size[0], m.size[1] );
+  zMatDivNC( const_cast<zMat>(&m), k, &ret );
+  return ret;
+}
+inline zMatStruct operator/(zMatStruct &&m, double k){
+  if( !zArray2IsAllocated( &m ) ) return static_cast<const zMatStruct &>( m ) / k;
+  return std::move( m /= k );
+}
+inline zVecStruct operator*(const zMatStruct &m, const zVecStruct &v){
+  if( !zMatColVecSizeEqual( &m, &v ) )
+    throw zm::size_mismatch( "zMatStruct::operator*: size mismatch" );
+  zVecStruct ret( m.size[0] );
+  zMulMatVecNC( const_cast<zMat>(&m), const_cast<zVec>(&v), &ret );
+  return ret;
+}
+inline zMatStruct operator*(const zMatStruct &m1, const zMatStruct &m2){
+  if( m1.size[1] != m2.size[0] )
+    throw zm::size_mismatch( "zMatStruct::operator*: size mismatch" );
+  zMatStruct ret( m1.size[0], m2.size[1] );
+  zMulMatMatNC( const_cast<zMat>(&m1), const_cast<zMat>(&m2), &ret );
+  return ret;
+}
+inline bool operator==(const zMatStruct &m1, const zMatStruct &m2){ return zMatMatch( const_cast<zMat>(&m1), const_cast<zMat>(&m2) ); }
+inline bool operator!=(const zMatStruct &m1, const zMatStruct &m2){ return !( m1 == m2 ); }
 inline std::ostream &operator<<(std::ostream &stream, const zMat mat){
   stream << '(' << mat->size[0];
   if( mat->capacity[0] != mat->size[0] )
@@ -763,9 +928,10 @@ inline std::ostream &operator<<(std::ostream &stream, const zMat mat){
     stream << '/' << mat->capacity[1];
   stream << ") {" << std::endl;
   for(int i=0; i<mat->size[0]; i++ ){
-    stream << ", " << (*mat)[i][0];
-    for(int j=0; j<mat->size[1]; j++ )
-      stream << ", " << (*mat)[i][j];
+    for(int j=0; j<mat->size[1]; j++ ){
+      if( j > 0 ) stream << ", ";
+      stream << (*mat)[i][j];
+    }
     stream << std::endl;
   }
   stream << "}" << std::endl;

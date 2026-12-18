@@ -17,6 +17,7 @@
 #include <zm/zm_pi.h>
 #include <zm/zm_ieee.h>
 #include <zm/zm_errmsg.h>
+#include <zm/zm_except.h>
 
 __BEGIN_DECLS
 

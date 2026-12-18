@@ -14,6 +14,22 @@
 
 /*! \struct zVecStruct and zVec
  * \brief double-precision floating-point value vector class.
+ *
+ * In C++, the following operators are available for zVecStruct (not for zVec, which is a pointer):
+ *  - unary -, binary + and -, and * and / by a scalar value, which return a new vector.
+ *  - +=, -=, and *= and /= by a scalar value, which directly modify the left-hand side.
+ *  - == and !=, which check if two vectors exactly match (see zVecMatch()).
+ * They throw zm::size_mismatch if the sizes of two vectors do not match, zm::zero_division if
+ * divided by zero, and std::bad_alloc if they fail to allocate memory.
+ * Since a binary operator allocates a new vector for the result, compound assignments such as
+ * v += a are faster than v = v + a.
+ *
+ * An assignment v = a works as follows. If v is empty (e.g. zVecStruct v;), v takes over the
+ * result if a is a temporary result of an operation, or v is allocated and a is copied to it
+ * otherwise. If v has a buffer, whether it is allocated or borrowed, a is copied to it, where
+ * zm::size_mismatch is thrown if the sizes of v and a do not match.
+ * The copy constructor is not available, while a temporary result can initialize a vector
+ * (e.g. zVecStruct v = a + b;).
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_CLASS( _zVecStruct, double );
@@ -21,15 +37,25 @@ struct zVecStruct;
 typedef zVecStruct* zVec;
 struct zVecStruct : public _zVecStruct {
   zVecStruct() {}
-  zVecStruct(int _size) : _zVecStruct( _size ) {}
+  explicit zVecStruct(int _size) : _zVecStruct( _size ) { if( _size > 0 && !buf ) throw std::bad_alloc(); }
   zVecStruct(int _size, double *_buf) : _zVecStruct( _size, _buf ) {}
+  zVecStruct(zVecStruct &&src) noexcept : _zVecStruct() { move( src ); }
   ~zVecStruct() {}
+  static void *operator new(size_t size);
+  static void *operator new(size_t size, void *ptr) noexcept;
+  static void operator delete(void *ptr) noexcept;
+  static void operator delete(void *ptr, void *place) noexcept;
   void assignArray(int _size, double *_buf);
   double &operator[](int pos);
   zVec setList(...);
   zVec zero();
   zVec touchup(double tol);
   zVecStruct &operator=(const zVecStruct &src);
+  zVecStruct &operator=(zVecStruct &&src);
+  zVecStruct &operator+=(const zVecStruct &v);
+  zVecStruct &operator-=(const zVecStruct &v);
+  zVecStruct &operator*=(double k);
+  zVecStruct &operator/=(double k);
   zVec copyArray(int _size, const double array[]);
   zVec clone();
   zVec get(int pos, zVec dest);
@@ -175,9 +201,12 @@ __ZM_EXPORT zVec zVecSetElemList(zVec v, ...);
  * If it is not urgent and you are not hasty, you would better
  * use zVecCopy() for safety.
  *
- * In C++, a vector created by zVecClone(), zVecCloneArray() or the member function clone()
- * has to be freed by zVecFree(), not by delete, while a vector created by new has to be freed
- * by delete.
+ * In C++, a vector created by new and one created by zVecAlloc(), zVecClone(), zVecCloneArray()
+ * or the member function clone() can be freed by either of zVecFree() and delete.
+ *
+ * In C++, a vector can also be created by new (e.g. new zVecStruct{ size }), or as a variable
+ * (e.g. zVecStruct v{ size }). If it fails to allocate memory, it throws std::bad_alloc, while
+ * zVecAlloc() returns the null pointer.
  *
  * Because of a specification of glibc, the following call
  * does not work as expected.
@@ -643,6 +672,17 @@ __ZM_EXPORT void zVecValueNLFPrint(FILE *fp, const zVec v);
 __END_DECLS
 
 #ifdef __cplusplus
+inline void *zVecStruct::operator new(size_t size){
+  void *ptr;
+  if( !( ptr = zAlloc( char, size ) ) ){
+    ZALLOCERROR();
+    throw std::bad_alloc();
+  }
+  return ptr;
+}
+inline void *zVecStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
+inline void zVecStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
+inline void zVecStruct::operator delete(void *, void *) noexcept{}
 inline void zVecStruct::assignArray(int _size, double *_buf){ zVecAssignArray( this, _size, _buf ); }
 inline double &zVecStruct::operator[](int pos){ return zVecElemNC( this, pos ); }
 inline zVec zVecStruct::setList(...){
@@ -654,7 +694,55 @@ inline zVec zVecStruct::setList(...){
 }
 inline zVec zVecStruct::zero(){ return zVecZero( this ); }
 inline zVec zVecStruct::touchup(double tol=zTOL){ return zVecTouchup( this, tol ); }
-inline zVecStruct &zVecStruct::operator=(const zVecStruct &src){ return *zVecCopy( const_cast<zVec>(&src), this ); }
+inline void _zVecStructCheckSize(const zVecStruct &v1, const zVecStruct &v2, const char *op){
+  if( !zVecSizeEqual( &v1, &v2 ) )
+    throw zm::size_mismatch( std::string( "zVecStruct::operator" ) + op + ": size mismatch" );
+}
+inline void _zVecStructCheckDiv(double k, const char *op){
+  if( k == 0 )
+    throw zm::zero_division( std::string( "zVecStruct::operator" ) + op + ": division by zero" );
+}
+inline zVecStruct &zVecStruct::operator=(const zVecStruct &src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE ){
+    zVecStruct tmp( src.size );
+    zVecCopyNC( const_cast<zVec>(&src), &tmp );
+    move( tmp );
+  } else{
+    _zVecStructCheckSize( *this, src, "=" );
+    zVecCopyNC( const_cast<zVec>(&src), this );
+  }
+  return *this;
+}
+inline zVecStruct &zVecStruct::operator=(zVecStruct &&src){
+  if( this == &src ) return *this;
+  if( mode == ZEDA_ARRAY_NONE )
+    move( src );
+  else{
+    _zVecStructCheckSize( *this, src, "=" );
+    zVecCopyNC( &src, this );
+  }
+  return *this;
+}
+inline zVecStruct &zVecStruct::operator+=(const zVecStruct &v){
+  _zVecStructCheckSize( *this, v, "+=" );
+  zVecAddNCDRC( this, const_cast<zVec>(&v) );
+  return *this;
+}
+inline zVecStruct &zVecStruct::operator-=(const zVecStruct &v){
+  _zVecStructCheckSize( *this, v, "-=" );
+  zVecSubNCDRC( this, const_cast<zVec>(&v) );
+  return *this;
+}
+inline zVecStruct &zVecStruct::operator*=(double k){
+  zVecMulNCDRC( this, k );
+  return *this;
+}
+inline zVecStruct &zVecStruct::operator/=(double k){
+  _zVecStructCheckDiv( k, "/=" );
+  zVecDivNCDRC( this, k );
+  return *this;
+}
 inline zVec zVecStruct::copyArray(int _size, const double array[]){ return zVecCopyArray( array, _size, this ); }
 inline zVec zVecStruct::clone(){ return zVecClone( this ); }
 inline zVec zVecStruct::get(int pos, zVec dest){ return zVecGet( this, pos, dest ); }
@@ -682,6 +770,75 @@ inline zVec zVecStruct::scaleUniform(double min, double max){ return zVecScaleUn
 inline double zVecStruct::sqrNorm(){ return zVecSqrNorm( this ); }
 inline double zVecStruct::norm(){ return zVecNorm( this ); }
 inline zVec zVecStruct::normalize(double tol){ return zVecNormalizeDRC( this, tol ); }
+/* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
+inline zVecStruct operator-(const zVecStruct &v){
+  zVecStruct ret( v.size );
+  zVecRevNC( const_cast<zVec>(&v), &ret );
+  return ret;
+}
+inline zVecStruct operator-(zVecStruct &&v){
+  if( !zArrayIsAllocated( &v ) ) return -static_cast<const zVecStruct &>( v );
+  zVecRevNCDRC( &v );
+  return std::move( v );
+}
+inline zVecStruct operator+(const zVecStruct &v1, const zVecStruct &v2){
+  _zVecStructCheckSize( v1, v2, "+" );
+  zVecStruct ret( v1.size );
+  zVecAddNC( const_cast<zVec>(&v1), const_cast<zVec>(&v2), &ret );
+  return ret;
+}
+inline zVecStruct operator+(zVecStruct &&v1, const zVecStruct &v2){
+  if( !zArrayIsAllocated( &v1 ) ) return static_cast<const zVecStruct &>( v1 ) + v2;
+  return std::move( v1 += v2 );
+}
+inline zVecStruct operator+(const zVecStruct &v1, zVecStruct &&v2){
+  return std::move( v2 ) + v1;
+}
+inline zVecStruct operator+(zVecStruct &&v1, zVecStruct &&v2){
+  return zArrayIsAllocated( &v1 ) ? std::move( v1 ) + static_cast<const zVecStruct &>( v2 ) : std::move( v2 ) + static_cast<const zVecStruct &>( v1 );
+}
+inline zVecStruct operator-(const zVecStruct &v1, const zVecStruct &v2){
+  _zVecStructCheckSize( v1, v2, "-" );
+  zVecStruct ret( v1.size );
+  zVecSubNC( const_cast<zVec>(&v1), const_cast<zVec>(&v2), &ret );
+  return ret;
+}
+inline zVecStruct operator-(zVecStruct &&v1, const zVecStruct &v2){
+  if( !zArrayIsAllocated( &v1 ) ) return static_cast<const zVecStruct &>( v1 ) - v2;
+  return std::move( v1 -= v2 );
+}
+inline zVecStruct operator-(const zVecStruct &v1, zVecStruct &&v2){
+  if( !zArrayIsAllocated( &v2 ) ) return v1 - static_cast<const zVecStruct &>( v2 );
+  _zVecStructCheckSize( v1, v2, "-" );
+  zVecSubNC( const_cast<zVec>(&v1), &v2, &v2 );
+  return std::move( v2 );
+}
+inline zVecStruct operator-(zVecStruct &&v1, zVecStruct &&v2){
+  return zArrayIsAllocated( &v1 ) ? std::move( v1 ) - static_cast<const zVecStruct &>( v2 ) : static_cast<const zVecStruct &>( v1 ) - std::move( v2 );
+}
+inline zVecStruct operator*(const zVecStruct &v, double k){
+  zVecStruct ret( v.size );
+  zVecMulNC( const_cast<zVec>(&v), k, &ret );
+  return ret;
+}
+inline zVecStruct operator*(zVecStruct &&v, double k){
+  if( !zArrayIsAllocated( &v ) ) return static_cast<const zVecStruct &>( v ) * k;
+  return std::move( v *= k );
+}
+inline zVecStruct operator*(double k, const zVecStruct &v){ return v * k; }
+inline zVecStruct operator*(double k, zVecStruct &&v){ return std::move( v ) * k; }
+inline zVecStruct operator/(const zVecStruct &v, double k){
+  _zVecStructCheckDiv( k, "/" );
+  zVecStruct ret( v.size );
+  zVecDivNC( const_cast<zVec>(&v), k, &ret );
+  return ret;
+}
+inline zVecStruct operator/(zVecStruct &&v, double k){
+  if( !zArrayIsAllocated( &v ) ) return static_cast<const zVecStruct &>( v ) / k;
+  return std::move( v /= k );
+}
+inline bool operator==(const zVecStruct &v1, const zVecStruct &v2){ return zVecMatch( const_cast<zVec>(&v1), const_cast<zVec>(&v2) ); }
+inline bool operator!=(const zVecStruct &v1, const zVecStruct &v2){ return !( v1 == v2 ); }
 inline std::ostream &operator<<(std::ostream &stream, const zVec vec){
   stream << vec->size << " ( " << (*vec)[0];
   for(int i=1; i<vec->size; i++ ) stream << ", " << (*vec)[i];

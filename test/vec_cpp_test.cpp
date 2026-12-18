@@ -17,7 +17,7 @@ void assert_vec_clone()
   dest = src->clone();
   zAssert( C++::zVec (clone), zVecMatch( src, dest ) );
   delete src;
-  zVecFree( dest ); /* a clone is allocated by zVecClone(), not by new */
+  delete dest; /* a clone allocated by zVecClone() can be deleted */
 }
 
 void assert_vec_get_put()
@@ -108,6 +108,19 @@ void assert_vec_shift()
   zAssert( C++::zVec (shift), result );
 }
 
+/* check if val scaled into [min,max] is restored from scaled. The rounding error of scaled is
+ * relative to |min|+|max|, and is amplified by 1/(max-min) in the restoration. */
+bool check_scale(double val, double scaled, double min, double max)
+{
+  double err, tol;
+
+  err = fabs( ( scaled - min ) / ( max - min ) - val );
+  tol = zTOL * ( fabs( min ) + fabs( max ) ) / ( max - min );
+  if( err <= tol ) return true;
+  eprintf( "error = %g, tolerance = %g\n", err, tol );
+  return false;
+}
+
 void assert_vec_scale()
 {
   const int size = 10;
@@ -127,14 +140,8 @@ void assert_vec_scale()
     src->randUniform( 0, 1 );
     *dest = *src;
     dest->scale( min, max );
-    zVecSubDRC( dest, min );
-    zVecSubDRC( max, min );
-    zVecDemDRC( dest, max );
-    if( !zVecEqual( src, dest, zTOL ) ){
-      zVecSubDRC( src, dest );
-      zVecPrint( src );
-      result = false;
-    }
+    for(int j=0; j<size; j++ )
+      if( !check_scale( src->buf[j], dest->buf[j], min->buf[j], max->buf[j] ) ) result = false;
   }
   zAssert( C++::zVec (scale), result );
   result = true;
@@ -144,13 +151,8 @@ void assert_vec_scale()
     src->randUniform( 0, 1 );
     *dest = *src;
     dest->scaleUniform( elem_min, elem_max );
-    dest->shift( -elem_min );
-    zVecDivDRC( dest, ( elem_max - elem_min ) );
-    if( !zVecEqual( src, dest, zTOL ) ){
-      zVecSubDRC( src, dest );
-      zVecPrint( src );
-      result = false;
-    }
+    for(int j=0; j<size; j++ )
+      if( !check_scale( src->buf[j], dest->buf[j], elem_min, elem_max ) ) result = false;
   }
   zAssert( C++::zVec (scaleUniform), result );
   delete min;
@@ -177,6 +179,134 @@ void assert_vec_normalize()
   delete test_vec2;
 }
 
+void assert_vec_new_delete()
+{
+  double buf[] = { 1.0, 2.0, 3.0 };
+  alignas(zVecStruct) char place[sizeof(zVecStruct)];
+  zVec v1, v2, v3, v4;
+
+  v1 = new zVecStruct{ 3 };
+  v2 = zVecAlloc( 3 );
+  v3 = new zVecStruct{ 3, buf };
+  v4 = new (place) zVecStruct{ 3 };
+  zAssert( C++::zVec (new), v1 && zVecSizeNC(v1) == 3 && v2 && v3 && zVecBufNC(v3) == buf &&
+    (char *)v4 == place && zVecSizeNC(v4) == 3 );
+  zVecFree( v1 ); /* created by new, freed by zVecFree() */
+  delete v2;      /* created by zVecAlloc(), freed by delete */
+  delete v3;      /* the borrowed buffer is not freed */
+  v4->~zVecStruct();
+  zAssert( C++::zVec (delete), buf[0] == 1.0 && buf[2] == 3.0 );
+}
+
+void assert_vec_operator()
+{
+  const int size = 10;
+  zVecStruct a{ size }, b{ size }, c{ size }, d{ size }, e{ size }, zero{ size };
+  double buf[size], copy[size];
+  double *p;
+  bool result;
+  int i;
+
+  a.randUniform( -10, 10 );
+  b.randUniform( -10, 10 );
+  c.randUniform( -10, 10 );
+  zero.zero();
+  for( i=0; i<size; i++ ) copy[i] = buf[i] = zRandF( -10, 10 );
+  zVecStruct v1 = a + b;
+  zVecAdd( &a, &b, &e );
+  zAssert( C++::zVecStruct (+), v1 == e );
+  zVecStruct v2 = a - b;
+  zVecSub( &a, &b, &e );
+  zAssert( C++::zVecStruct (-), v2 == e );
+  zVecStruct v3 = -a;
+  zVecRev( &a, &e );
+  zAssert( C++::zVecStruct (unary -), v3 == e );
+  zVecMul( &a, 2.5, &e );
+  zAssert( C++::zVecStruct (* scalar), a * 2.5 == e && 2.5 * a == e );
+  zVecDiv( &a, 2.5, &e );
+  zAssert( C++::zVecStruct (/ scalar), a / 2.5 == e );
+  /* rvalues */
+  zVecAdd( &a, &b, &d ); zVecAddDRC( &d, &c );
+  zAssert( C++::zVecStruct (rvalue +), ( a + b ) + c == d && c + ( a + b ) == d && ( a + b ) + ( c + zero ) == d );
+  zVecAdd( &b, &c, &d ); zVecSub( &a, &d, &d );
+  result = a - ( b + c ) == d;
+  zVecSub( &a, &b, &d ); zVecSubDRC( &d, &c );
+  zAssert( C++::zVecStruct (rvalue -), result && ( a - b ) - c == d && ( a - b ) - ( c - zero ) == d );
+  zVecAdd( &a, &b, &d );
+  result = -( a + b ) == -d;
+  zVecMulDRC( &d, 2 );
+  result = result && ( a + b ) * 2 == d && 2 * ( a + b ) == d;
+  zVecDivDRC( &d, 4 );
+  zAssert( C++::zVecStruct (rvalue scalar), result && ( a + b ) / 2 == d );
+  /* a borrowed rvalue is not overwritten */
+  zVecCopyArray( buf, size, &d );
+  zVecAddDRC( &d, &a );
+  result = zVecStruct{ size, buf } + a == d && a + zVecStruct{ size, buf } == d;
+  zVecCopyArray( buf, size, &e );
+  zVecSub( &a, &e, &e );
+  result = result && a - zVecStruct{ size, buf } == e;
+  zAssert( C++::zVecStruct (borrowed rvalue), result && memcmp( buf, copy, sizeof(buf) ) == 0 );
+  /* compound assignments */
+  zVecCopy( &a, &d );
+  d += b; d -= c; d *= 3; d /= 2;
+  zVecAdd( &a, &b, &e ); zVecSubDRC( &e, &c ); zVecMulDRC( &e, 3 ); zVecDivDRC( &e, 2 );
+  zAssert( C++::zVecStruct (compound), d == e );
+  /* assignments */
+  zVecStruct x, y, z{ size }, u{ size, buf };
+  x = a;
+  result = x == a && x.buf != a.buf && zArrayIsAllocated( &x );
+  p = v1.buf;
+  y = std::move( v1 );
+  result = result && y.buf == p && v1.mode == ZEDA_ARRAY_NONE && v1.buf == NULL;
+  p = z.buf;
+  z = a + b;
+  result = result && z.buf == p && z == y;
+  u = a - b;
+  result = result && u.buf == buf && u == v2 && zArrayIsBorrowed( &u );
+  zVecStruct t = std::move( y );
+  result = result && t.buf != NULL && y.buf == NULL && t == z;
+  x = x;
+  zAssert( C++::zVecStruct (assignment), result && x == a );
+  /* exact match */
+  zVecStruct m{ 2 }, n{ 2 }, o{ 3 };
+  m[0] = 0.0; m[1] = 1.0; n[0] = -0.0; n[1] = 1.0; o.zero();
+  result = m == n && !( m != n );
+  n[1] = 1.0 + 1.0e-15;
+  zAssert( C++::zVecStruct (== and !=), result && m != n && m != o );
+}
+
+void assert_vec_operator_except()
+{
+  zVecStruct a{ 3 }, b{ 4 }, c{ 3 };
+  int count_size = 0, count_zero = 0;
+
+  a.zero(); b.zero(); c.zero();
+  try{ a + b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ a - b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ ( a + c ) + b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ a += b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ a -= b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ a = b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ a = b + b; } catch( zm::size_mismatch & ){ count_size++; }
+  try{ a / 0; } catch( zm::zero_division & ){ count_zero++; }
+  try{ ( a + c ) / -0.0; } catch( zm::zero_division & ){ count_zero++; }
+  try{ a /= 0; } catch( zm::zero_division & ){ count_zero++; }
+  zAssert( C++::zVecStruct (exceptions), count_size == 7 && count_zero == 3 && a.size == 3 );
+}
+
+void assert_except()
+{
+  bool result_size = false, result_zero = false, result_std = false;
+
+  try{ throw zm::size_mismatch( "size mismatch" ); }
+  catch( zm::size_mismatch &e ){ result_size = strcmp( e.what(), "size mismatch" ) == 0; }
+  try{ throw zm::zero_division( "zero division" ); }
+  catch( std::domain_error &e ){ result_zero = strcmp( e.what(), "zero division" ) == 0; }
+  try{ throw zm::size_mismatch( "size mismatch" ); }
+  catch( std::exception & ){ result_std = true; }
+  zAssert( C++::zm::size_mismatch + zm::zero_division, result_size && result_zero && result_std );
+}
+
 int main()
 {
   assert_vec_setlist();
@@ -187,5 +317,9 @@ int main()
   assert_vec_shift();
   assert_vec_scale();
   assert_vec_normalize();
+  assert_vec_new_delete();
+  assert_vec_operator();
+  assert_vec_operator_except();
+  assert_except();
   return 0;
 }

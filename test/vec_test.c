@@ -2,7 +2,6 @@
 
 #define TEST_VEC_SIZE 10
 #define N 1000
-#define TOL  (1.0e-10)
 
 void assert_vec_clone(void)
 {
@@ -163,6 +162,19 @@ void assert_vec_arith(void)
   zVecFreeAtOnce( 3, test_vec1, test_vec2, test_vec3 );
 }
 
+/* check if val scaled into [min,max] is restored from scaled. The rounding error of scaled is
+ * relative to |min|+|max|, and is amplified by 1/(max-min) in the restoration. */
+bool check_scale(double val, double scaled, double min, double max)
+{
+  double err, tol;
+
+  err = fabs( ( scaled - min ) / ( max - min ) - val );
+  tol = zTOL * ( fabs( min ) + fabs( max ) ) / ( max - min );
+  if( err <= tol ) return true;
+  eprintf( "error = %g, tolerance = %g\n", err, tol );
+  return false;
+}
+
 void assert_vec_scale(void)
 {
   const int size = TEST_VEC_SIZE;
@@ -184,27 +196,16 @@ void assert_vec_scale(void)
         zSwap( double, zVecElemNC(min,j), zVecElemNC(max,j) );
     zVecRandUniform( src, 0, 1 );
     zVecScale( src, min, max, dest );
-    zVecSubDRC( dest, min );
-    zVecSubDRC( max, min );
-    zVecDemDRC( dest, max );
-    if( !zVecEqual( src, dest, TOL ) ){
-      zVecSubDRC( src, dest );
-      zVecPrint( src );
-      result1 = false;
-    }
+    for( j=0; j<size; j++ )
+      if( !check_scale( zVecElemNC(src,j), zVecElemNC(dest,j), zVecElemNC(min,j), zVecElemNC(max,j) ) ) result1 = false;
   }
   for( result2=true, i=0; i<n; i++ ){
     elem_min = zRandF( -10,  0 );
     elem_max = zRandF(   0, 10 );
     zVecRandUniform( src, 0, 1 );
     zVecScaleUniform( src, elem_min, elem_max, dest );
-    zVecShiftDRC( dest, -elem_min );
-    zVecDivDRC( dest, ( elem_max - elem_min ) );
-    if( !zVecEqual( src, dest, TOL ) ){
-      zVecSubDRC( src, dest );
-      zVecPrint( src );
-      result2 = false;
-    }
+    for( j=0; j<size; j++ )
+      if( !check_scale( zVecElemNC(src,j), zVecElemNC(dest,j), elem_min, elem_max ) ) result2 = false;
   }
   zVecFreeAtOnce( 4, min, max, src, dest );
   zAssert( zVecScale, result1 );
