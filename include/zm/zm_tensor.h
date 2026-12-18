@@ -362,11 +362,48 @@ __ZM_EXPORT zTensor zTensorCopyFReadZBD(zBinFile *bf, zTensor t);
  *
  * A ring buffer of tensors is a tensor \a data whose first axis is the time axis, and the index of the
  * latest sub-tensor \a head. The length of the buffer is the size of the first axis of \a data.
+ * \a data is the null pointer if the ring buffer is not allocated, to which zTensorRingLen() returns
+ * zero, zTensorRingZero() and zTensorRingFree() do nothing, and the other functions fail.
+ *
+ * In C++, zTensorRing(len, rank, size, capacity) allocates a ring buffer, and the destructor frees it.
+ * It throws std::invalid_argument if the length is not positive or the rank or a size is negative, and
+ * std::bad_alloc if it fails to allocate memory. The copy constructor and the copy assignment are not
+ * available, while a ring buffer can be moved by the move constructor.
+ * get(k) returns a tensor that borrows the tensor k steps before the head, and throws
+ * std::out_of_range if k is out of the range. The other methods return the same with the corresponding
+ * functions.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zTensorRing ){
   zTensor data; /*!< tensor with the time axis first */
   int head;     /*!< index of the latest sub-tensor */
+#ifdef __cplusplus
+  zTensorRing() : data{NULL}, head{0} {}
+  zTensorRing(int len, int rank, const int size[], const int capacity[]=NULL);
+  zTensorRing(const zTensorRing &) = delete;
+  zTensorRing(zTensorRing &&src) noexcept : data{src.data}, head{src.head} { src.data = NULL; src.head = 0; }
+  zTensorRing &operator=(const zTensorRing &) = delete;
+  ~zTensorRing();
+  bool alloc(int len, int rank, const int size[], const int capacity[]=NULL);
+  void _free();
+  bool isAllocated() const { return data != NULL; }
+  int len() const;
+  bool push(const zTensorStruct &t);
+  zTensor get(int k, zTensor view) const;
+  zTensorStruct get(int k) const;
+  void zero();
+  bool insert(int axis, int pos, int n, double val);
+  bool _delete(int axis, int pos, int n);
+  bool reserve(int axis, int capacity);
+  bool shrink();
+  bool resize(int len);
+#endif /* __cplusplus */
 };
+
+/*! \brief initialize a ring buffer of tensors to be unallocated. */
+#define zTensorRingInit(ring) do{ \
+  (ring)->data = NULL; \
+  (ring)->head = 0; \
+} while(0)
 
 /*! \brief allocate and free a ring buffer of tensors.
  *
@@ -381,7 +418,7 @@ __ZM_EXPORT bool zTensorRingAlloc(zTensorRing *ring, int len, int rank, const in
 __ZM_EXPORT void zTensorRingFree(zTensorRing *ring);
 
 /*! \brief the length of a ring buffer of tensors. */
-#define zTensorRingLen(ring) zTensorSize( (ring)->data, 0 )
+#define zTensorRingLen(ring) ( (ring)->data ? zTensorSize( (ring)->data, 0 ) : 0 )
 
 /*! \brief push and refer a tensor in a ring buffer.
  *
@@ -392,8 +429,8 @@ __ZM_EXPORT void zTensorRingFree(zTensorRing *ring);
  * zTensorRingZero() sets all elements of the tensors in \a ring for zero.
  * \return
  * zTensorRingPush() returns the true value if it succeeds, or the false value if the sizes are
- * different. zTensorRingGet() returns \a view, or the null pointer if \a k is out of the range, in
- * which case \a view is empty.
+ * different or \a ring is not allocated. zTensorRingGet() returns \a view, or the null pointer if \a k
+ * is out of the range or \a ring is not allocated, in which case \a view is empty.
  */
 __ZM_EXPORT bool zTensorRingPush(zTensorRing *ring, const zTensorStruct *t);
 __ZM_EXPORT zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view);
@@ -408,7 +445,8 @@ __ZM_EXPORT void zTensorRingZero(zTensorRing *ring);
  * zTensorRingResize() changes the length of \a ring to \a len, which reallocates the buffer. The
  * tensors from the latest one are kept as many as possible, and the new ones are zero.
  * \return
- * They return the true value if they succeed, or the false value otherwise.
+ * They return the true value if they succeed, or the false value otherwise (including the case where
+ * \a ring is not allocated).
  */
 __ZM_EXPORT bool zTensorRingInsert(zTensorRing *ring, int axis, int pos, int n, double val);
 __ZM_EXPORT bool zTensorRingDelete(zTensorRing *ring, int axis, int pos, int n);
@@ -568,6 +606,36 @@ inline zTensorStruct operator/(zTensorStruct &&t, double k){
 }
 inline bool operator==(const zTensorStruct &t1, const zTensorStruct &t2){ return zTensorMatch( &t1, &t2 ); }
 inline bool operator!=(const zTensorStruct &t1, const zTensorStruct &t2){ return !( t1 == t2 ); }
+
+inline zTensorRing::zTensorRing(int len, int rank, const int size[], const int capacity[]) : zTensorRing(){
+  int i;
+  if( len < 1 ) throw std::invalid_argument( "zTensorRing: invalid length" );
+  if( rank < 0 ) throw std::invalid_argument( "zTensorRing: invalid rank" );
+  for( i=0; i<rank; i++ )
+    if( size[i] < 0 ) throw std::invalid_argument( "zTensorRing: invalid size" );
+  if( !zTensorRingAlloc( this, len, rank, size, capacity ) ) throw std::bad_alloc();
+}
+inline zTensorRing::~zTensorRing(){ zTensorRingFree( this ); }
+inline bool zTensorRing::alloc(int len, int rank, const int size[], const int capacity[]){
+  zTensorRingFree( this );
+  return zTensorRingAlloc( this, len, rank, size, capacity );
+}
+inline void zTensorRing::_free(){ zTensorRingFree( this ); }
+inline int zTensorRing::len() const { return zTensorRingLen( this ); }
+inline bool zTensorRing::push(const zTensorStruct &t){ return zTensorRingPush( this, &t ); }
+inline zTensor zTensorRing::get(int k, zTensor view) const { return zTensorRingGet( this, k, view ); }
+inline zTensorStruct zTensorRing::get(int k) const {
+  zTensorStruct view;
+  if( k < 0 || k >= len() ) throw std::out_of_range( "zTensorRing::get: index out of range" );
+  if( !zTensorRingGet( this, k, &view ) ) throw std::bad_alloc();
+  return view;
+}
+inline void zTensorRing::zero(){ zTensorRingZero( this ); }
+inline bool zTensorRing::insert(int axis, int pos, int n, double val){ return zTensorRingInsert( this, axis, pos, n, val ); }
+inline bool zTensorRing::_delete(int axis, int pos, int n){ return zTensorRingDelete( this, axis, pos, n ); }
+inline bool zTensorRing::reserve(int axis, int capacity){ return zTensorRingReserve( this, axis, capacity ); }
+inline bool zTensorRing::shrink(){ return zTensorRingShrink( this ); }
+inline bool zTensorRing::resize(int len){ return zTensorRingResize( this, len ); }
 #endif /* __cplusplus */
 
 #endif /* __ZM_TENSOR_H__ */

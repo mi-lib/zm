@@ -160,11 +160,61 @@ void assert_tensor_operator_except()
   zAssert( C++::zTensorStruct (exceptions), count_size == 8 && count_zero == 3 && zTensorSizeIs( &a, 2, s1 ) );
 }
 
+static double elem2(const zTensorStruct &t, int i, int j){ return zTensorElem2NC( &t, i, j ); }
+
+void assert_tensor_ring()
+{
+  int size[] = { 2, 3 }, capacity[] = { 4, 3 }, bad[] = { 2, -1 };
+  zTensorStruct t{ 2, size }, v;
+  bool result = true, result_len = false, result_rank = false, result_size = false, result_range = false;
+  int i;
+
+  zTensorRing r0;
+  r0.zero();
+  try{ r0.get( 0 ); } catch( std::out_of_range & ){ result_range = true; }
+  zAssert( C++::zTensorRing (default), !r0.isAllocated() && r0.len() == 0 && !r0.push( t ) && !r0.get( 0, &v ) &&
+    !r0.insert( 0, 0, 1, 0 ) && !r0._delete( 0, 0, 1 ) && !r0.reserve( 0, 3 ) && !r0.shrink() && !r0.resize( 2 ) && result_range );
+  result_range = false;
+  zTensorRing ring{ 4, 2, size, capacity };
+  for( i=0; i<6; i++ ){
+    zTensorSetAll( &t, i );
+    if( !ring.push( t ) ) result = false;
+  }
+  for( i=0; i<4; i++ ){
+    zTensorStruct w = ring.get( i );
+    if( !zTensorIsBorrowed( &w ) || zTensorElem2NC( &w, 1, 2 ) != 5 - i ) result = false;
+  }
+  const zTensorRing &cr = ring;
+  result = result && cr.get( 1, &v ) == &v && zTensorElem2NC( &v, 0, 0 ) == 4 && cr.len() == 4 && ring.isAllocated();
+  try{ ring.get( 4 ); } catch( std::out_of_range & ){ result_range = true; }
+  zAssert( C++::zTensorRing (push + get), result && result_range );
+  result = ring.insert( 0, 1, 2, -1 ) && ring.get( 0 ).size[0] == 4 && elem2( ring.get( 1 ), 1, 2 ) == -1 &&
+    !ring.insert( 0, 0, 1, 0 ) && ring._delete( 0, 1, 2 ) && ring.get( 0 ).size[0] == 2;
+  zAssert( C++::zTensorRing (insert + delete), result );
+  result = ring.reserve( 1, 5 ) && zTensorCapacity( ring.data, 2 ) == 5 && ring.shrink() && zTensorCapacity( ring.data, 2 ) == 3 &&
+    elem2( ring.get( 0 ), 1, 2 ) == 5;
+  zAssert( C++::zTensorRing (reserve + shrink), result );
+  result = ring.resize( 2 ) && ring.len() == 2 && elem2( ring.get( 1 ), 0, 0 ) == 4;
+  ring.zero();
+  result = result && zTensorAbsMax( ring.data ) == 0;
+  zAssert( C++::zTensorRing (resize + zero), result );
+  zTensorRing moved{ std::move( ring ) };
+  result = !ring.isAllocated() && moved.len() == 2;
+  result = result && moved.alloc( 3, 1, size ) && moved.len() == 3 && moved.get( 0 ).rank == 1;
+  moved._free();
+  zAssert( C++::zTensorRing (move + alloc + free), result && !moved.isAllocated() );
+  try{ zTensorRing r{ 0, 2, size }; } catch( std::invalid_argument & ){ result_len = true; }
+  try{ zTensorRing r{ 1, -1, size }; } catch( std::invalid_argument & ){ result_rank = true; }
+  try{ zTensorRing r{ 1, 2, bad }; } catch( std::invalid_argument & ){ result_size = true; }
+  zAssert( C++::zTensorRing (invalid), result_len && result_rank && result_size );
+}
+
 int main()
 {
   assert_tensor_ctor();
   assert_tensor_new_delete();
   assert_tensor_operator();
   assert_tensor_operator_except();
+  assert_tensor_ring();
   return 0;
 }

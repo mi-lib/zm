@@ -481,9 +481,20 @@ void assert_ring(void)
   zTensorRingGet( &ring, 2, &v );
   if( zTensorElem2NC(&v,0,0) != 0 ) result = false;
   zAssert( zTensorRingResize, result && zTensorRingLen(&ring) == 5 );
-  zTensorDestroy( &v );
   zTensorFree( t );
   zTensorRingFree( &ring );
+  /* unallocated ring buffer */
+  zTensorRingInit( &ring );
+  t = zTensorAlloc( 2, size );
+  zTensorSelect( t, 0, 0, &v );
+  zTensorRingZero( &ring );
+  result = zTensorRingLen( &ring ) == 0 && !zTensorRingPush( &ring, t ) && !zTensorRingGet( &ring, 0, &v ) &&
+    v.mode == ZEDA_ARRAY_NONE && !zTensorRingInsert( &ring, 0, 0, 1, 0 ) && !zTensorRingDelete( &ring, 0, 0, 1 ) &&
+    !zTensorRingReserve( &ring, 0, 5 ) && !zTensorRingShrink( &ring ) && !zTensorRingResize( &ring, 2 ) && !ring.data;
+  zTensorRingFree( &ring );
+  zAssert( zTensorRing (unallocated), result );
+  zTensorDestroy( &v );
+  zTensorFree( t );
 }
 
 int main(void)

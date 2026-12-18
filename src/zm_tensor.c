@@ -671,10 +671,21 @@ void zTensorRingFree(zTensorRing *ring)
   ring->head = 0;
 }
 
+/* a temporary view of a tensor in a ring buffer, which has the same layout with zTensorStruct. */
+/* (it is defined separately from zTensorStruct so as not to have the destructor in C++, since it shares
+ * the sizes, the capacities and the strides with the ring buffer and must never be freed.) */
+typedef struct{
+  zArrayMode mode;
+  int rank;
+  int *size;
+  int *capacity;
+  int *stride;
+  double *buf;
+} _zTensorRingTmpViewStruct;
+
 /* a temporary view of the i-th tensor of a ring buffer without allocation. */
-/* (the view shares the sizes, the capacities and the strides of the ring buffer except the time axis,
- * so that it must not be destroyed nor be passed to a function that frees or reallocates it.) */
-static zTensor _zTensorRingTmpView(const zTensorStruct *data, int i, zTensor view)
+/* (the view must not be passed to a function that frees or reallocates it.) */
+static zTensor _zTensorRingTmpView(const zTensorStruct *data, int i, _zTensorRingTmpViewStruct *view)
 {
   view->mode = ZEDA_ARRAY_BORROWED;
   view->rank = data->rank - 1;
@@ -682,14 +693,25 @@ static zTensor _zTensorRingTmpView(const zTensorStruct *data, int i, zTensor vie
   view->capacity = data->capacity + 1;
   view->stride = data->stride + 1;
   view->buf = data->buf + i * data->stride[0];
-  return view;
+  return (zTensor)view;
+}
+
+/* check if a ring buffer is allocated. */
+static bool _zTensorRingIsAllocated(const zTensorRing *ring)
+{
+  if( !ring->data ){
+    ZRUNERROR( ZM_ERR_TENSOR_RING_UNALLOCATED );
+    return false;
+  }
+  return true;
 }
 
 /* push a tensor to a ring buffer. */
 bool zTensorRingPush(zTensorRing *ring, const zTensorStruct *t)
 {
-  zTensorStruct view;
+  _zTensorRingTmpViewStruct view;
 
+  if( !_zTensorRingIsAllocated( ring ) ) return false;
   if( !zTensorSizeIsEqual( t, _zTensorRingTmpView( ring->data, 0, &view ) ) ){
     ZRUNERROR( ZM_ERR_TENSOR_SIZE_MISMATCH );
     return false;
@@ -704,6 +726,10 @@ zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view)
 {
   int len;
 
+  if( !_zTensorRingIsAllocated( ring ) ){
+    zTensorDestroy( view );
+    return NULL;
+  }
   len = zTensorRingLen( ring );
   if( k < 0 || k >= len ){
     ZRUNERROR( ZEDA_ERR_ARRAYN_INVALID_RANGE, k, k+1, 0, len );
@@ -716,40 +742,41 @@ zTensor zTensorRingGet(const zTensorRing *ring, int k, zTensor view)
 /* set all tensors in a ring buffer for zero. */
 void zTensorRingZero(zTensorRing *ring)
 {
-  zTensorZero( ring->data );
+  if( ring->data ) zTensorZero( ring->data );
 }
 
 /* insert sub-tensors to tensors in a ring buffer. */
 bool zTensorRingInsert(zTensorRing *ring, int axis, int pos, int n, double val)
 {
-  return zTensorInsert( ring->data, axis+1, pos, n, val );
+  return _zTensorRingIsAllocated( ring ) && zTensorInsert( ring->data, axis+1, pos, n, val );
 }
 
 /* delete sub-tensors of tensors in a ring buffer. */
 bool zTensorRingDelete(zTensorRing *ring, int axis, int pos, int n)
 {
-  return zTensorDelete( ring->data, axis+1, pos, n );
+  return _zTensorRingIsAllocated( ring ) && zTensorDelete( ring->data, axis+1, pos, n );
 }
 
 /* increase the capacity of an axis of tensors in a ring buffer. */
 bool zTensorRingReserve(zTensorRing *ring, int axis, int capacity)
 {
-  return zTensorReserve( ring->data, axis+1, capacity );
+  return _zTensorRingIsAllocated( ring ) && zTensorReserve( ring->data, axis+1, capacity );
 }
 
 /* decrease the capacities of tensors in a ring buffer to the sizes. */
 bool zTensorRingShrink(zTensorRing *ring)
 {
-  return zTensorShrink( ring->data );
+  return _zTensorRingIsAllocated( ring ) && zTensorShrink( ring->data );
 }
 
 /* change the length of a ring buffer. */
 bool zTensorRingResize(zTensorRing *ring, int len)
 {
   zTensor data;
-  zTensorStruct src, dest;
+  _zTensorRingTmpViewStruct src, dest;
   int *s, *c, i, m, oldlen, rank;
 
+  if( !_zTensorRingIsAllocated( ring ) ) return false;
   if( len < 1 ){
     ZRUNERROR( ZM_ERR_TENSOR_RING_INVALID_LEN, len );
     return false;
