@@ -294,6 +294,24 @@ void assert_vec_operator_except()
   zAssert( C++::zVecStruct (exceptions), count_size == 7 && count_zero == 3 && a.size == 3 );
 }
 
+void assert_vec_const()
+{
+  zVecStruct a{ 4 };
+  zVecStruct b{ 2 };
+  int im;
+
+  a.setList( 3.0, -4.0, 1.0, 2.0 );
+  const zVecStruct &c = a;
+  zVec d = c.clone();
+  c.get( 1, &b );
+  zAssert( C++::zVecStruct (const methods),
+    c[1] == -4.0 && c.elemMax( &im ) == 3.0 && im == 0 && c.elemMin() == -4.0 && c.elemAbsMax() == 4.0 &&
+    c.elemAbsMin() == 1.0 && c.elemSum() == 2.0 && c.elemMean() == 0.5 && c.elemVar() > 0 &&
+    c.isIncluded( 1.0 ) && !c.isTol() && c.isFinite() && c.sqrNorm() == 30.0 && zIsTiny( c.norm() - sqrt(30.0) ) &&
+    zVecMatch( d, &a ) && b[0] == -4.0 && b[1] == 1.0 );
+  delete d;
+}
+
 void assert_except()
 {
   bool result_size = false, result_zero = false, result_std = false;
@@ -320,6 +338,7 @@ int main()
   assert_vec_new_delete();
   assert_vec_operator();
   assert_vec_operator_except();
+  assert_vec_const();
   assert_except();
   return 0;
 }

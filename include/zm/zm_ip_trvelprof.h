@@ -26,11 +26,11 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zTRVelProf ){
 #ifdef __cplusplus
   zTRVelProf(double v0, double vT, double vmax, double acc, double dist);
   zTRVelProf();
-  double term();
+  double term() const;
   zTRVelProf *create(double v0, double vT, double vmax, double acc, double dist);
-  double distance(double t);
-  double velocity(double t);
-  double acceleration(double t);
+  double distance(double t) const;
+  double velocity(double t) const;
+  double acceleration(double t) const;
 #endif /* __cplusplus */
 };
 
@@ -52,11 +52,11 @@ __END_DECLS
 #ifdef __cplusplus
 inline zTRVelProf::zTRVelProf(double v0, double vT, double vmax, double acc, double dist){ zTRVelProfCreate( this, v0, vT, vmax, acc, dist ); }
 inline zTRVelProf::zTRVelProf(){ zTRVelProfCreate( this, 0, 0, 0, 1, 0 ); }
-inline double zTRVelProf::term(){ return zTRVelProfTerm( this ); }
+inline double zTRVelProf::term() const{ return zTRVelProfTerm( this ); }
 inline zTRVelProf *zTRVelProf::create(double v0, double vT, double vmax, double acc, double dist){ return zTRVelProfCreate( this, v0, vT, vmax, acc, dist ); }
-inline double zTRVelProf::distance(double t){ return zTRVelProfDist( this, t ); }
-inline double zTRVelProf::velocity(double t){ return zTRVelProfVel( this, t ); }
-inline double zTRVelProf::acceleration(double t){ return zTRVelProfAcc( this, t ); }
+inline double zTRVelProf::distance(double t) const{ return zTRVelProfDist( this, t ); }
+inline double zTRVelProf::velocity(double t) const{ return zTRVelProfVel( this, t ); }
+inline double zTRVelProf::acceleration(double t) const{ return zTRVelProfAcc( this, t ); }
 #endif /* __cplusplus */
 
 #endif /* __ZM_IP_TRVELPROF_H__ */

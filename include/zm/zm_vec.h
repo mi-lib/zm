@@ -47,6 +47,7 @@ struct zVecStruct : public _zVecStruct {
   static void operator delete(void *ptr, void *place) noexcept;
   void assignArray(int _size, double *_buf);
   double &operator[](int pos);
+  const double &operator[](int pos) const;
   zVec setList(...);
   zVec zero();
   zVec touchup(double tol);
@@ -57,8 +58,8 @@ struct zVecStruct : public _zVecStruct {
   zVecStruct &operator*=(double k);
   zVecStruct &operator/=(double k);
   zVec copyArray(int _size, const double array[]);
-  zVec clone();
-  zVec get(int pos, zVec dest);
+  zVec clone() const;
+  zVec get(int pos, zVec dest) const;
   zVec put(int pos, const zVec src);
   zVec setAll(double val);
   zVec linspace(double from, double to);
@@ -68,22 +69,21 @@ struct zVecStruct : public _zVecStruct {
   zVec swap(int i1, int i2);
   void sort(zIndex index);
   zVec reorder(const zIndex index);
-  double elemMax(int *im);
-  double elemMin(int *im);
-  double elemAbsMax(int *im);
-  double elemAbsMin(int *im);
-  double elemSum();
-  double elemMean();
-  double elemVar();
-  bool isIncluded(double val, double tol);
-  bool isTol(double tol);
-  bool isFinite();
+  double elemMax(int *im) const;
+  double elemMin(int *im) const;
+  double elemAbsMax(int *im) const;
+  double elemAbsMin(int *im) const;
+  double elemSum() const;
+  double elemMean() const;
+  double elemVar() const;
+  bool isIncluded(double val, double tol) const;
+  bool isTol(double tol) const;
+  bool isFinite() const;
   zVec scale(const zVec min, const zVec max);
   zVec scaleUniform(double min, double max);
-  double sqrNorm();
-  double norm();
+  double sqrNorm() const;
+  double norm() const;
   zVec normalize(double tol=0);
-  friend std::ostream &operator<<(std::ostream &stream, const zVec vec);
 };
 #else
 ZEDA_DEF_ARRAY_CLASS( zVecStruct, double );
@@ -685,6 +685,7 @@ inline void zVecStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
 inline void zVecStruct::operator delete(void *, void *) noexcept{}
 inline void zVecStruct::assignArray(int _size, double *_buf){ zVecAssignArray( this, _size, _buf ); }
 inline double &zVecStruct::operator[](int pos){ return zVecElemNC( this, pos ); }
+inline const double &zVecStruct::operator[](int pos) const{ return zVecElemNC( this, pos ); }
 inline zVec zVecStruct::setList(...){
   va_list args;
   va_start( args, this );
@@ -744,8 +745,8 @@ inline zVecStruct &zVecStruct::operator/=(double k){
   return *this;
 }
 inline zVec zVecStruct::copyArray(int _size, const double array[]){ return zVecCopyArray( array, _size, this ); }
-inline zVec zVecStruct::clone(){ return zVecClone( this ); }
-inline zVec zVecStruct::get(int pos, zVec dest){ return zVecGet( this, pos, dest ); }
+inline zVec zVecStruct::clone() const{ return zVecClone( const_cast<zVec>(this) ); }
+inline zVec zVecStruct::get(int pos, zVec dest) const{ return zVecGet( const_cast<zVec>(this), pos, dest ); }
 inline zVec zVecStruct::put(int pos, const zVec src){ return zVecPut( this, pos, src ); }
 inline zVec zVecStruct::setAll(double val){ return zVecSetAll( this, val ); }
 inline zVec zVecStruct::linspace(double from, double to){ return zVecLinSpace( this, from, to ); }
@@ -755,20 +756,20 @@ inline zVec zVecStruct::shift(double shift){ return zVecShiftDRC( this, shift );
 inline zVec zVecStruct::swap(int i1, int i2){ return zVecSwap( this, i1, i2 ); }
 inline void zVecStruct::sort(zIndex index){ zVecSort( this, index ); }
 inline zVec zVecStruct::reorder(const zIndex index){ return zVecReorderDRC( this, index ); }
-inline double zVecStruct::elemMax(int *im=nullptr){ return _zVecElemMax( this, im ); }
-inline double zVecStruct::elemMin(int *im=nullptr){ return _zVecElemMin( this, im ); }
-inline double zVecStruct::elemAbsMax(int *im=nullptr){ return _zVecElemAbsMax( this, im ); }
-inline double zVecStruct::elemAbsMin(int *im=nullptr){ return _zVecElemAbsMin( this, im ); }
-inline double zVecStruct::elemSum(){ return _zVecElemSum( this ); }
-inline double zVecStruct::elemMean(){ return _zVecElemMean( this ); }
-inline double zVecStruct::elemVar(){ return _zVecElemVar( this ); }
-inline bool zVecStruct::isIncluded(double val, double tol=zTOL){ return zVecValIsIncluded( this, val, tol ); }
-inline bool zVecStruct::isTol(double tol=zTOL){ return zVecIsTol( this, tol ); }
-inline bool zVecStruct::isFinite(){ return zVecIsFinite( this ); }
+inline double zVecStruct::elemMax(int *im=nullptr) const{ return _zVecElemMax( const_cast<zVec>(this), im ); }
+inline double zVecStruct::elemMin(int *im=nullptr) const{ return _zVecElemMin( const_cast<zVec>(this), im ); }
+inline double zVecStruct::elemAbsMax(int *im=nullptr) const{ return _zVecElemAbsMax( const_cast<zVec>(this), im ); }
+inline double zVecStruct::elemAbsMin(int *im=nullptr) const{ return _zVecElemAbsMin( const_cast<zVec>(this), im ); }
+inline double zVecStruct::elemSum() const{ return _zVecElemSum( const_cast<zVec>(this) ); }
+inline double zVecStruct::elemMean() const{ return _zVecElemMean( const_cast<zVec>(this) ); }
+inline double zVecStruct::elemVar() const{ return _zVecElemVar( const_cast<zVec>(this) ); }
+inline bool zVecStruct::isIncluded(double val, double tol=zTOL) const{ return zVecValIsIncluded( const_cast<zVec>(this), val, tol ); }
+inline bool zVecStruct::isTol(double tol=zTOL) const{ return zVecIsTol( const_cast<zVec>(this), tol ); }
+inline bool zVecStruct::isFinite() const{ return zVecIsFinite( const_cast<zVec>(this) ); }
 inline zVec zVecStruct::scale(const zVec min, const zVec max){ return zVecScale( this, min, max, this ); }
 inline zVec zVecStruct::scaleUniform(double min, double max){ return zVecScaleUniform( this, min, max, this ); }
-inline double zVecStruct::sqrNorm(){ return zVecSqrNorm( this ); }
-inline double zVecStruct::norm(){ return zVecNorm( this ); }
+inline double zVecStruct::sqrNorm() const{ return zVecSqrNorm( const_cast<zVec>(this) ); }
+inline double zVecStruct::norm() const{ return zVecNorm( const_cast<zVec>(this) ); }
 inline zVec zVecStruct::normalize(double tol){ return zVecNormalizeDRC( this, tol ); }
 /* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
 inline zVecStruct operator-(const zVecStruct &v){

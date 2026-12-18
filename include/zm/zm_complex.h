@@ -17,6 +17,9 @@
 
 /*! \struct zComplex
  * \brief complex number class.
+ *
+ * In C++, == and != check if two complex numbers exactly match (see zComplexMatch()), and equal()
+ * checks if they are equal within a tolerance (see zComplexEqual()).
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zComplex ){
   double re; /*!< \brief real part */
@@ -31,39 +34,31 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zComplex ){
   zComplex &operator=(double src);
   zComplex &zero();
   zComplex &touchup(double tol);
-  bool isTol(double tol);
-  bool isReal(double tol);
-  bool isCoconj(const zComplex &anotherval);
-  bool operator==(const zComplex &anotherval);
-  bool operator!=(const zComplex &anotherval);
-  double sqrAbs();
-  double abs();
-  double arg();
-  zComplex conj();
-  zComplex operator-();
+  bool isTol(double tol) const;
+  bool isReal(double tol) const;
+  bool isCoconj(const zComplex &anotherval) const;
+  bool equal(const zComplex &anotherval, double tol=zTOL) const;
+  bool operator==(const zComplex &anotherval) const;
+  bool operator!=(const zComplex &anotherval) const;
+  double sqrAbs() const;
+  double abs() const;
+  double arg() const;
+  zComplex conj() const;
+  zComplex operator-() const;
   zComplex &operator+=(const zComplex &c);
   zComplex &operator-=(const zComplex &c);
   zComplex &operator*=(double k);
   zComplex &operator*=(const zComplex &c);
   zComplex &operator/=(double k);
   zComplex &operator/=(const zComplex &c);
-  zComplex pow(double z);
-  zComplex pow(const zComplex &z);
-  zComplex pow(double z, const zComplex &ref);
-  zComplex log(double base);
-  zComplex log(const zComplex &base);
-  zComplex normalize(double tol=0);
+  zComplex pow(double z) const;
+  zComplex pow(const zComplex &z) const;
+  zComplex pow(double z, const zComplex &ref) const;
+  zComplex log(double base) const;
+  zComplex log(const zComplex &base) const;
+  zComplex normalize(double tol=0) const;
   zComplex &fromString(const char *str);
   zComplex &fromZTK(ZTK *ztk);
-  friend zComplex operator+(const zComplex &c1, const zComplex &c2);
-  friend zComplex operator-(const zComplex &c1, const zComplex rhs);
-  friend zComplex operator*(const zComplex &c, double k);
-  friend zComplex operator*(double k, const zComplex &c);
-  friend zComplex operator*(const zComplex &c1, const zComplex &c2);
-  friend zComplex operator/(const zComplex &c, double k);
-  friend zComplex operator/(double k, const zComplex &c);
-  friend zComplex operator/(const zComplex &c1, const zComplex &c2);
-  friend std::ostream &operator<<(std::ostream &stream, const zComplex &complex);
 #endif /* __cplusplus */
 };
 
@@ -359,29 +354,30 @@ inline zComplex &zComplex::createPolar(double r, double angle){ _zComplexCreateP
 inline zComplex &zComplex::operator=(double src){ _zComplexCreate( this, src, 0 ); return *this; }
 inline zComplex &zComplex::zero(){ _zComplexZero( this ); return *this; }
 inline zComplex &zComplex::touchup(double tol = zTOL){ return *zComplexTouchup( this, tol ); }
-inline bool zComplex::isTol(double tol = zTOL){ return zComplexIsTol( this, tol ); }
-inline bool zComplex::isReal(double tol = zTOL){ return zComplexIsReal( this, tol ); }
-inline bool zComplex::isCoconj(const zComplex &anotherval){ return zComplexCoconj( this, const_cast<zComplex*>(&anotherval), zTOL ); }
-inline bool zComplex::operator==(const zComplex &anotherval){ return zComplexEqual( this, const_cast<zComplex*>(&anotherval), zTOL ); }
-inline bool zComplex::operator!=(const zComplex &anotherval){ return !zComplexEqual( this, const_cast<zComplex*>(&anotherval), zTOL ); }
+inline bool zComplex::isTol(double tol = zTOL) const{ return zComplexIsTol( this, tol ); }
+inline bool zComplex::isReal(double tol = zTOL) const{ return zComplexIsReal( this, tol ); }
+inline bool zComplex::isCoconj(const zComplex &anotherval) const{ return zComplexCoconj( this, const_cast<zComplex*>(&anotherval), zTOL ); }
+inline bool zComplex::equal(const zComplex &anotherval, double tol) const{ return zComplexEqual( this, &anotherval, tol ); }
+inline bool zComplex::operator==(const zComplex &anotherval) const{ return zComplexMatch( this, &anotherval ); }
+inline bool zComplex::operator!=(const zComplex &anotherval) const{ return !zComplexMatch( this, &anotherval ); }
 
-inline double zComplex::sqrAbs(){ return _zComplexSqrAbs( this ); }
-inline double zComplex::abs(){ return zComplexAbs( this ); }
-inline double zComplex::arg(){ return _zComplexArg( this ); }
-inline zComplex zComplex::conj(){ zComplex conjugate; _zComplexConj( this, &conjugate ); return conjugate; }
-inline zComplex zComplex::operator-(){ zComplex rev; _zComplexRev( this, &rev ); return rev; }
+inline double zComplex::sqrAbs() const{ return _zComplexSqrAbs( this ); }
+inline double zComplex::abs() const{ return zComplexAbs( this ); }
+inline double zComplex::arg() const{ return _zComplexArg( this ); }
+inline zComplex zComplex::conj() const{ zComplex conjugate; _zComplexConj( this, &conjugate ); return conjugate; }
+inline zComplex zComplex::operator-() const{ zComplex rev; _zComplexRev( this, &rev ); return rev; }
 inline zComplex &zComplex::operator+=(const zComplex &c){ _zComplexAddDRC( this, &c ); return *this; }
 inline zComplex &zComplex::operator-=(const zComplex &c){ _zComplexSubDRC( this, &c ); return *this; }
 inline zComplex &zComplex::operator*=(double k){ _zComplexMulDRC( this, k ); return *this; }
 inline zComplex &zComplex::operator*=(const zComplex &c){ return *zComplexCMulDRC( this, &c ); }
 inline zComplex &zComplex::operator/=(double k){ zComplexDivDRC( this, k ); return *this; }
 inline zComplex &zComplex::operator/=(const zComplex &c){ zComplexCDivDRC( this, &c ); return *this; }
-inline zComplex zComplex::pow(double z){ zComplex ret; zComplexPow( this, z, &ret ); return ret; }
-inline zComplex zComplex::pow(const zComplex &z){ zComplex ret; zComplexCPow( this, &z, &ret ); return ret; }
-inline zComplex zComplex::pow(double z, const zComplex &ref){ zComplex ret; zComplexPowRef( this, z, &ref, &ret ); return ret; }
-inline zComplex zComplex::log(double base){ zComplex ret; zComplexLog( this, base, &ret ); return ret; }
-inline zComplex zComplex::log(const zComplex &base){ zComplex ret; zComplexCLog( this, &base, &ret ); return ret; }
-inline zComplex zComplex::normalize(double tol){ zComplex ret; zComplexNormalize( this, tol, &ret ); return ret; }
+inline zComplex zComplex::pow(double z) const{ zComplex ret; zComplexPow( this, z, &ret ); return ret; }
+inline zComplex zComplex::pow(const zComplex &z) const{ zComplex ret; zComplexCPow( this, &z, &ret ); return ret; }
+inline zComplex zComplex::pow(double z, const zComplex &ref) const{ zComplex ret; zComplexPowRef( this, z, &ref, &ret ); return ret; }
+inline zComplex zComplex::log(double base) const{ zComplex ret; zComplexLog( this, base, &ret ); return ret; }
+inline zComplex zComplex::log(const zComplex &base) const{ zComplex ret; zComplexCLog( this, &base, &ret ); return ret; }
+inline zComplex zComplex::normalize(double tol) const{ zComplex ret; zComplexNormalize( this, tol, &ret ); return ret; }
 inline zComplex &zComplex::fromString(const char *str){ return *zComplexFromStr( this, str ); }
 inline zComplex &zComplex::fromZTK(ZTK *ztk){ return *zComplexFromZTK( this, ztk ); }
 
@@ -400,14 +396,14 @@ inline std::ostream &operator<<(std::ostream &stream, const zComplex &complex){
       stream << 0;
     else{
       if( complex.im < 0 ) stream << '-';
-      if( fabs( complex.im ) != 1 ) stream << complex.im;
+      if( fabs( complex.im ) != 1 ) stream << fabs( complex.im );
       stream << 'i';
     }
   } else{
     stream << complex.re;
     if( complex.im != 0 ){
       stream << ( complex.im > 0 ? '+' : '-' );
-      if( fabs( complex.im ) != 1 ) stream << complex.im;
+      if( fabs( complex.im ) != 1 ) stream << fabs( complex.im );
       stream << 'i';
     }
   }

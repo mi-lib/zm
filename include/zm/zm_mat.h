@@ -31,9 +31,10 @@ struct zMatStruct : public _zMatStruct {
   static void *operator new(size_t size, void *ptr) noexcept;
   static void operator delete(void *ptr) noexcept;
   static void operator delete(void *ptr, void *place) noexcept;
-  bool isSqr();
+  bool isSqr() const;
   void assignArray(int _rowsize, int _colsize, double *_buf);
   double *operator[](int rowpos);
+  const double *operator[](int rowpos) const;
   zMat setList(...);
   zMat zero();
   zMat touchup(double tol);
@@ -48,35 +49,34 @@ struct zMatStruct : public _zMatStruct {
   zMatStruct &operator*=(double k);
   zMatStruct &operator/=(double k);
   zMat copyArray(int _rowsize, int _colsize, const double array[]);
-  zMat clone();
-  zMat get(int rowpos, int colpos, zMat dest);
-  zMat getT(int rowpos, int colpos, zMat dest);
-  zMat put(int rowpos, int colpos, zMat dest);
-  zMat putT(int rowpos, int colpos, zMat dest);
-  zVec getRow(int rowpos, zVec v);
-  zVec getCol(int colpos, zVec v);
+  zMat clone() const;
+  zMat get(int rowpos, int colpos, zMat dest) const;
+  zMat getT(int rowpos, int colpos, zMat dest) const;
+  zMat put(int rowpos, int colpos, zMat dest) const;
+  zMat putT(int rowpos, int colpos, zMat dest) const;
+  zVec getRow(int rowpos, zVec v) const;
+  zVec getCol(int colpos, zVec v) const;
   zMat putRow(int rowpos, const zVec v);
   zMat putCol(int colpos, const zVec v);
   zMat swapRow(int row1, int row2);
   zMat swapCol(int col1, int col2);
   void shiftDiag(double shift);
-  double elemMax(int &ir, int &ic);
-  double elemMin(int &ir, int &ic);
-  double elemAbsMax(int &ir, int &ic);
-  double elemAbsMin(int &ir, int &ic);
-  bool isTol(double tol);
-  bool isDiag(double tol);
-  bool isIdent(double tol);
-  bool isSymmetric();
+  double elemMax(int &ir, int &ic) const;
+  double elemMin(int &ir, int &ic) const;
+  double elemAbsMax(int &ir, int &ic) const;
+  double elemAbsMin(int &ir, int &ic) const;
+  bool isTol(double tol) const;
+  bool isDiag(double tol) const;
+  bool isIdent(double tol) const;
+  bool isSymmetric() const;
   zMat rowResize(int size);
   zMat colResize(int size);
   zMat resize(int _rowsize, int _colsize);
-  double sqrNorm();
-  double norm();
-  double infNorm();
-  zMat transpose(zMat tmat);
-  double trace();
-  friend std::ostream &operator<<(std::ostream &stream, const zMat mat);
+  double sqrNorm() const;
+  double norm() const;
+  double infNorm() const;
+  zMat transpose(zMat tmat) const;
+  double trace() const;
 };
 #else
 ZEDA_DEF_ARRAY2_CLASS( zMatStruct, double );
@@ -733,9 +733,10 @@ inline void *zMatStruct::operator new(size_t size){
 inline void *zMatStruct::operator new(size_t, void *ptr) noexcept{ return ptr; }
 inline void zMatStruct::operator delete(void *ptr) noexcept{ free( ptr ); }
 inline void zMatStruct::operator delete(void *, void *) noexcept{}
-inline bool zMatStruct::isSqr(){ return zMatIsSqr( this ); }
+inline bool zMatStruct::isSqr() const{ return zMatIsSqr( const_cast<zMat>(this) ); }
 inline void zMatStruct::assignArray(int _rowsize, int _colsize, double *_buf){ zMatAssignArray( this, _rowsize, _colsize, _buf ); }
 inline double *zMatStruct::operator[](int rowpos){ return zMatRowBufNC(this,rowpos); }
+inline const double *zMatStruct::operator[](int rowpos) const{ return zMatRowBufNC(this,rowpos); }
 inline zMat zMatStruct::setList(...){
   va_list args;
   va_start( args, this );
@@ -808,34 +809,34 @@ inline zMatStruct &zMatStruct::operator/=(double k){
   return *this;
 }
 inline zMat zMatStruct::copyArray(int _rowsize, int _colsize, const double array[]){ return zMatCopyArray( array, _rowsize, _colsize, this ); }
-inline zMat zMatStruct::clone(){ return zMatClone( this ); }
-inline zMat zMatStruct::get(int rowpos, int colpos, zMat dest){ return zMatGet( this, rowpos, colpos, dest ); }
-inline zMat zMatStruct::getT(int rowpos, int colpos, zMat dest){ return zMatTGet( this, rowpos, colpos, dest ); }
-inline zMat zMatStruct::put(int rowpos, int colpos, zMat dest){ return zMatPut( dest, rowpos, colpos, this ); }
-inline zMat zMatStruct::putT(int rowpos, int colpos, zMat dest){ return zMatTPut( dest, rowpos, colpos, this ); }
-inline zVec zMatStruct::getRow(int rowpos, zVec v){ return zMatGetRow( this, rowpos, v ); }
-inline zVec zMatStruct::getCol(int colpos, zVec v){ return zMatGetCol( this, colpos, v ); }
+inline zMat zMatStruct::clone() const{ return zMatClone( const_cast<zMat>(this) ); }
+inline zMat zMatStruct::get(int rowpos, int colpos, zMat dest) const{ return zMatGet( const_cast<zMat>(this), rowpos, colpos, dest ); }
+inline zMat zMatStruct::getT(int rowpos, int colpos, zMat dest) const{ return zMatTGet( const_cast<zMat>(this), rowpos, colpos, dest ); }
+inline zMat zMatStruct::put(int rowpos, int colpos, zMat dest) const{ return zMatPut( dest, rowpos, colpos, const_cast<zMat>(this) ); }
+inline zMat zMatStruct::putT(int rowpos, int colpos, zMat dest) const{ return zMatTPut( dest, rowpos, colpos, const_cast<zMat>(this) ); }
+inline zVec zMatStruct::getRow(int rowpos, zVec v) const{ return zMatGetRow( const_cast<zMat>(this), rowpos, v ); }
+inline zVec zMatStruct::getCol(int colpos, zVec v) const{ return zMatGetCol( const_cast<zMat>(this), colpos, v ); }
 inline zMat zMatStruct::putRow(int rowpos, const zVec v){ return zMatPutRow( this, rowpos, v ); }
 inline zMat zMatStruct::putCol(int colpos, const zVec v){ return zMatPutCol( this, colpos, v ); }
 inline zMat zMatStruct::swapRow(int row1, int row2){ return zMatSwapRow( this, row1, row2 ); }
 inline zMat zMatStruct::swapCol(int col1, int col2){ return zMatSwapCol( this, col1, col2 ); }
 inline void zMatStruct::shiftDiag(double shift){ zMatShift( this, shift ); }
-inline double zMatStruct::elemMax(int &ir, int &ic){ return zMatElemMax( this, &ir, &ic ); }
-inline double zMatStruct::elemMin(int &ir, int &ic){ return zMatElemMin( this, &ir, &ic ); }
-inline double zMatStruct::elemAbsMax(int &ir, int &ic){ return zMatElemAbsMax( this, &ir, &ic ); }
-inline double zMatStruct::elemAbsMin(int &ir, int &ic){ return zMatElemAbsMin( this, &ir, &ic ); }
-inline bool zMatStruct::isTol(double tol = zTOL){ return zMatIsTol( this, tol ); }
-inline bool zMatStruct::isDiag(double tol = zTOL){ return zMatIsDiag( this, tol ); }
-inline bool zMatStruct::isIdent(double tol = zTOL){ return zMatIsIdent( this, tol ); }
-inline bool zMatStruct::isSymmetric(){ return zMatIsSymmetric( this ); }
+inline double zMatStruct::elemMax(int &ir, int &ic) const{ return zMatElemMax( const_cast<zMat>(this), &ir, &ic ); }
+inline double zMatStruct::elemMin(int &ir, int &ic) const{ return zMatElemMin( const_cast<zMat>(this), &ir, &ic ); }
+inline double zMatStruct::elemAbsMax(int &ir, int &ic) const{ return zMatElemAbsMax( const_cast<zMat>(this), &ir, &ic ); }
+inline double zMatStruct::elemAbsMin(int &ir, int &ic) const{ return zMatElemAbsMin( const_cast<zMat>(this), &ir, &ic ); }
+inline bool zMatStruct::isTol(double tol = zTOL) const{ return zMatIsTol( const_cast<zMat>(this), tol ); }
+inline bool zMatStruct::isDiag(double tol = zTOL) const{ return zMatIsDiag( const_cast<zMat>(this), tol ); }
+inline bool zMatStruct::isIdent(double tol = zTOL) const{ return zMatIsIdent( const_cast<zMat>(this), tol ); }
+inline bool zMatStruct::isSymmetric() const{ return zMatIsSymmetric( const_cast<zMat>(this) ); }
 inline zMat zMatStruct::rowResize(int _size){ return zMatRowResize( this, _size ); }
 inline zMat zMatStruct::colResize(int _size){ return zMatColResize( this, _size ); }
 inline zMat zMatStruct::resize(int _rowsize, int _colsize){ return zMatResize( this, _rowsize, _colsize ); }
-inline double zMatStruct::sqrNorm(){ return zMatSqrNorm( this ); }
-inline double zMatStruct::norm(){ return zMatNorm( this ); }
-inline double zMatStruct::infNorm(){ return zMatInfNorm( this ); }
-inline zMat zMatStruct::transpose(zMat tmat){ return zMatT( this, tmat ); }
-inline double zMatStruct::trace(){ return zMatTrace( this ); }
+inline double zMatStruct::sqrNorm() const{ return zMatSqrNorm( const_cast<zMat>(this) ); }
+inline double zMatStruct::norm() const{ return zMatNorm( const_cast<zMat>(this) ); }
+inline double zMatStruct::infNorm() const{ return zMatInfNorm( const_cast<zMat>(this) ); }
+inline zMat zMatStruct::transpose(zMat tmat) const{ return zMatT( const_cast<zMat>(this), tmat ); }
+inline double zMatStruct::trace() const{ return zMatTrace( const_cast<zMat>(this) ); }
 /* an rvalue owning its buffer is reused for the result; a borrowed one is not to overwrite the lent buffer. */
 inline zMatStruct operator-(const zMatStruct &m){
   zMatStruct ret( m.size[0], m.size[1] );

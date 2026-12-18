@@ -127,11 +127,35 @@ void assert_mat_ostream()
   zAssert( C++::zMat (operator<<), stream.str() == "(2, 3) {\n1, 2, 3\n4, 5, 6\n}\n" );
 }
 
+void assert_mat_const()
+{
+  zMatStruct a{ 2, 2 }, g{ 1, 1 }, t{ 2, 2 }, p{ 3, 3 };
+  zVecStruct r{ 2 }, col{ 2 };
+  int ir, ic;
+
+  a.setList( 1.0, 2.0, 2.0, -5.0 );
+  p.zero();
+  const zMatStruct &c = a;
+  zMat d = c.clone();
+  c.get( 1, 1, &g );
+  c.transpose( &t );
+  c.getRow( 1, &r );
+  c.getCol( 0, &col );
+  c.put( 1, 1, &p );
+  zAssert( C++::zMatStruct (const methods),
+    c[1][1] == -5.0 && c.isSqr() && c.elemMax( ir, ic ) == 2.0 && c.elemMin( ir, ic ) == -5.0 && ir == 1 && ic == 1 &&
+    c.elemAbsMax( ir, ic ) == 5.0 && c.elemAbsMin( ir, ic ) == 1.0 && !c.isTol() && !c.isDiag() && !c.isIdent() &&
+    c.isSymmetric() && c.sqrNorm() == 34.0 && c.infNorm() == 7.0 && c.trace() == -4.0 && zIsTiny( c.norm() - sqrt(34.0) ) &&
+    zMatMatch( d, &a ) && g[0][0] == -5.0 && t == a && r[0] == 2.0 && col[1] == 2.0 && p[2][2] == -5.0 );
+  delete d;
+}
+
 int main()
 {
   assert_mat_new_delete();
   assert_mat_ostream();
   assert_mat_operator();
   assert_mat_operator_except();
+  assert_mat_const();
   return 0;
 }

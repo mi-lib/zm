@@ -81,18 +81,20 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIP ){
   zIPCom *com;
 #ifdef __cplusplus
   zIP();
+  zIP(const zIP &) = delete;
+  zIP &operator=(const zIP &) = delete;
   ~zIP();
-  int size();
-  zIPKnotCell *knot(int i);
-  double time(int i);
-  double deltaTime(int i);
-  zVec secVec(int i);
-  double secVal(int i, int j);
-  zVec secVel(int i, zVec v);
-  zVec secAcc(int i, zVec v);
-  zVec vec(double t, zVec v);
-  zVec vel(double t, zVec v);
-  zVec acc(double t, zVec v);
+  int size() const;
+  zIPKnotCell *knot(int i) const;
+  double time(int i) const;
+  double deltaTime(int i) const;
+  zVec secVec(int i) const;
+  double secVal(int i, int j) const;
+  zVec secVel(int i, zVec v) const;
+  zVec secAcc(int i, zVec v) const;
+  zVec vec(double t, zVec v) const;
+  zVec vel(double t, zVec v) const;
+  zVec acc(double t, zVec v) const;
   void destroy();
 #endif /* __cplusplus */
 };
@@ -145,17 +147,17 @@ __END_DECLS
 #ifdef __cplusplus
 inline zIP::zIP(){ zIPDataInit( &dat ); com = NULL; }
 inline zIP::~zIP(){ zIPDestroy( this ); }
-inline int zIP::size(){ return zIPSize( this ); }
-inline zIPKnotCell *zIP::knot(int i){ return zIPKnot( this, i ); }
-inline double zIP::time(int i){ return zIPTime( this, i ); }
-inline double zIP::deltaTime(int i){ return zIPDeltaTime( this, i ); }
-inline zVec zIP::secVec(int i){ return zIPSecVec( this, i ); }
-inline double zIP::secVal(int i, int j){ return zIPSecVal( this, i, j ); }
-inline zVec zIP::secVel(int i, zVec v){ return zIPSecVel( this, i, v ); }
-inline zVec zIP::secAcc(int i, zVec v){ return zIPSecAcc( this, i, v ); }
-inline zVec zIP::vec(double t, zVec v){ return zIPVec( this, t, v ); }
-inline zVec zIP::vel(double t, zVec v){ return zIPVel( this, t, v ); }
-inline zVec zIP::acc(double t, zVec v){ return zIPAcc( this, t, v ); }
+inline int zIP::size() const{ return zIPSize( this ); }
+inline zIPKnotCell *zIP::knot(int i) const{ return zIPKnot( this, i ); }
+inline double zIP::time(int i) const{ return zIPTime( this, i ); }
+inline double zIP::deltaTime(int i) const{ return zIPDeltaTime( this, i ); }
+inline zVec zIP::secVec(int i) const{ return zIPSecVec( this, i ); }
+inline double zIP::secVal(int i, int j) const{ return zIPSecVal( this, i, j ); }
+inline zVec zIP::secVel(int i, zVec v) const{ return zIPSecVel( this, i, v ); }
+inline zVec zIP::secAcc(int i, zVec v) const{ return zIPSecAcc( this, i, v ); }
+inline zVec zIP::vec(double t, zVec v) const{ return zIPVec( this, t, v ); }
+inline zVec zIP::vel(double t, zVec v) const{ return zIPVel( this, t, v ); }
+inline zVec zIP::acc(double t, zVec v) const{ return zIPAcc( this, t, v ); }
 inline void zIP::destroy(){ zIPDestroy( this ); }
 #endif /* __cplusplus */
 
