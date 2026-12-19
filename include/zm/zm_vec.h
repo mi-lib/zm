@@ -336,13 +336,13 @@ __ZM_EXPORT zVec zVecReorderDRC(zVec v, const zIndex idx);
  * zVecElemMax(), zVecElemMin(), zVecElemAbsMax(), zVecElemAbsMin(), zVecElemSum(), zVecElemMean() and
  * zVecElemVar() return the results.
  */
-#define _zVecElemMax(v,im)    zDataMax( zVecBuf(v), zVecSizeNC(v), im )
-#define _zVecElemMin(v,im)    zDataMin( zVecBuf(v), zVecSizeNC(v), im )
-#define _zVecElemAbsMax(v,im) zDataAbsMax( zVecBuf(v), zVecSizeNC(v), im )
-#define _zVecElemAbsMin(v,im) zDataAbsMin( zVecBuf(v), zVecSizeNC(v), im )
-#define _zVecElemSum(v)       zDataSum( zVecBuf(v), zVecSizeNC(v) )
-#define _zVecElemMean(v)      zDataMean( zVecBuf(v), zVecSizeNC(v) )
-#define _zVecElemVar(v)       zDataVar( zVecBuf(v), zVecSizeNC(v) )
+#define _zVecElemMax(v,im)    zDataMax( zVecBufNC(v), zVecSizeNC(v), im )
+#define _zVecElemMin(v,im)    zDataMin( zVecBufNC(v), zVecSizeNC(v), im )
+#define _zVecElemAbsMax(v,im) zDataAbsMax( zVecBufNC(v), zVecSizeNC(v), im )
+#define _zVecElemAbsMin(v,im) zDataAbsMin( zVecBufNC(v), zVecSizeNC(v), im )
+#define _zVecElemSum(v)       zDataSum( zVecBufNC(v), zVecSizeNC(v) )
+#define _zVecElemMean(v)      zDataMean( zVecBufNC(v), zVecSizeNC(v) )
+#define _zVecElemVar(v)       zDataVar( zVecBufNC(v), zVecSizeNC(v) )
 
 __ZM_EXPORT double zVecElemMax(const zVec v, int *im);
 __ZM_EXPORT double zVecElemMin(const zVec v, int *im);
@@ -356,7 +356,7 @@ __ZM_EXPORT double zVecElemVar(const zVec v);
  *
  * zVecValIsIncluded() checks if a value \a val is included in a vector \a v.
  */
-#define zVecValIsIncluded(v,val,tol) zDataIsIncluded( zVecBuf(v), zVecSizeNC(v), val, tol )
+#define zVecValIsIncluded(v,val,tol) zDataIsIncluded( zVecBufNC(v), zVecSizeNC(v), val, tol )
 
 /*! \brief compare two vectors.
  *

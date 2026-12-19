@@ -1,3 +1,4 @@
+2026.12.20. Modified _zVecElemMax, _zVecElemMin, _zVecElemAbsMax, _zVecElemAbsMin, _zVecElemSum, _zVecElemMean, _zVecElemVar, and zVecValIsIncluded to use zVecBufNC instead of zVecBuf. [zm_vec]
 2026.12.20. Added parse_test and parse_cpp_test. [test]
 2026.12.20. Rewrote example/parse/parse_test.c for zMathParser. [example]
 2026.12.20. Abolished zmParserInit, zmParserDestroy, zmParse, and zmParseEval. [zm_parse]
