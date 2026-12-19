@@ -11,8 +11,19 @@ typedef struct{
   zVec x, k[4];
 } _zODE_RK4;
 
+/* destroy an ODE solver. */
+static void _zODEDestroyRK4(zODE *ode)
+{
+  _zODE_RK4 *ws;
+
+  if( !( ws = (_zODE_RK4 *)ode->_ws ) ) return;
+  zVecFreeAtOnce( 5, ws->x, ws->k[0], ws->k[1], ws->k[2], ws->k[3] );
+  zFree( ode->_ws );
+  ode->f = NULL;
+}
+
 /* create an ODE solver based on classical Runge-Kutta method. */
-zODE* zODECreateRK4(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateRK4(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
 {
   _zODE_RK4 *ws;
 
@@ -23,26 +34,15 @@ zODE* zODECreateRK4(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,
       !( ws->k[2] = zVecAlloc( dim ) ) /* step-3 vector */ ||
       !( ws->k[3] = zVecAlloc( dim ) ) /* step-4 vector */ ){
     ZALLOCERROR();
-    zODEDestroyRK4( ode );
+    _zODEDestroyRK4( ode );
     return NULL;
   }
   ode->f = f;
   return ode;
 }
 
-/* destroy an ODE solver. */
-void zODEDestroyRK4(zODE *ode)
-{
-  _zODE_RK4 *ws;
-
-  if( !( ws = (_zODE_RK4 *)ode->_ws ) ) return;
-  zVecFreeAtOnce( 5, ws->x, ws->k[0], ws->k[1], ws->k[2], ws->k[3] );
-  zFree( ode->_ws );
-  ode->f = NULL;
-}
-
 /* directly integrate variable by ODE based on classical Runge-Kutta method. */
-zVec zODEUpdateRK4(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateRK4(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_RK4 *ws;
   double dt1, dt2, dt3;
@@ -65,3 +65,14 @@ zVec zODEUpdateRK4(zODE *ode, double t, zVec x, double dt, void *util)
   ode->cat( x, dt2, ws->k[3], x, util );
   return x;
 }
+
+/* methods of RK4 */
+const zODECom zm_ode_rk4_com = {
+  "RK4",
+  4,
+  _zODECreateRK4,
+  _zODEDestroyRK4,
+  _zODEUpdateRK4,
+  NULL, /* no history */
+  NULL /* no history */
+};

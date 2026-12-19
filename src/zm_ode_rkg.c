@@ -12,24 +12,8 @@ typedef struct{
   zVec u, v; /* working space */
 } _zODE_RKG;
 
-/* create an ODE solver based on Runge-Kutta-Gill method. */
-zODE* zODECreateRKG(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
-{
-  _zODE_RKG *ws;
-
-  if( !( ode->_ws = ws = zAlloc( _zODE_RKG, 1 ) ) ||
-      !( ws->u = zVecAlloc( dim ) ) /* workspace 1 */ ||
-      !( ws->v = zVecAlloc( dim ) ) /* workspace 2 */ ){
-    ZALLOCERROR();
-    zODEDestroyRKG( ode );
-    return NULL;
-  }
-  ode->f = f;
-  return ode;
-}
-
 /* destroy an ODE solver. */
-void zODEDestroyRKG(zODE *ode)
+static void _zODEDestroyRKG(zODE *ode)
 {
   _zODE_RKG *ws;
 
@@ -39,8 +23,24 @@ void zODEDestroyRKG(zODE *ode)
   ode->f = NULL;
 }
 
+/* create an ODE solver based on Runge-Kutta-Gill method. */
+static zODE *_zODECreateRKG(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
+{
+  _zODE_RKG *ws;
+
+  if( !( ode->_ws = ws = zAlloc( _zODE_RKG, 1 ) ) ||
+      !( ws->u = zVecAlloc( dim ) ) /* workspace 1 */ ||
+      !( ws->v = zVecAlloc( dim ) ) /* workspace 2 */ ){
+    ZALLOCERROR();
+    _zODEDestroyRKG( ode );
+    return NULL;
+  }
+  ode->f = f;
+  return ode;
+}
+
 /* directly integrate variable by ODE based on Runge-Kutta-Gill method. */
-zVec zODEUpdateRKG(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateRKG(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_RKG *ws;
   const double r2 = sqrt(2);
@@ -74,3 +74,14 @@ zVec zODEUpdateRKG(zODE *ode, double t, zVec x, double dt, void *util)
   ode->cat( x,-dt/3, ws->v, x, util );
   return x;
 }
+
+/* methods of RKG */
+const zODECom zm_ode_rkg_com = {
+  "RKG",
+  4,
+  _zODECreateRKG,
+  _zODEDestroyRKG,
+  _zODEUpdateRKG,
+  NULL, /* no history */
+  NULL /* no history */
+};

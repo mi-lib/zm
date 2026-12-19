@@ -45,6 +45,8 @@
 #define ZM_WARN_OPT_BADINI                 "probably inadequate initial guess"
 #define ZM_WARN_OPT_UNBOUNDED              "the function might be unbounded below"
 
+#define ZM_WARN_ODE_ADAMS1                 "invalid step number %d, modified to 1"
+#define ZM_WARN_ODE_ADAMS2                 "step number %d over 12 is not supported, modified"
 #define ZM_WARN_ODE_GEAR1                  "invalid step number %d, modified to 1"
 #define ZM_WARN_ODE_GEAR2                  "step number %d over 6 may cause instability, modified"
 
@@ -140,6 +142,8 @@
 
 #define ZM_ERR_OPT_LP2_INVALID_COSTFUNC    "invalid coefficient of cost function. c2 has to be non-zero"
 #define ZM_ERR_OPT_LP2_INVALID_CONSTRAINT  "invalid constraint, both coefficients are too small"
+
+#define ZM_ERR_ODE_UNKNOWN_METHOD          "unknown method of ODE solver: %s"
 
 #define ZM_ERR_MVA_INVALID_SIZE            "invalid size of vector for clustering: %d"
 #define ZM_ERR_MVA_EMPTYSET                "empty set assigned"

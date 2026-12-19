@@ -2,17 +2,19 @@
 
 /* ODE quadrature methods to be tested */
 typedef struct{
-  const char *name;
-  zODE *(* create)(zODE*,int,int,zVec (*)(double,zVec,void*,zVec));
-  void (* destroy)(zODE*);
-  zVec (* update)(zODE*,double,zVec,double,void*);
-  void (* init_history)(zODE*,double,zVec,void*);
-  zVec (* create_history)(zODE*,double*,zVec,double,void*);
+  const char *name; /* identifier of the method */
   int step;  /* step number of history (only for multistep methods) */
   int order; /* theoretical order of accuracy */
 } method_t;
 
-#define METHOD(type,step,order) { #type, zODECreate##type, zODEDestroy##type, zODEUpdate##type, zODEInitHistory##type, zODECreateHistory##type, step, order }
+#define METHOD(type,step,order) { #type, step, order }
+
+/* check if the identifier of a method is one of the given identifiers */
+static bool method_is(const method_t *method, const char *id1, const char *id2, const char *id3, const char *id4)
+{
+  return strcmp( method->name, id1 ) == 0 || strcmp( method->name, id2 ) == 0 ||
+         strcmp( method->name, id3 ) == 0 || strcmp( method->name, id4 ) == 0;
+}
 
 static const method_t method_onestep[] = {
   METHOD( Euler,  0, 1 ),
@@ -31,13 +33,8 @@ static const method_t method_onestep[] = {
 
 static void method_assign(zODE *ode, const method_t *method)
 {
-  ode->create = method->create;
-  ode->destroy = method->destroy;
-  ode->update = method->update;
-  ode->init_history = method->init_history;
-  ode->create_history = method->create_history;
+  zODEQueryAssign( ode, method->name );
   ode->order = method->order;
-  zODEAssignFunc( ode, NULL, NULL );
 }
 
 static zODE *method_create(zODE *ode, const method_t *method, int dim, int step, zVec (* f)(double,zVec,void*,zVec))
@@ -494,9 +491,7 @@ void assert_ode_dc_accuracy(void)
     err_plain = circle_integrate( &method_onestep[k], dt, T );
     /* embedded Runge-Kutta methods control the step size by themselves, so that the deferred correction
      * does not necessarily reduce the error. */
-    is_adaptive = method_onestep[k].create == zODECreateRKF45 ||
-                  method_onestep[k].create == zODECreateCK45 ||
-                  method_onestep[k].create == zODECreateDP45;
+    is_adaptive = method_is( &method_onestep[k], "RKF45", "CK45", "DP45", "DP45" );
     method_assign( &ode, &method_onestep[k] );
     zODECreateDC( &ode, 2, 0, circle );
     x = zVecCreateList( 2, 1.0, 0.0 );
@@ -657,8 +652,7 @@ void assert_ode_adaptive_scale(void)
 /* check if a method is implicit, namely, if it solves nonlinear equations in each step. */
 static bool method_is_implicit(const method_t *method)
 {
-  return method->update == zODEUpdateBEuler || method->update == zODEUpdateTR ||
-         method->update == zODEUpdateGauss || method->update == zODEUpdateRadau;
+  return method_is( method, "BEuler", "TR", "Gauss", "Radau" );
 }
 
 /* a wrapper of the update function of a one-step method to count the number of steps, which does not
@@ -678,6 +672,7 @@ static zVec update_count_wrapper(zODE *ode, double t, zVec x, double dt, void *u
 double circle_integrate_adaptive(const method_t *method, const driver_t *driver, double dt, int n, int *count, int *step_count)
 {
   zODE ode;
+  zODECom com;
   zVec x;
   int i;
   double err;
@@ -685,8 +680,10 @@ double circle_integrate_adaptive(const method_t *method, const driver_t *driver,
   method_assign( &ode, method );
   driver->create( &ode, 2, 0, circle_count );
   if( driver == &driver_dc && step_count ){
-    update_org = ode.update;
-    ode.update = update_count_wrapper;
+    com = *ode.com;
+    update_org = com.update;
+    com.update = update_count_wrapper;
+    ode.com = &com;
     update_count = 0;
   }
   x = zVecCreateList( 2, 1.0, 0.0 );
@@ -746,7 +743,7 @@ void assert_ode_step_prediction(void)
 {
   const double T = 20.0, tol = 1.0e-4;
   const method_t *method;
-  int k, count_s, count_l, step_s, step_l;
+  int k, count_s, count_l, step_s = 0, step_l = 0;
   double err_s, err_l;
   const driver_t *driver;
   bool result = true;
@@ -800,7 +797,7 @@ void assert_ode_adaptive_nan(void)
     driver->create( &ode, 1, 0, nan_after_half );
     x = zVecCreateList( 1, 0.0 );
     count = 0;
-    if( ( driver->update( &ode, 0, x, 1.0, &count ) != NULL ) != ( method->update == zODEUpdateEuler ) || count > count_max ){
+    if( ( driver->update( &ode, 0, x, 1.0, &count ) != NULL ) != ( strcmp( method->name, "Euler" ) == 0 ) || count > count_max ){
       eprintf( "%s%s: x = %g, %d calls\n", method->name, driver->suffix, zVecElemNC(x,0), count );
       result = false;
     }
@@ -1303,6 +1300,93 @@ void assert_ode_destroy(void)
   zAssert( zODEDestroy + zODEDestroyDC + zODE2Destroy (without creation and repeatedly), true );
 }
 
+/* assignment of methods by identifiers and the obsolete macros */
+void assert_ode_step_bound(void)
+{
+  zODE ode;
+  int steps[] = { 0, 1, 12, 13, 200 }, adams[] = { 1, 1, 12, 12, 12 }, gear[] = { 1, 1, 6, 6, 6 };
+  int i;
+  bool result = true;
+
+  zEchoOff();
+  for( i=0; i<5; i++ ){
+    zODEInit( &ode );
+    zODEQueryAssign( &ode, "Adams" );
+    if( !zODECreate( &ode, 2, steps[i], circle ) || ode.order != adams[i] ){
+      eprintf( "Adams: step number %d, order %d\n", steps[i], ode.order );
+      result = false;
+    }
+    zODEDestroy( &ode );
+    zODEInit( &ode );
+    zODEQueryAssign( &ode, "Gear" );
+    if( !zODECreate( &ode, 2, steps[i], circle ) || ode.order != gear[i] ){
+      eprintf( "Gear: step number %d, order %d\n", steps[i], ode.order );
+      result = false;
+    }
+    zODEDestroy( &ode );
+  }
+  zEchoOn();
+  zAssert( zODECreate (step numbers of Adams and Gear modified into the supported ranges), result );
+}
+
+void assert_ode_query_assign(void)
+{
+  ZM_ODE_COM_ARRAY;
+  zODE ode, ode_old;
+  zODE2 ode2, ode2_old;
+  zVec x, v, x_old, v_old;
+  int k, i;
+  bool result = true;
+
+  /* every method in the list is found by its identifier */
+  for( k=0; _zm_ode_com[k]; k++ ){
+    zODEInit( &ode );
+    if( zODEQueryAssign( &ode, _zm_ode_com[k]->typestr ) != &ode || ode.com != _zm_ode_com[k] ||
+        ode.order != _zm_ode_com[k]->order || ode.cat != _zODECatDefault || ode.sub != _zODESubDefault ){
+      eprintf( "failed to assign %s\n", _zm_ode_com[k]->typestr );
+      result = false;
+    }
+  }
+  if( k != 13 ) result = false;
+  zEchoOff();
+  if( zODEQueryAssign( &ode, "rk4" ) || ode.com ) result = false; /* cases are distinguished */
+  if( zODECreate( &ode, 2, 0, circle ) ) result = false; /* no method */
+  zEchoOn();
+  zODEDestroy( &ode );
+  zODEAssign( &ode_old, RK4, NULL, NULL ); /* obsolete macro */
+  if( ode_old.com != &zm_ode_rk4_com || ode_old.order != 4 ) result = false;
+  zAssert( zODEQueryAssign (identifiers and the obsolete macro), result );
+
+  result = true;
+  zODE2Init( &ode2 );
+  if( !zODE2QueryAssign( &ode2, "Leapfrog" ) || ode2.com != &zm_ode2_leapfrog_com ) result = false;
+  if( !zODE2QueryAssign( &ode2, "Symplectic" ) || ode2.com != &zm_ode2_symplectic_com ) result = false;
+  if( !zODE2QueryAssign( &ode2, "Gear" ) || ode2.com != &zm_ode2_regular_com || ode2._ode.com != &zm_ode_gear_com ||
+      ode2._ode.cat != _zODE2Cat || ode2._ode.sub != _zODE2Sub || ode2.cat_dis != _zODECatDefault ) result = false;
+  zEchoOff();
+  if( zODE2QueryAssign( &ode2, "leapfrog" ) || ode2.com ) result = false;
+  zEchoOn();
+  /* a first-order method gives the same result with the obsolete macros */
+  zODE2QueryAssign( &ode2, "RK4" );
+  zODE2Init( &ode2_old );
+  zODE2Assign( &ode2_old, Regular, NULL, NULL, NULL, NULL );
+  zODE2AssignRegular( &ode2_old, RK4 );
+  zODE2Create( &ode2, 1, 0, oscillator );
+  zODE2Create( &ode2_old, 1, 0, oscillator );
+  x = zVecCreateList( 1, 1.0 ); v = zVecCreateList( 1, 0.0 );
+  x_old = zVecCreateList( 1, 1.0 ); v_old = zVecCreateList( 1, 0.0 );
+  for( i=0; i<100; i++ ){
+    zODE2Update( &ode2, i*0.01, x, v, 0.01, NULL );
+    zODE2Update( &ode2_old, i*0.01, x_old, v_old, 0.01, NULL );
+  }
+  if( !zVecEqual( x, x_old, 0 ) || !zVecEqual( v, v_old, 0 ) || !zIsTol( zVecElemNC(x,0) - cos(1.0), 1e-8 ) ) result = false;
+  zVecFreeAtOnce( 4, x, v, x_old, v_old );
+  zODE2Destroy( &ode2 );
+  zODE2Destroy( &ode2 );
+  zODE2Destroy( &ode2_old );
+  zAssert( zODE2QueryAssign (identifiers and the obsolete macros), result );
+}
+
 int main(void)
 {
   assert_ode_order_onestep();
@@ -1329,5 +1413,7 @@ int main(void)
   assert_ode_implicit_success();
   assert_ode_implicit_failure();
   assert_ode_destroy();
+  assert_ode_query_assign();
+  assert_ode_step_bound();
   return EXIT_SUCCESS;
 }

@@ -6,6 +6,7 @@
  */
 
 #include <zm/zm_ode.h>
+
 #include <zm/zm_nle.h>
 
 typedef struct{
@@ -72,8 +73,21 @@ static zMat _zODE_Gear_Jacobi(const zVec x, zMat j, void *util)
   return j;
 }
 
+/* destroy an ODE solver. */
+static void _zODEDestroyGear(zODE *ode)
+{
+  _zODE_Gear *ws;
+
+  if( !( ws = (_zODE_Gear *)ode->_ws ) ) return;
+  zNLEDestroy( &ws->nle );
+  zVecFreeAtOnce( 3, ws->v, ws->vp, ws->a );
+  zVecRingFree( &ws->hist );
+  zFree( ode->_ws );
+  ode->f = NULL;
+}
+
 /* create an ODE solver based on Gear method. */
-zODE* zODECreateGear(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateGear(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,zVec))
 {
   _zODE_Gear *ws;
   double a[][6] = {
@@ -105,7 +119,7 @@ zODE* zODECreateGear(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,
       !zVecRingAlloc( &ws->hist, dim, step ) ||
       !zNLECreate( &ws->nle, dim, dim, _zODE_Gear_Func, _zODE_Gear_Jacobi ) ){
     ZALLOCERROR();
-    zODEDestroyGear( ode );
+    _zODEDestroyGear( ode );
     return NULL;
   }
   ws->b = b[step-1];
@@ -115,26 +129,13 @@ zODE* zODECreateGear(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,
   return ode;
 }
 
-/* destroy an ODE solver. */
-void zODEDestroyGear(zODE *ode)
-{
-  _zODE_Gear *ws;
-
-  if( !( ws = (_zODE_Gear *)ode->_ws ) ) return;
-  zNLEDestroy( &ws->nle );
-  zVecFreeAtOnce( 3, ws->v, ws->vp, ws->a );
-  zVecRingFree( &ws->hist );
-  zFree( ode->_ws );
-  ode->f = NULL;
-}
-
 /* initialize the history of states as if the state had stayed at x. */
-void zODEInitHistoryGear(zODE *ode, double t, zVec x, void *util)
+static void _zODEInitHistoryGear(zODE *ode, double t, zVec x, void *util)
 {
   zVecRingFill( &((_zODE_Gear*)ode->_ws)->hist, x );
 }
 
-/* put a state into the history, where zODEUpdateGear() puts the current state at the head of the ring
+/* put a state into the history, where _zODEUpdateGear() puts the current state at the head of the ring
  * and refers to the previous states after it. */
 static void _zODEPushHistoryGear(zODE *ode, double t, zVec x, void *util)
 {
@@ -148,15 +149,16 @@ static void _zODEPushHistoryGear(zODE *ode, double t, zVec x, void *util)
 /* create the history of states by an implicit one-step method of order not lower than k-1, which is
  * A-stable not to spoil the stability for stiff equations. a more accurate method than necessary is
  * chosen, since the cost for k-1 steps is negligible. */
-zVec zODECreateHistoryGear(zODE *ode, double *t, zVec x, double dt, void *util)
+static zVec _zODECreateHistoryGear(zODE *ode, double *t, zVec x, double dt, void *util)
 {
   zODE starter;
 
   zODEInit( &starter );
   if( ode->order <= 4 )
-    zODEAssign( &starter, Radau, ode->cat, ode->sub );
+    zODEAssignCom( &starter, &zm_ode_radau_com );
   else
-    zODEAssign( &starter, Gauss, ode->cat, ode->sub );
+    zODEAssignCom( &starter, &zm_ode_gauss_com );
+  zODEAssignFunc( &starter, ode->cat, ode->sub );
   /* the deferred correction raises the order of accuracy of Gauss method to five for six steps */
   return ode->order >= 6 ?
     _zODECreateHistoryDC( ode, &starter, _zODEPushHistoryGear, t, x, dt, util ) :
@@ -164,7 +166,7 @@ zVec zODECreateHistoryGear(zODE *ode, double *t, zVec x, double dt, void *util)
 }
 
 /* directly integrate variable by ODE based on Gear method. */
-zVec zODEUpdateGear(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateGear(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_Gear *ws;
   double s;
@@ -189,3 +191,14 @@ zVec zODEUpdateGear(zODE *ode, double t, zVec x, double dt, void *util)
   zRingDecHead( &ws->hist );
   return x;
 }
+
+/* methods of Gear */
+const zODECom zm_ode_gear_com = {
+  "Gear",
+  0, /* set by the create function as the step number */
+  _zODECreateGear,
+  _zODEDestroyGear,
+  _zODEUpdateGear,
+  _zODEInitHistoryGear,
+  _zODECreateHistoryGear
+};

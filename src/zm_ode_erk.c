@@ -21,7 +21,21 @@ typedef struct{
 /* order of accuracy of the error estimation of the embedded Runge-Kutta methods (4:4-5) */
 #define ZM_ODE_ERK_ERR_ORDER 4
 
-static void _zODEDestroyERK(zODE *ode);
+/* destroy an ODE solver. */
+static void _zODEDestroyERK(zODE *ode)
+{
+  int i;
+  _zODE_ERK *ws;
+
+  if( !( ws = (_zODE_ERK *)ode->_ws ) ) return;
+  zVecFreeAtOnce( 2, ws->_xc, ws->_xf );
+  if( ws->k )
+    for( i=0; i<ws->stepsize; i++ )
+      zVecFree( ws->k[i] );
+  zFree( ws->k );
+  zFree( ode->_ws );
+  ode->f = NULL;
+}
 
 /* create an ODE solver based on embedded Runge-Kutta method. */
 static zODE* _zODECreateERK(zODE *ode, int dim, int stepsize, zVec (* f)(double,zVec,void*,zVec))
@@ -49,22 +63,6 @@ static zODE* _zODECreateERK(zODE *ode, int dim, int stepsize, zVec (* f)(double,
   ode->f = f;
   ode->_h = 0;
   return ode;
-}
-
-/* destroy an ODE solver. */
-static void _zODEDestroyERK(zODE *ode)
-{
-  int i;
-  _zODE_ERK *ws;
-
-  if( !( ws = (_zODE_ERK *)ode->_ws ) ) return;
-  zVecFreeAtOnce( 2, ws->_xc, ws->_xf );
-  if( ws->k )
-    for( i=0; i<ws->stepsize; i++ )
-      zVecFree( ws->k[i] );
-  zFree( ws->k );
-  zFree( ode->_ws );
-  ode->f = NULL;
 }
 
 /* try a time step of embedded Runge-Kutta method, namely, compute the coarse and fine estimations of the
@@ -113,17 +111,17 @@ static zVec _zODEUpdateERK(zODE *ode, double t, zVec x, double dt, double a[], d
 
 /* Runge-Kutta-Fehlberg method */
 
-zODE* zODECreateRKF45(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateRKF45(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
 {
   return _zODECreateERK( ode, dim, 6, f );
 }
 
-void zODEDestroyRKF45(zODE *ode)
+static void _zODEDestroyRKF45(zODE *ode)
 {
   _zODEDestroyERK( ode );
 }
 
-zVec zODEUpdateRKF45(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateRKF45(zODE *ode, double t, zVec x, double dt, void *util)
 {
   static double a[] = {
     1.0/4,
@@ -141,17 +139,17 @@ zVec zODEUpdateRKF45(zODE *ode, double t, zVec x, double dt, void *util)
 
 /* Cash-Karp method */
 
-zODE* zODECreateCK45(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateCK45(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
 {
   return _zODECreateERK( ode, dim, 6, f );
 }
 
-void zODEDestroyCK45(zODE *ode)
+static void _zODEDestroyCK45(zODE *ode)
 {
   _zODEDestroyERK( ode );
 }
 
-zVec zODEUpdateCK45(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateCK45(zODE *ode, double t, zVec x, double dt, void *util)
 {
   static double a[] = {
     1.0/5,
@@ -169,17 +167,17 @@ zVec zODEUpdateCK45(zODE *ode, double t, zVec x, double dt, void *util)
 
 /* Dormand-Prince method */
 
-zODE* zODECreateDP45(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateDP45(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
 {
   return _zODECreateERK( ode, dim, 7, f );
 }
 
-void zODEDestroyDP45(zODE *ode)
+static void _zODEDestroyDP45(zODE *ode)
 {
   _zODEDestroyERK( ode );
 }
 
-zVec zODEUpdateDP45(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateDP45(zODE *ode, double t, zVec x, double dt, void *util)
 {
   static double a[] = {
     1.0/5,
@@ -197,3 +195,36 @@ zVec zODEUpdateDP45(zODE *ode, double t, zVec x, double dt, void *util)
 
   return _zODEUpdateERK( ode, t, x, dt, a, b4, b5, c, util );
 }
+
+/* methods of RKF45 */
+const zODECom zm_ode_rkf45_com = {
+  "RKF45",
+  5,
+  _zODECreateRKF45,
+  _zODEDestroyRKF45,
+  _zODEUpdateRKF45,
+  NULL, /* no history */
+  NULL /* no history */
+};
+
+/* methods of CK45 */
+const zODECom zm_ode_ck45_com = {
+  "CK45",
+  5,
+  _zODECreateCK45,
+  _zODEDestroyCK45,
+  _zODEUpdateCK45,
+  NULL, /* no history */
+  NULL /* no history */
+};
+
+/* methods of DP45 */
+const zODECom zm_ode_dp45_com = {
+  "DP45",
+  5,
+  _zODECreateDP45,
+  _zODEDestroyDP45,
+  _zODEUpdateDP45,
+  NULL, /* no history */
+  NULL /* no history */
+};

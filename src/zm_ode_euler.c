@@ -8,7 +8,7 @@
 #include <zm/zm_ode.h>
 
 /* create an ODE solver based on Euler method. */
-zODE* zODECreateEuler(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateEuler(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void*,zVec))
 {
   if( !( ode->_ws = zVecAlloc( dim ) ) ){
     ZALLOCERROR();
@@ -19,7 +19,7 @@ zODE* zODECreateEuler(zODE *ode, int dim, int dummy, zVec (* f)(double,zVec,void
 }
 
 /* destroy an ODE solver. */
-void zODEDestroyEuler(zODE *ode)
+static void _zODEDestroyEuler(zODE *ode)
 {
   zVecFree( (zVec)ode->_ws );
   ode->_ws = NULL;
@@ -27,8 +27,19 @@ void zODEDestroyEuler(zODE *ode)
 }
 
 /* directly integrate variable by ODE based on Euler method. */
-zVec zODEUpdateEuler(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateEuler(zODE *ode, double t, zVec x, double dt, void *util)
 {
   ode->f( t, x, util, (zVec)ode->_ws );
   return ode->cat( x, dt, (zVec)ode->_ws, x, util );
 }
+
+/* methods of Euler */
+const zODECom zm_ode_euler_com = {
+  "Euler",
+  1,
+  _zODECreateEuler,
+  _zODEDestroyEuler,
+  _zODEUpdateEuler,
+  NULL, /* no history */
+  NULL /* no history */
+};

@@ -7,6 +7,8 @@
 
 #include <zm/zm_ode.h>
 
+#define ZM_ODE_ADAMS_STEP_MAX 12
+
 /* Adams's Linear Multistep method */
 typedef struct{
   int step; /* multistep number */
@@ -16,11 +18,34 @@ typedef struct{
   zVecRing hist; /* history of differential values */
 } _zODE_Adams;
 
+/* destroy an ODE solver. */
+static void _zODEDestroyAdams(zODE *ode)
+{
+  _zODE_Adams *ws;
+
+  if( !( ws = (_zODE_Adams *)ode->_ws ) ) return;
+  ws->step = 0;
+  zVecFreeAtOnce( 5, ws->dx, ws->wb, ws->wm, ws->x1, ws->x2 );
+  zVecRingFree( &ws->hist );
+  zFree( ode->_ws );
+  ode->f = NULL;
+}
+
 /* allocate working space for zODE_Adams. */
 static zODE *_zODEAllocAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,zVec))
 {
   _zODE_Adams *ws;
 
+  /* the maximum step number 12 follows the variable-order Adams codes such as LSODE (A. C. Hindmarsh,
+   * ODEPACK, A Systematized Collection of ODE Solvers, 1983) and STEP (L. F. Shampine and M. K. Gordon,
+   * Computer Solution of Ordinary Differential Equations, 1975). */
+  if( step < 1 ){
+    ZRUNWARN( ZM_WARN_ODE_ADAMS1, step );
+    step = 1;
+  } else if( step > ZM_ODE_ADAMS_STEP_MAX ){
+    ZRUNWARN( ZM_WARN_ODE_ADAMS2, step );
+    step = ZM_ODE_ADAMS_STEP_MAX;
+  }
   if( !( ode->_ws = ws = zAlloc( _zODE_Adams, 1 ) ) ||
       !( ws->dx = zVecAlloc( dim ) ) ||
       !( ws->wb = zVecAlloc( step ) ) ||
@@ -29,7 +54,7 @@ static zODE *_zODEAllocAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVe
       !( ws->x2 = zVecAlloc( dim ) ) ||
       !zVecRingAlloc( &ws->hist, dim, step ) ){
     ZALLOCERROR();
-    zODEDestroyAdams( ode );
+    _zODEDestroyAdams( ode );
     return NULL;
   }
   ws->step = step;
@@ -61,7 +86,7 @@ static void _zODESetWeightAdams(zVec w, int step, double g0)
 }
 
 /* inner computation of Adams's method. */
-static zVec _zODEUpdateAdams(zODE *ode, double t, zVec x, zVec xorg, zVec xnew, zVec w, double dt, void *util)
+static zVec _zODEUpdateAdamsInner(zODE *ode, double t, zVec x, zVec xorg, zVec xnew, zVec w, double dt, void *util)
 {
   _zODE_Adams *ws;
 
@@ -72,7 +97,7 @@ static zVec _zODEUpdateAdams(zODE *ode, double t, zVec x, zVec xorg, zVec xnew, 
 }
 
 /* Create an ODE solver based on Predictor-Corrector method with Adams=Bashforth / Adams=Moulton's formulae. */
-zODE *zODECreateAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*,zVec))
 {
   _zODE_Adams *ws;
 
@@ -84,21 +109,8 @@ zODE *zODECreateAdams(zODE *ode, int dim, int step, zVec (* f)(double,zVec,void*
   return ode;
 }
 
-/* destroy an ODE solver. */
-void zODEDestroyAdams(zODE *ode)
-{
-  _zODE_Adams *ws;
-
-  if( !( ws = (_zODE_Adams *)ode->_ws ) ) return;
-  ws->step = 0;
-  zVecFreeAtOnce( 5, ws->dx, ws->wb, ws->wm, ws->x1, ws->x2 );
-  zVecRingFree( &ws->hist );
-  zFree( ode->_ws );
-  ode->f = NULL;
-}
-
 /* directly integrate variable by ODE based on Predictor-Corrector method. */
-zVec zODEUpdateAdams(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateAdams(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_Adams *ws;
   double t2;
@@ -111,12 +123,12 @@ zVec zODEUpdateAdams(zODE *ode, double t, zVec x, double dt, void *util)
   xnew = ws->x2;
   /* predictor */
   zRingDecHead( &ws->hist ); /* increment ring */
-  _zODEUpdateAdams( ode, t,  x, x, xold, ws->wb, dt, util );
+  _zODEUpdateAdamsInner( ode, t,  x, x, xold, ws->wb, dt, util );
   /* corrector by successive substitution method */
   zRingDecHead( &ws->hist ); /* increment ring */
   ZITERINIT( iter );
   for( i=0; i<iter; i++ ){
-    _zODEUpdateAdams( ode, t2, x, xold, xnew, ws->wm, dt, util );
+    _zODEUpdateAdamsInner( ode, t2, x, xold, xnew, ws->wm, dt, util );
     if( zIsTiny( zVecDist( xold, xnew ) ) ) goto UPDATE;
     zSwap( zVec, xold, xnew );
   }
@@ -128,7 +140,7 @@ zVec zODEUpdateAdams(zODE *ode, double t, zVec x, double dt, void *util)
 }
 
 /* initialize the history of differential vectors as if the state had stayed at x. */
-void zODEInitHistoryAdams(zODE *ode, double t, zVec x, void *util)
+static void _zODEInitHistoryAdams(zODE *ode, double t, zVec x, void *util)
 {
   _zODE_Adams *ws;
 
@@ -137,7 +149,7 @@ void zODEInitHistoryAdams(zODE *ode, double t, zVec x, void *util)
   zVecRingFill( &ws->hist, ws->dx );
 }
 
-/* put the differential vector at a state into the history, where zODEUpdateAdams() refers to the
+/* put the differential vector at a state into the history, where _zODEUpdateAdams() refers to the
  * previous differential vectors from the head of the ring. */
 static void _zODEPushHistoryAdams(zODE *ode, double t, zVec x, void *util)
 {
@@ -150,14 +162,26 @@ static void _zODEPushHistoryAdams(zODE *ode, double t, zVec x, void *util)
 
 /* create the history of differential vectors by an explicit one-step method of order not lower than k-1.
  * a more accurate method than necessary is chosen, since the cost for k-1 steps is negligible. */
-zVec zODECreateHistoryAdams(zODE *ode, double *t, zVec x, double dt, void *util)
+static zVec _zODECreateHistoryAdams(zODE *ode, double *t, zVec x, double dt, void *util)
 {
   zODE starter;
 
   zODEInit( &starter );
   if( ode->order <= 5 )
-    zODEAssign( &starter, RK4,  ode->cat, ode->sub );
+    zODEAssignCom( &starter, &zm_ode_rk4_com );
   else
-    zODEAssign( &starter, DP45, ode->cat, ode->sub );
+    zODEAssignCom( &starter, &zm_ode_dp45_com );
+  zODEAssignFunc( &starter, ode->cat, ode->sub );
   return _zODECreateHistory( ode, &starter, _zODEPushHistoryAdams, t, x, dt, util );
 }
+
+/* methods of Adams */
+const zODECom zm_ode_adams_com = {
+  "Adams",
+  0, /* set by the create function as the step number */
+  _zODECreateAdams,
+  _zODEDestroyAdams,
+  _zODEUpdateAdams,
+  _zODEInitHistoryAdams,
+  _zODECreateHistoryAdams
+};

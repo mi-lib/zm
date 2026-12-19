@@ -6,6 +6,7 @@
  */
 
 #include <zm/zm_ode.h>
+
 #include <zm/zm_nle.h>
 
 typedef struct{
@@ -29,8 +30,20 @@ static zVec _zODE_BEuler_Func(zVec x, zVec y, void *util)
   return ((zODE *)util)->cat( y, -ws->dt, ws->v, y, ws->util );
 }
 
+/* destroy an ODE solver. */
+static void _zODEDestroyBEuler(zODE *ode)
+{
+  _zODE_BEuler *ws;
+
+  if( !( ws = (_zODE_BEuler *)ode->_ws ) ) return;
+  zNLEDestroy( &ws->nle );
+  zVecFreeAtOnce( 4, ws->v, ws->w, ws->x, ws->x0 );
+  zFree( ode->_ws );
+  ode->f = NULL;
+}
+
 /* create an ODE solver based on backward Euler method. */
-zODE* zODECreateBEuler(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateBEuler(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,zVec))
 {
   _zODE_BEuler *ws;
 
@@ -41,25 +54,13 @@ zODE* zODECreateBEuler(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void
       !( ws->x0 = zVecAlloc( dim ) ) ||
       !zNLECreate( &ws->nle, dim, dim, _zODE_BEuler_Func, NULL ) ){
     ZALLOCERROR();
-    zODEDestroyBEuler( ode );
+    _zODEDestroyBEuler( ode );
     return NULL;
   }
   ode->f = f;
   ws->iter = iter;
   zNLEAssignNR( &ws->nle );
   return ode;
-}
-
-/* destroy an ODE solver. */
-void zODEDestroyBEuler(zODE *ode)
-{
-  _zODE_BEuler *ws;
-
-  if( !( ws = (_zODE_BEuler *)ode->_ws ) ) return;
-  zNLEDestroy( &ws->nle );
-  zVecFreeAtOnce( 4, ws->v, ws->w, ws->x, ws->x0 );
-  zFree( ode->_ws );
-  ode->f = NULL;
 }
 
 /* solve the nonlinear equation of backward Euler method or trapezoidal formula method from the initial
@@ -79,7 +80,7 @@ static zVec _zODESolveBEuler(zODE *ode, zVec x, double s)
 }
 
 /* directly integrate variable by ODE based on backward Euler method. */
-zVec zODEUpdateBEuler(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateBEuler(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_BEuler *ws;
   double s;
@@ -97,7 +98,7 @@ zVec zODEUpdateBEuler(zODE *ode, double t, zVec x, double dt, void *util)
 /* trapezoidal formula method */
 
 /* directly integrate variable by ODE based on backward Euler method. */
-zVec zODEUpdateTR(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateTR(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_BEuler *ws;
   double s;
@@ -112,3 +113,25 @@ zVec zODEUpdateTR(zODE *ode, double t, zVec x, double dt, void *util)
   ode->cat( ws->x, ws->dt, ws->v, ws->x, ws->util ); /* NOTE: ws->dt != dt */
   return _zODESolveBEuler( ode, x, s );
 }
+
+/* methods of BEuler */
+const zODECom zm_ode_beuler_com = {
+  "BEuler",
+  1,
+  _zODECreateBEuler,
+  _zODEDestroyBEuler,
+  _zODEUpdateBEuler,
+  NULL, /* no history */
+  NULL /* no history */
+};
+
+/* methods of TR */
+const zODECom zm_ode_tr_com = {
+  "TR",
+  2,
+  _zODECreateBEuler,
+  _zODEDestroyBEuler,
+  _zODEUpdateTR,
+  NULL, /* no history */
+  NULL /* no history */
+};

@@ -6,6 +6,7 @@
  */
 
 #include <zm/zm_ode.h>
+
 #include <zm/zm_nle.h>
 
 typedef struct{
@@ -45,8 +46,20 @@ static zVec _zODE_BK4_Func(zVec x, zVec y, void *util)
   return y;
 }
 
+/* destroy an ODE solver. */
+static void _zODEDestroyBK4(zODE *ode)
+{
+  _zODE_BK4 *ws;
+
+  if( !( ws = (_zODE_BK4 *)ode->_ws ) ) return;
+  zNLEDestroy( &ws->nle );
+  zVecFreeAtOnce( 4, ws->v, ws->x, ws->xt, ws->k );
+  zFree( ode->_ws );
+  ode->f = NULL;
+}
+
 /* create an ODE solver based on Butcher-Kuntzmann method. */
-zODE* zODECreateBK4(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,zVec))
+static zODE *_zODECreateBK4(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,zVec))
 {
   _zODE_BK4 *ws;
 
@@ -57,7 +70,7 @@ zODE* zODECreateBK4(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,z
       !( ws->k = zVecAlloc( dim*2 ) ) ||
       !zNLECreate( &ws->nle, dim*2, dim*2, _zODE_BK4_Func, NULL ) ){
     ZALLOCERROR();
-    zODEDestroyBK4( ode );
+    _zODEDestroyBK4( ode );
     return NULL;
   }
   zVecAssignArray( &ws->k1, dim, zVecBufNC(ws->k) );
@@ -66,18 +79,6 @@ zODE* zODECreateBK4(zODE *ode, int dim, int iter, zVec (* f)(double,zVec,void*,z
   ode->f = f;
   zNLEAssignNR( &ws->nle );
   return ode;
-}
-
-/* destroy an ODE solver. */
-void zODEDestroyBK4(zODE *ode)
-{
-  _zODE_BK4 *ws;
-
-  if( !( ws = (_zODE_BK4 *)ode->_ws ) ) return;
-  zNLEDestroy( &ws->nle );
-  zVecFreeAtOnce( 4, ws->v, ws->x, ws->xt, ws->k );
-  zFree( ode->_ws );
-  ode->f = NULL;
 }
 
 /* solve the nonlinear equation of Butcher-Kuntzmann method from the initial guess k1 = k2 = 0, where the
@@ -98,7 +99,7 @@ static bool _zODESolveBK4(zODE *ode, double t, zVec x, double dt, void *util)
 }
 
 /* directly integrate variable by ODE based on Gauss method. */
-zVec zODEUpdateGauss(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateGauss(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_BK4 *ws;
   const double bk4_c = sqrt(3)/6;
@@ -118,7 +119,7 @@ zVec zODEUpdateGauss(zODE *ode, double t, zVec x, double dt, void *util)
 }
 
 /* directly integrate variable by ODE based on Radau method. */
-zVec zODEUpdateRadau(zODE *ode, double t, zVec x, double dt, void *util)
+static zVec _zODEUpdateRadau(zODE *ode, double t, zVec x, double dt, void *util)
 {
   _zODE_BK4 *ws;
 
@@ -133,3 +134,25 @@ zVec zODEUpdateRadau(zODE *ode, double t, zVec x, double dt, void *util)
   ode->cat( x, ws->a22, &ws->k2, x, util );
   return x;
 }
+
+/* methods of Gauss */
+const zODECom zm_ode_gauss_com = {
+  "Gauss",
+  4,
+  _zODECreateBK4,
+  _zODEDestroyBK4,
+  _zODEUpdateGauss,
+  NULL, /* no history */
+  NULL /* no history */
+};
+
+/* methods of Radau */
+const zODECom zm_ode_radau_com = {
+  "Radau",
+  3,
+  _zODECreateBK4,
+  _zODEDestroyBK4,
+  _zODEUpdateRadau,
+  NULL, /* no history */
+  NULL /* no history */
+};

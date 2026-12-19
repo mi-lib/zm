@@ -18,6 +18,45 @@ zVec _zODESubDefault(zVec x1, zVec x2, zVec dx, void *dummy)
   return zVecSubNC( x1, x2, dx );
 }
 
+/* find the methods of an ODE solver identified by a string. */
+const zODECom *_zODEComFind(const char *str)
+{
+  ZM_ODE_COM_ARRAY;
+  int k;
+
+  for( k=0; _zm_ode_com[k]; k++ )
+    if( strcmp( _zm_ode_com[k]->typestr, str ) == 0 ) return _zm_ode_com[k];
+  return NULL;
+}
+
+/* assign methods to an ODE solver. */
+zODE *zODEAssignCom(zODE *ode, const zODECom *com)
+{
+  ode->com = com;
+  ode->order = com->order;
+  zODEAssignFunc( ode, NULL, NULL );
+  return ode;
+}
+
+/* assign methods to an ODE solver by referring a string. */
+zODE *zODEQueryAssign(zODE *ode, const char *str)
+{
+  const zODECom *com;
+
+  if( !( com = _zODEComFind( str ) ) ){
+    ZRUNERROR( ZM_ERR_ODE_UNKNOWN_METHOD, str );
+    ode->com = NULL;
+    return NULL;
+  }
+  return zODEAssignCom( ode, com );
+}
+
+/* destroy an ODE solver. */
+void zODEDestroy(zODE *ode)
+{
+  if( ode->com && ode->com->destroy ) ode->com->destroy( ode );
+}
+
 /* assign concatenation and subtraction functions to an ODE solver. */
 void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,void*), zVec (* subf)(zVec,zVec,zVec,void*))
 {

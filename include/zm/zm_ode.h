@@ -9,22 +9,60 @@
 
 #include <zm/zm_vec.h>
 
-/*! \struct zODE
- *! \brief ordinary differential equation (ODE) quadrature class
+ZDECL_STRUCT( zODE );
+
+/*! \struct zODECom
+ *! \brief common methods of an ordinary differential equation (ODE) solver.
  */
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zODE ){
-  zVec (* f)(double,zVec,void*,zVec); /* differential function */
+ZDEF_STRUCT( __ZM_CLASS_EXPORT, zODECom ){
+  const char *typestr; /*!< \brief identifier of the method */
+  byte order; /*!< \brief order of accuracy, or zero if it is set by the create method */
   zODE *(* create)(zODE*,int,int,zVec (*)(double,zVec,void*,zVec));
   void (* destroy)(zODE*);
   zVec (* update)(zODE*,double,zVec,double,void*);
-  zVec (* cat)(zVec,double,zVec,zVec,void*);
-  zVec (* sub)(zVec,zVec,zVec,void*);
   void (* init_history)(zODE*,double,zVec,void*); /* only for multistep methods */
   zVec (* create_history)(zODE*,double*,zVec,double,void*); /* only for multistep methods */
-  int order; /* order of accuracy */
+};
+
+/*! \struct zODE
+ *! \brief ordinary differential equation (ODE) quadrature class
+ *
+ * In C++, zODE() initializes a solver, and zODE(str, dim, num, f) also assigns the method identified by
+ * \a str (see zODEQueryAssign()) and creates the solver (see zODECreate()). The latter throws
+ * std::invalid_argument if \a str is not a valid identifier or \a dim is not positive, and std::bad_alloc
+ * if it fails to create the solver. The destructor destroys the solver. A solver can be neither copied nor
+ * moved. destroy() and the destructor destroy the solver created by either create() or createDC() (see
+ * zODEDestroyDC()). queryAssign() destroys the previous solver in advance. create() and createDC() also destroy
+ * the previous solver in advance, while the method is kept.
+ * typestr() is the identifier of the assigned method, or the null pointer if no method is assigned.
+ * The other methods return the same with the corresponding functions.
+ */
+ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zODE ){
+  zVec (* f)(double,zVec,void*,zVec); /* differential function */
+  const zODECom *com; /* methods */
+  zVec (* cat)(zVec,double,zVec,zVec,void*);
+  zVec (* sub)(zVec,zVec,zVec,void*);
+  byte order; /* order of accuracy */
   void *_ws; /* workspace for utility */
   zVec _x1, _x2; /* workspace for deferred correction */
   double _h; /* magnitude of the time step predicted for adaptive step size control, or zero if not yet */
+#ifdef __cplusplus
+  zODE();
+  zODE(const char *str, int dim, int num, zVec (* f)(double,zVec,void*,zVec));
+  zODE(const zODE &) = delete;
+  zODE &operator=(const zODE &) = delete;
+  ~zODE();
+  zODE *queryAssign(const char *str);
+  void assignFunc(zVec (* catf)(zVec,double,zVec,zVec,void*)=NULL, zVec (* subf)(zVec,zVec,zVec,void*)=NULL);
+  const char *typestr() const;
+  zODE *create(int dim, int num, zVec (* f)(double,zVec,void*,zVec));
+  zODE *createDC(int dim, int num, zVec (* f)(double,zVec,void*,zVec));
+  void destroy();
+  zVec update(double t, zVec x, double dt, void *util=NULL);
+  zVec updateDC(double t, zVec x, double dt, void *util=NULL);
+  void initHistory(double t, zVec x, void *util=NULL);
+  zVec createHistory(double *t, zVec x, double dt, void *util=NULL);
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -32,13 +70,9 @@ __BEGIN_DECLS
 /*! \brief initialize an ODE solver. */
 #define zODEInit(ode) do{ \
   (ode)->f = NULL; \
-  (ode)->create = NULL; \
-  (ode)->destroy = NULL; \
-  (ode)->update = NULL; \
+  (ode)->com = NULL; \
   (ode)->cat = NULL; \
   (ode)->sub = NULL; \
-  (ode)->init_history = NULL; \
-  (ode)->create_history = NULL; \
   (ode)->order = 0; \
   (ode)->_ws = NULL; \
   (ode)->_x1 = (ode)->_x2 = NULL; \
@@ -56,8 +90,9 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
 
 /*! \brief assign an ordinary differential equation quadrature.
  *
- * zODEAssign() assignes a numerical solver for an ordinary differential equation to \a ode.
- * \a type is an identifier of the method. Currently, the following methods are available.
+ * zODEQueryAssign() assigns a numerical solver for an ordinary differential equation to \a ode.
+ * \a str is an identifier of the method, where upper and lower cases are distinguished.
+ * Currently, the following methods are available.
  *  "Euler" for Euler method
  *  "Heun" for Heun method
  *  "RK4" for classical Runge-Kutta (Explicit Runge-Kutta,4:4) method
@@ -71,21 +106,30 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
  *  "Gauss" for Gauss method (implicit Runge-Kutta,2:4 method)
  *  "Radau" for Radau method (implicit Runge-Kutta,2:4 method)
  *  "Gear" for Gear's method
+ *
+ * A solver created with a method has to be destroyed by zODEDestroy() before another method is assigned.
+ *
+ * zODEQueryAssign() also assigns the default concatenation and subtraction functions of vectors to \a ode,
+ * which can be replaced by zODEAssignFunc() afterward. It sets the order of accuracy of the method for
+ * \a ode, which is used by the deferred correction (see zODEUpdateDC()). For "Adams" and "Gear", it is set
+ * by zODECreate() since it depends on the step number.
+ *
+ * zODEAssignCom() assigns the methods \a com to \a ode in the same way with zODEQueryAssign().
+ *
+ * zODEAssign() is an obsolete macro to be removed, where \a type is an identifier without quotations,
+ * and \a catf and \a subf are passed to zODEAssignFunc().
+ * \return
+ * zODEQueryAssign() returns a pointer \a ode, or the null pointer if \a str is not an identifier of an
+ * available method.
+ * zODEAssignCom() returns a pointer \a ode.
  * \sa
  * zODECreate, zODEDestroy, zODEUpdate
- *
- * zODEAssign() also sets the order of accuracy of the method for \a ode, which is used by the deferred
- * correction (see zODEUpdateDC()). For "Adams" and "Gear", it is set by zODECreate() since it depends
- * on the step number.
  */
-#define zODEAssign(ode,type,catf,subf) do{\
-  (ode)->create = zODECreate##type;\
-  (ode)->order = zODEOrder##type;\
-  (ode)->destroy = zODEDestroy##type;\
-  (ode)->update = zODEUpdate##type;\
-  (ode)->init_history = zODEInitHistory##type;\
-  (ode)->create_history = zODECreateHistory##type;\
-  zODEAssignFunc( ode, catf, subf );\
+__ZM_EXPORT zODE *zODEQueryAssign(zODE *ode, const char *str);
+__ZM_EXPORT zODE *zODEAssignCom(zODE *ode, const zODECom *com);
+#define zODEAssign(ode,type,catf,subf) do{ \
+  zODEQueryAssign( ode, #type ); \
+  zODEAssignFunc( ode, catf, subf ); \
 } while(0)
 
 /*! \brief create, destroy and update an ordinary differential equation quadrature.
@@ -93,7 +137,7 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
  * zODECreate() creates a numerical solver for an ordinary differential equation \a ode.
  * \a dim is the size of vector to be integrated.
  * \a num is a step number of differential vector history to be involved in the computation for "Adams"
- * and "Gear". For implicit methods "BEuler", "TR", "Gauss" and "Radau", it is instead the maximum number
+ * (from 1 to 12) and "Gear" (from 1 to 6), which is modified into the range with a warning. For implicit methods "BEuler", "TR", "Gauss" and "Radau", it is instead the maximum number
  * of iterations to solve the nonlinear equation in each time step, where Z_MAX_ITER_NUM defined in
  * zm_misc.h is chosen if it is zero. It is ignored by the other methods.
  *
@@ -101,16 +145,16 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
  * by calling \a f(\a t, \a x,\a util, \a dx), where \a dx is a vector to store the resultant.
  * \a util is for programmer s utility to attach any type of data chunk.
  *
- * zODEDestroy() destroys an instance of solver \a ode. It can be called anytime after \a ode is initialized
- * by zODEInit() and assigned by zODEAssign(), even if zODECreate() has not been called or has failed, and
- * more than once.
+ * zODEDestroy() destroys an instance of solver \a ode, while the assigned method is kept. It can be called
+ * anytime after \a ode is initialized by zODEInit(), even if no method is assigned, zODECreate() has not
+ * been called or has failed, and more than once.
  *
  * zODEUpdate() updates a given vector \a x destructively by \a ode.
  * \a t is the time and \a dt is the quantized integration time step, which has to be nonzero.
  * \a util is for programmer s utility.
  * \return
  * zODECreate() returns a pointer \a ode if it succeeds, or the null pointer otherwise, where the memory
- * allocated halfway is freed.
+ * allocated halfway is freed. It also returns the null pointer if no method is assigned.
  *
  * zODEDestroy() returns no value.
  *
@@ -120,11 +164,11 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
  * advanced, or if the adaptive step size control (zODEUpdateDC() and the embedded Runge-Kutta methods)
  * fails even with the minimum time step, where \a x is updated up to the last accepted time step.
  * \sa
- * zODEAssign
+ * zODEQueryAssign
  */
-#define zODECreate(ode,dim,num,f)  ( (ode)->create ? (ode)->create( ode, dim, num, f ) : NULL )
-#define zODEDestroy(ode)           do{ if( (ode)->destroy ) (ode)->destroy( ode ); } while(0)
-#define zODEUpdate(ode,t,x,dt,u)   ( (dt) == 0 ? NULL : (ode)->update( ode, t, x, dt, u ) )
+#define zODECreate(ode,dim,num,f)  ( (ode)->com && (ode)->com->create ? (ode)->com->create( ode, dim, num, f ) : NULL )
+__ZM_EXPORT void zODEDestroy(zODE *ode);
+#define zODEUpdate(ode,t,x,dt,u)   ( (dt) == 0 ? NULL : (ode)->com->update( ode, t, x, dt, u ) )
 
 /*! \brief initialize and create the history of a multistep method.
  *
@@ -156,9 +200,9 @@ __ZM_EXPORT void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,v
  * create the starter. \a x is not updated by a one-step method.
  */
 #define zODEInitHistory(ode,t,x,u) do{ \
-  if( (ode)->init_history ) (ode)->init_history( ode, t, x, u ); \
+  if( (ode)->com && (ode)->com->init_history ) (ode)->com->init_history( ode, t, x, u ); \
 } while(0)
-#define zODECreateHistory(ode,t,x,dt,u) ( (dt) == 0 ? NULL : (ode)->create_history ? (ode)->create_history( ode, t, x, dt, u ) : (x) )
+#define zODECreateHistory(ode,t,x,dt,u) ( (dt) == 0 ? NULL : (ode)->com && (ode)->com->create_history ? (ode)->com->create_history( ode, t, x, dt, u ) : (x) )
 
 /*! \brief create the history of a multistep method by a starter.
  *
@@ -288,6 +332,53 @@ __END_DECLS
 #include <zm/zm_ode_bk4.h>   /* "Gauss": Gauss method
                                 "Radau": Radau method */
 #include <zm/zm_ode_gear.h>  /* "Gear": Gear method */
+
+__BEGIN_DECLS
+
+/* add the handle to the following list when you create a new method. */
+#define ZM_ODE_COM_ARRAY \
+  const zODECom *_zm_ode_com[] = { \
+    &zm_ode_euler_com, &zm_ode_heun_com, &zm_ode_rk4_com, &zm_ode_rkg_com, \
+    &zm_ode_rkf45_com, &zm_ode_ck45_com, &zm_ode_dp45_com, \
+    &zm_ode_adams_com, \
+    &zm_ode_beuler_com, &zm_ode_tr_com, &zm_ode_gauss_com, &zm_ode_radau_com, \
+    &zm_ode_gear_com, \
+    NULL, \
+  }
+
+/* find the methods of an ODE solver identified by a string. This is for internal use. */
+__ZM_EXPORT const zODECom *_zODEComFind(const char *str);
+
+__END_DECLS
+
+#ifdef __cplusplus
+inline zODE::zODE(){ zODEInit( this ); }
+inline zODE::zODE(const char *str, int dim, int num, zVec (* f)(double,zVec,void*,zVec)) : zODE(){
+  if( dim < 1 ) throw std::invalid_argument( "zODE: invalid size" );
+  if( !zODEQueryAssign( this, str ) ) throw std::invalid_argument( "zODE: unknown method" );
+  if( !zODECreate( this, dim, num, f ) ) throw std::bad_alloc();
+}
+inline zODE::~zODE(){ zODEDestroyDC( this ); }
+inline zODE *zODE::queryAssign(const char *str){
+  zODEDestroyDC( this );
+  return zODEQueryAssign( this, str );
+}
+inline void zODE::assignFunc(zVec (* catf)(zVec,double,zVec,zVec,void*), zVec (* subf)(zVec,zVec,zVec,void*)){ zODEAssignFunc( this, catf, subf ); }
+inline const char *zODE::typestr() const { return com ? com->typestr : NULL; }
+inline zODE *zODE::create(int dim, int num, zVec (* f)(double,zVec,void*,zVec)){
+  zODEDestroyDC( this );
+  return zODECreate( this, dim, num, f );
+}
+inline zODE *zODE::createDC(int dim, int num, zVec (* f)(double,zVec,void*,zVec)){
+  zODEDestroyDC( this );
+  return zODECreateDC( this, dim, num, f );
+}
+inline void zODE::destroy(){ zODEDestroyDC( this ); }
+inline zVec zODE::update(double t, zVec x, double dt, void *util){ return zODEUpdate( this, t, x, dt, util ); }
+inline zVec zODE::updateDC(double t, zVec x, double dt, void *util){ return zODEUpdateDC( this, t, x, dt, util ); }
+inline void zODE::initHistory(double t, zVec x, void *util){ zODEInitHistory( this, t, x, util ); }
+inline zVec zODE::createHistory(double *t, zVec x, double dt, void *util){ return zODECreateHistory( this, t, x, dt, util ); }
+#endif /* __cplusplus */
 
 #include <zm/zm_ode2.h> /* second-order differential equation solver */
 
