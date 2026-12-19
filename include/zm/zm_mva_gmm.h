@@ -50,7 +50,7 @@ ZEDA_DEF_LIST_CLASS( zGMMList, zGMMListCell, zGMMUnit );
  * vectors (see zGMMInit()), and the destructor destroys it. It throws std::invalid_argument if \a k or
  * \a size is not positive, and std::bad_alloc if it fails to allocate memory. A model can be neither
  * copied nor moved. The methods return the same with the corresponding functions, where init() destroys
- * the previous model in advance.
+ * the previous model in advance. size() is the number of Gaussian models.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGMM ){
   zGMMList glist; /*!< list of Gaussian models */
@@ -72,6 +72,9 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGMM ){
   zGMM *createEM(const zVecList *points);
   double aic() const;
   double bic(const zVecAddrList *sample) const;
+  double pdf(const zVec p) const;
+  int classify(const zVec p) const;
+  int size() const;
 #endif /* __cplusplus */
 };
 
@@ -98,6 +101,20 @@ __ZM_EXPORT void zGMMDestroy(zGMM *gmm);
 
 /*! \brief create a Gaussian mixture model based on EM algorithm */
 __ZM_EXPORT zGMM *zGMMCreateEM(zGMM *gmm, const zVecList *points);
+
+/*! \brief probability density of a Gaussian mixture model.
+ *
+ * zGMMPDF() computes the probability density of a Gaussian mixture model \a gmm at a point \a p,
+ * namely, the sum of the densities of Gaussian models weighted by their weights.
+ * zGMMClassify() finds the Gaussian model that most likely generates \a p, namely, the one that
+ * gives the maximum weighted density at \a p. The Gaussian models are counted from the head of
+ * gmm->glist.
+ * \return
+ * zGMMPDF() returns the probability density.
+ * zGMMClassify() returns the index of the Gaussian model, or -1 if \a gmm has no Gaussian model.
+ */
+__ZM_EXPORT double zGMMPDF(zGMM *gmm, const zVec p);
+__ZM_EXPORT int zGMMClassify(zGMM *gmm, const zVec p);
 
 /*! \brief Akaike's Information Criterion. */
 __ZM_EXPORT double zGMMAIC(const zGMM *gmm);
@@ -127,6 +144,9 @@ inline bool zGMM::setMethodLS(void *util){ return zGMMSetMethodLS( this, util );
 inline zGMM *zGMM::createEM(const zVecList *points){ return zGMMCreateEM( this, points ); }
 inline double zGMM::aic() const { return zGMMAIC( this ); }
 inline double zGMM::bic(const zVecAddrList *sample) const { return zGMMBIC( this, sample ); }
+inline double zGMM::pdf(const zVec p) const { return zGMMPDF( const_cast<zGMM*>( this ), p ); }
+inline int zGMM::classify(const zVec p) const { return zGMMClassify( const_cast<zGMM*>( this ), p ); }
+inline int zGMM::size() const { return zListSize( &glist ); }
 #endif /* __cplusplus */
 
 #endif /* __ZM_MVA_GMM__ */

@@ -235,11 +235,11 @@ zVecClusterMethod *zVecClusterMethodSetCoreFunc(zVecClusterMethod *method, int c
 /* set a function to compute error of a sample in a cluster. */
 zVecClusterMethod *zVecClusterMethodSetErrorFunc(zVecClusterMethod *method, int error_size, zVec (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util)
 {
-  if( method->error ) zVecFree( method->error );
   if( error_size <= 0 ){
     ZRUNERROR( ZM_ERR_MVA_INVALID_SIZE, error_size );
     return NULL;
   }
+  zVecFree( method->error );
   method->error_fp = fp ? fp : _zVecClusterErrorDefault;
   method->error_util = util;
   return ( method->error = zVecAlloc( error_size ) ) ? method : NULL;
@@ -264,7 +264,7 @@ zVecClusterMethod *zVecClusterMethodSetLoadedMeanFunc(zVecClusterMethod *method,
     ZRUNERROR( ZM_ERR_MVA_NOERRORFUNC );
     return NULL;
   }
-  if( !method->error_fp ){
+  if( !method->dist_fp ){
     ZRUNERROR( ZM_ERR_MVA_NODISTFUNC );
     return NULL;
   }
@@ -274,14 +274,33 @@ zVecClusterMethod *zVecClusterMethodSetLoadedMeanFunc(zVecClusterMethod *method,
   return ( method->_lerr = zVecAlloc( zVecSize(method->error) ) ) ? method : NULL;
 }
 
+/* set methods for clustering, where the core of a cluster is found by a given function, and
+ * the error and distance between samples are the difference and the Euclidean distance. */
+static zVecClusterMethod *_zVecClusterMethodSetSampleCore(zVecClusterMethod *method, int size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec))
+{
+  return zVecClusterMethodSetCoreFunc( method, size, core_fp, NULL ) &&
+         zVecClusterMethodSetErrorFunc( method, size, NULL, NULL ) &&
+         zVecClusterMethodSetDistFunc( method, NULL, NULL ) &&
+         zVecClusterMethodSetLoadedMeanFunc( method, NULL, NULL ) ? method : NULL;
+}
+
 /* set default methods for clustering. */
 zVecClusterMethod *zVecClusterMethodSetDefault(zVecClusterMethod *method, int size)
 {
   zVecClusterMethodInit( method );
-  return zVecClusterMethodSetCoreFunc( method, size, NULL, NULL ) &&
-         zVecClusterMethodSetErrorFunc( method, size, NULL, NULL ) &&
-         zVecClusterMethodSetDistFunc( method, NULL, NULL ) &&
-         zVecClusterMethodSetLoadedMeanFunc( method, NULL, NULL ) ? method : NULL;
+  return zVecClusterMethodSetMean( method, size );
+}
+
+/* set methods for clustering, where the core of a cluster is the mean of samples. */
+zVecClusterMethod *zVecClusterMethodSetMean(zVecClusterMethod *method, int size)
+{
+  return _zVecClusterMethodSetSampleCore( method, size, _zVecClusterCoreDefault );
+}
+
+/* set methods for clustering, where the core of a cluster is the medoid of samples. */
+zVecClusterMethod *zVecClusterMethodSetMedoid(zVecClusterMethod *method, int size)
+{
+  return _zVecClusterMethodSetSampleCore( method, size, _zVecClusterCoreMedoid );
 }
 
 /* set methods of linear-sum for clustering. */
@@ -320,13 +339,25 @@ zVecMultiCluster *zVecMultiClusterInit(zVecMultiCluster *mc, int size)
   return zVecClusterMethodSetDefault( &mc->method, size ) ? mc : NULL;
 }
 
+/* destroy clusters of multiple vector clusters, where methods are kept. */
+static void _zVecMultiClusterDestroyCluster(zVecMultiCluster *mc)
+{
+  zVecClusterListCell *cc;
+
+  while( !zListIsEmpty(zVecMultiClusterClusterList(mc)) ){
+    zListDeleteHead( zVecMultiClusterClusterList(mc), &cc );
+    zVecClusterDestroy( &cc->data );
+    free( cc );
+  }
+}
+
 /* allocate multiple vector clusters. */
 zVecMultiCluster *zVecMultiClusterAlloc(zVecMultiCluster *mc, int n)
 {
   zVecClusterListCell *cc;
   int i;
 
-  zListInit( zVecMultiClusterClusterList(mc) );
+  _zVecMultiClusterDestroyCluster( mc );
   if( !mc->method.core_fp ){
     ZRUNERROR( ZM_ERR_MVA_NOCOREFUNC );
     return NULL;
@@ -346,7 +377,7 @@ zVecMultiCluster *zVecMultiClusterAlloc(zVecMultiCluster *mc, int n)
   return mc;
 
  ERR:
-  zVecMultiClusterDestroy( mc );
+  _zVecMultiClusterDestroyCluster( mc );
   return NULL;
 }
 
@@ -362,13 +393,7 @@ bool zVecMultiClusterMove(zVecMultiCluster *src, zVecMultiCluster *dest)
 /* destroy multiple vector clusters. */
 void zVecMultiClusterDestroy(zVecMultiCluster *mc)
 {
-  zVecClusterListCell *cc;
-
-  while( !zListIsEmpty(zVecMultiClusterClusterList(mc)) ){
-    zListDeleteHead( zVecMultiClusterClusterList(mc), &cc );
-    zVecClusterDestroy( &cc->data );
-    free( cc );
-  }
+  _zVecMultiClusterDestroyCluster( mc );
   zVecClusterMethodDestroy( &mc->method );
 }
 
@@ -656,7 +681,11 @@ int zVecMultiClusterKMeans(zVecMultiCluster *mc, const zVecAddrList *points, int
 /* clustering of vectors by K-medoids. */
 int zVecMultiClusterKMedoids(zVecMultiCluster *mc, const zVecAddrList *points, int k)
 {
-  zVecMultiClusterSetCoreFunc( mc, zVecSizeNC(zListTail(points)->data), _zVecClusterCoreMedoid, NULL );
+  if( zListIsEmpty( points ) ){
+    ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
+    return -1;
+  }
+  if( !zVecMultiClusterSetMedoid( mc, zVecSizeNC(zListTail(points)->data) ) ) return -1;
   return zVecMultiClusterKMeans( mc, points, k );
 }
 

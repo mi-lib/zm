@@ -334,6 +334,34 @@ zGMM *zGMMCreateEM(zGMM *gmm, const zVecList *points)
   return gmm;
 }
 
+/* probability density of a Gaussian mixture model at a point. */
+double zGMMPDF(zGMM *gmm, const zVec p)
+{
+  zGMMListCell *gc;
+  double pdf = 0;
+
+  zListForEach( &gmm->glist, gc )
+    pdf += gc->data.weight * _zGMMUnitPDF( &gc->data, p, &gmm->method );
+  return pdf;
+}
+
+/* classify a point to the Gaussian model of a mixture model that most likely generates it. */
+int zGMMClassify(zGMM *gmm, const zVec p)
+{
+  zGMMListCell *gc;
+  double pdf, pdf_max = -HUGE_VAL;
+  int i = 0, i_max = -1;
+
+  zListForEach( &gmm->glist, gc ){
+    if( ( pdf = gc->data.weight * _zGMMUnitPDF( &gc->data, p, &gmm->method ) ) > pdf_max ){
+      pdf_max = pdf;
+      i_max = i;
+    }
+    i++;
+  }
+  return i_max;
+}
+
 /* Akaike's Information Criterion. */
 double zGMMAIC(const zGMM *gmm)
 {

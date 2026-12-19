@@ -173,11 +173,28 @@ void assert_pca_invalid(void)
   zAssert( zVecListPCA (invalid input), result );
 }
 
+void assert_cluster_method_invalid(void)
+{
+  zVecMultiCluster mc;
+  zVecList points;
+  bool result;
+
+  zListInit( &points );
+  zVecMultiClusterInit( &mc, 2 );
+  zEchoOff();
+  result = !zVecMultiClusterSetErrorFunc( &mc, 0, NULL, NULL ) && zVecSizeNC(mc.method.error) == 2 && /* kept */
+           zVecMultiClusterKMedoids( &mc, &points, 2 ) == -1;
+  zEchoOn();
+  zVecMultiClusterDestroy( &mc );
+  zAssert( zVecMultiCluster (invalid error function and empty samples), result );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
   assert_pca_axis();
   assert_pca_random();
   assert_pca_invalid();
+  assert_cluster_method_invalid();
   return EXIT_SUCCESS;
 }

@@ -13,6 +13,9 @@
 
 /*! \struct zVecCluster
  * \brief vecter cluster class.
+ *
+ * A cluster is created and destroyed by zVecMultiCluster. In C++, size() is the number of samples,
+ * and the other methods return the same with the corresponding functions.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zVecCluster ){
   zVecAddrList vlist; /*!< \brief list of vectors */
@@ -21,6 +24,12 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zVecCluster ){
   /*! \cond */
   double *_sil;       /* silhouettes */
   /*! \endcond */
+#ifdef __cplusplus
+  int size() const;
+  double maxSilhouette() const;
+  void fprint(FILE *fp=stdout) const;
+  void valueFPrint(FILE *fp=stdout) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -43,6 +52,13 @@ __ZM_EXPORT void zVecClusterFPrint(FILE *fp, const zVecCluster *c);
 __ZM_EXPORT void zVecClusterValueFPrint(FILE *fp, const zVecCluster *c);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline int zVecCluster::size() const { return zListSize( &vlist ); }
+inline double zVecCluster::maxSilhouette() const { return zVecClusterMaxSilhouette( this ); }
+inline void zVecCluster::fprint(FILE *fp) const { zVecClusterFPrint( fp, this ); }
+inline void zVecCluster::valueFPrint(FILE *fp) const { zVecClusterValueFPrint( fp, this ); }
+#endif /* __cplusplus */
 
 /*! \struct zVecClusterMethod
  * \brief methods for core and error computation.
@@ -79,8 +95,14 @@ __ZM_EXPORT zVec zVecClusterLoadedMeanLS(const zVecClusterMethod *method, const 
 /*! \brief initialize methods for clustering. */
 __ZM_EXPORT void zVecClusterMethodInit(zVecClusterMethod *method);
 
-/*! \brief set default methods for clustering. */
+/*! \brief set default methods for clustering, which are the same with zVecClusterMethodSetMean(). */
 __ZM_EXPORT zVecClusterMethod *zVecClusterMethodSetDefault(zVecClusterMethod *method, int size);
+
+/*! \brief set methods for clustering of \a size dimensional samples, where the core of a cluster is the
+ * mean (zVecClusterMethodSetMean()) or the medoid (zVecClusterMethodSetMedoid()) of samples, the error
+ * between a sample and a core is their difference, and the distance between samples is the Euclidean one. */
+__ZM_EXPORT zVecClusterMethod *zVecClusterMethodSetMean(zVecClusterMethod *method, int size);
+__ZM_EXPORT zVecClusterMethod *zVecClusterMethodSetMedoid(zVecClusterMethod *method, int size);
 
 /*! \brief set a function to find core of a cluster. */
 __ZM_EXPORT zVecClusterMethod *zVecClusterMethodSetCoreFunc(zVecClusterMethod *method, int core_size, zVec (* fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util);
@@ -109,10 +131,43 @@ ZEDA_DEF_LIST_CLASS( zVecClusterList, zVecClusterListCell, zVecCluster );
 
 /*! \struct zVecMultiCluster
  * \brief multiple vector clusters.
+ *
+ * In C++, zVecMultiCluster(size) initializes multiple clusters of \a size dimensional samples (see
+ * zVecMultiClusterInit()), and the destructor destroys them. It throws std::invalid_argument if \a size
+ * is not positive, and std::bad_alloc if it fails to allocate memory. zVecMultiCluster() makes empty
+ * clusters without methods, which have to be initialized by init(). Multiple clusters can be neither
+ * copied nor moved. size() is the number of clusters. The other methods return the same with the
+ * corresponding functions, where init() destroys the previous clusters and methods in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zVecMultiCluster ){
   zVecClusterList clist;    /*!< a list of clusters */
   zVecClusterMethod method; /*!< methods for core and error computation */
+#ifdef __cplusplus
+  zVecMultiCluster();
+  explicit zVecMultiCluster(int size);
+  zVecMultiCluster(const zVecMultiCluster &) = delete;
+  zVecMultiCluster &operator=(const zVecMultiCluster &) = delete;
+  ~zVecMultiCluster();
+  zVecMultiCluster *init(int size);
+  void destroy();
+  zVecClusterMethod *setErrorFunc(int error_size, zVec (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util);
+  zVecClusterMethod *setDistFunc(double (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util);
+  zVecClusterMethod *setCoreFunc(int core_size, zVec (* fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util);
+  zVecClusterMethod *setLS(void *util);
+  zVecClusterMethod *setMean(int size);
+  zVecClusterMethod *setMedoid(int size);
+  int kmeans(const zVecAddrList *points, int k);
+  int kmeansKKZ(const zVecAddrList *points, int k);
+  int kmedoids(const zVecAddrList *points, int k);
+  int xmeansDensity(const zVecAddrList *points);
+  int xmeansBIC(const zVecAddrList *points);
+  double meanSilhouette();
+  double evenness() const;
+  int size() const;
+  void fprint(FILE *fp=stdout) const;
+  bool valuePrintFile(const char *basename) const;
+  bool silhouettePrintFile(const char *basename) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -138,12 +193,15 @@ __ZM_EXPORT zVecMultiCluster *zVecMultiClusterInit(zVecMultiCluster *mc, int siz
 #define zVecMultiClusterSetDistFunc(mc,fp,util)     zVecClusterMethodSetDistFunc( &(mc)->method, (fp), (util) )
 #define zVecMultiClusterSetCoreFunc(mc,sc,fp,util)  zVecClusterMethodSetCoreFunc( &(mc)->method, (sc), (fp), (util) )
 
-#define zVecMultiClusterSetLS(mc,util)   zVecClusterMethodSetLS( &(mc)->method, (util) )
+#define zVecMultiClusterSetLS(mc,util)       zVecClusterMethodSetLS( &(mc)->method, (util) )
+#define zVecMultiClusterSetMean(mc,size)     zVecClusterMethodSetMean( &(mc)->method, (size) )
+#define zVecMultiClusterSetMedoid(mc,size)   zVecClusterMethodSetMedoid( &(mc)->method, (size) )
 
 /*! \brief allocate a set of vector clusters.
  *
  * zVecMultiClusterAlloc() allocates memory for multiple clusters \a mc.
- * \a n is the number of clusters.
+ * \a n is the number of clusters. \a mc has to be initialized by zVecMultiClusterInit() in advance.
+ * The clusters that \a mc already has are destroyed, while the methods are kept.
  * \return
  * zVecMultiClusterAlloc() returns the pointer \a mc if it succeeds to allocate
  * memory. Otherwise, the null pointer is returned.
@@ -186,12 +244,14 @@ __ZM_EXPORT bool zVecMultiClusterValuePrintFile(const zVecMultiCluster *mc, cons
  * zVecMultiClusterKMeansKKZ() and zVecMultiClusterKMeans() make multiple clusters from a set of
  * samples based on K-means method. zVecMultiClusterKMeansKKZ() uses KKZ method for
  * initialization, while zVecMultiClusterKMeans() uses K-means++.
- * For both functions, the resulted clusters are stored in \a mc. \a points is the
- * list of pointers to the original samples to be clusters. \a k is the number of
- * clusters.
+ * For both functions, the resulted clusters are stored in \a mc, which has to be initialized by
+ * zVecMultiClusterInit() in advance. The previous clusters of \a mc are destroyed. \a points is the
+ * list of pointers to the original samples to be clusters, which have to be kept while the clusters
+ * are used. \a k is the number of clusters.
+ * The core of a cluster and the error of a sample from the core are computed by the methods of \a mc.
  * \return
  * zVecMultiClusterKMeansKKZ() and zVecMultiClusterKMeans() return the number of iterations that
- * is taken in the K-means method.
+ * is taken in the K-means method. If they fail, -1 is returned.
  */
 __ZM_EXPORT int zVecMultiClusterKMeansKKZ(zVecMultiCluster *mc, const zVecAddrList *points, int k);
 __ZM_EXPORT int zVecMultiClusterKMeans(zVecMultiCluster *mc, const zVecAddrList *points, int k);
@@ -199,11 +259,13 @@ __ZM_EXPORT int zVecMultiClusterKMeans(zVecMultiCluster *mc, const zVecAddrList 
 /*! \brief clustering of vectors by K-medoids.
  *
  * zVecMultiClusterKMedoids() makes multiple clusters from a set of samples based on K-medoids
- * method. It initializes clusters by the same method with K-means++.
+ * method. It sets the methods of \a mc by zVecMultiClusterSetMedoid(), which remain after the call,
+ * and calls zVecMultiClusterKMeans().
  * The resulted clusters are stored in \a mc. \a points is the list of pointers to
  * the original samples to be clusters. \a k is the number of clusters.
  * \return
  * zVecMultiClusterKMedoids() returns the number of iterations that is taken in the method.
+ * If it fails, -1 is returned.
  * \sa
  * zVecMultiClusterKMeansKKZ, zVecMultiClusterKMeans
  */
@@ -226,5 +288,39 @@ __ZM_EXPORT int zVecMultiClusterXMeansDensity(zVecMultiCluster *mc, const zVecAd
 __ZM_EXPORT int zVecMultiClusterXMeansBIC(zVecMultiCluster *mc, const zVecAddrList *points);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zVecMultiCluster::zVecMultiCluster(){
+  zListInit( &clist );
+  zVecClusterMethodInit( &method );
+}
+inline zVecMultiCluster::zVecMultiCluster(int size) : zVecMultiCluster(){
+  if( size < 1 ) throw std::invalid_argument( "zVecMultiCluster: invalid size" );
+  if( !zVecMultiClusterInit( this, size ) ) throw std::bad_alloc();
+}
+inline zVecMultiCluster::~zVecMultiCluster(){ zVecMultiClusterDestroy( this ); }
+inline zVecMultiCluster *zVecMultiCluster::init(int size){
+  zVecMultiClusterDestroy( this );
+  return zVecMultiClusterInit( this, size );
+}
+inline void zVecMultiCluster::destroy(){ zVecMultiClusterDestroy( this ); }
+inline zVecClusterMethod *zVecMultiCluster::setErrorFunc(int error_size, zVec (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util){ return zVecMultiClusterSetErrorFunc( this, error_size, fp, util ); }
+inline zVecClusterMethod *zVecMultiCluster::setDistFunc(double (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util){ return zVecMultiClusterSetDistFunc( this, fp, util ); }
+inline zVecClusterMethod *zVecMultiCluster::setCoreFunc(int core_size, zVec (* fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util){ return zVecMultiClusterSetCoreFunc( this, core_size, fp, util ); }
+inline zVecClusterMethod *zVecMultiCluster::setLS(void *util){ return zVecMultiClusterSetLS( this, util ); }
+inline zVecClusterMethod *zVecMultiCluster::setMean(int size){ return zVecMultiClusterSetMean( this, size ); }
+inline zVecClusterMethod *zVecMultiCluster::setMedoid(int size){ return zVecMultiClusterSetMedoid( this, size ); }
+inline int zVecMultiCluster::kmeans(const zVecAddrList *points, int k){ return zVecMultiClusterKMeans( this, points, k ); }
+inline int zVecMultiCluster::kmeansKKZ(const zVecAddrList *points, int k){ return zVecMultiClusterKMeansKKZ( this, points, k ); }
+inline int zVecMultiCluster::kmedoids(const zVecAddrList *points, int k){ return zVecMultiClusterKMedoids( this, points, k ); }
+inline int zVecMultiCluster::xmeansDensity(const zVecAddrList *points){ return zVecMultiClusterXMeansDensity( this, points ); }
+inline int zVecMultiCluster::xmeansBIC(const zVecAddrList *points){ return zVecMultiClusterXMeansBIC( this, points ); }
+inline double zVecMultiCluster::meanSilhouette(){ return zVecMultiClusterMeanSilhouette( this ); }
+inline double zVecMultiCluster::evenness() const { return zVecMultiClusterEvenness( this ); }
+inline int zVecMultiCluster::size() const { return zListSize( &clist ); }
+inline void zVecMultiCluster::fprint(FILE *fp) const { zVecMultiClusterFPrint( fp, this ); }
+inline bool zVecMultiCluster::valuePrintFile(const char *basename) const { return zVecMultiClusterValuePrintFile( this, basename ); }
+inline bool zVecMultiCluster::silhouettePrintFile(const char *basename) const { return zVecMultiClusterSilhouettePrintFile( this, basename ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_MVA_CLUSTER_H__ */
