@@ -647,8 +647,8 @@ bool test_lp_megiddo_dyer_incremental(int num_test, int num_vert)
       result = zLPMegiddoDyerSolve( &lp, &x1, &x2, &cost );
       result_2 = zLPMegiddoDyerSolve( &lp, &x1_2, &x2_2, &cost_2 );
       result_ans = zLPMegiddoDyerSolveDirect( &lp, &x1_ans, &x2_ans, &cost_ans );
-      if( zListSize(&lp.upperbound) + zListSize(&lp.lowerbound) != j + 4 ){
-        eprintf( "constraints lost: %d / %d\n", zListSize(&lp.upperbound) + zListSize(&lp.lowerbound), j + 4 );
+      if( zListSize(&lp.clist) != j + 4 ){
+        eprintf( "constraints lost: %d / %d\n", zListSize(&lp.clist), j + 4 );
         zLPMegiddoDyerDestroy( &lp );
         return false;
       }
@@ -661,6 +661,40 @@ bool test_lp_megiddo_dyer_incremental(int num_test, int num_vert)
       }
     }
     zLPMegiddoDyerDestroy( &lp );
+  }
+  return true;
+}
+
+/* the solution does not depend on the order of setting the cost function and adding constraints. */
+bool test_lp_megiddo_dyer_order(int num_test, int num_constraint)
+{
+  zLPMegiddoDyer lp1, lp2;
+  double c1, c2, a[3], x1, x2, cost, y1, y2, cost2;
+  int i, j;
+  bool result1, result2;
+
+  for( i=0; i<num_test; i++ ){
+    zLPMegiddoDyerInit( &lp1 );
+    zLPMegiddoDyerInit( &lp2 );
+    c1 = zRandF(-5,5);
+    c2 = zRandF(-5,5);
+    zLPMegiddoDyerSetCostCoefficient( &lp1, c1, c2 );
+    for( j=0; j<num_constraint; j++ ){
+      a[0] = cos( ( a[2] = zRandF( -zPI, zPI ) ) );
+      a[1] = sin( a[2] );
+      a[2] = 5 + 5*a[0];
+      zLPMegiddoDyerAddConstraint( &lp1, a[0], a[1], a[2] );
+      zLPMegiddoDyerAddConstraint( &lp2, a[0], a[1], a[2] );
+    }
+    zLPMegiddoDyerSetCostCoefficient( &lp2, c1, c2 );
+    zEchoOff();
+    result1 = zLPMegiddoDyerSolve( &lp1, &x1, &x2, &cost );
+    result2 = zLPMegiddoDyerSolve( &lp2, &y1, &y2, &cost2 );
+    zEchoOn();
+    zLPMegiddoDyerDestroy( &lp1 );
+    zLPMegiddoDyerDestroy( &lp2 );
+    if( result1 != result2 ) return false;
+    if( result1 && ( x1 != y1 || x2 != y2 || cost != cost2 ) ) return false;
   }
   return true;
 }
@@ -683,6 +717,8 @@ void assert_lp_megiddo_dyer(void)
   zAssert( zLPMegiddoDyer (extreme points of convex polygons with shuffled edges), result );
   result = test_lp_megiddo_dyer_incremental( 200, 30 );
   zAssert( zLPMegiddoDyer (solved every time a constraint is added), result );
+  result = test_lp_megiddo_dyer_order( 100, 20 );
+  zAssert( zLPMegiddoDyer (cost function set after constraints are added), result );
 }
 
 int main(void)

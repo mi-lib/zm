@@ -10,11 +10,12 @@
 /* NOTE: never include this header file in user programs. */
 
 /*! \struct zLPMegiddoDyerConstraint
- * \brief linear inequality constraint: a1 x1 + a2 x2 <= b -> y ><= m x + y0
+ * \brief linear inequality constraint: a1 x1 + a2 x2 <= b
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPMegiddoDyerConstraint ){
-  double m;
-  double y0;
+  double a1;
+  double a2;
+  double b;
 };
 
 /*! \struct zLPMegiddoDyerConstraintList
@@ -34,24 +35,37 @@ ZEDA_DEF_LIST_CLASS( zLPMegiddoDyerConstraintList, zLPMegiddoDyerConstraintListC
  *  ...
  *  zLPMegiddoDyerSolve( &lp, &x1, &x2, &cost );
  *  zLPMegiddoDyerDestroy( &lp );
+ * The coefficients of the cost function and the constraints can be given in any order.
  * zLPMegiddoDyerSolve() and zLPMegiddoDyerSolveDirect() do not modify the problem, so that constraints can
- * be added to the problem to be solved again.
+ * be added to the problem, or the coefficients of the cost function can be changed, to be solved again.
+ *
+ * In C++, zLPMegiddoDyer() initializes a problem, and zLPMegiddoDyer(c1, c2) also sets the coefficients
+ * of the cost function, which throws std::invalid_argument if \a c2 is zero. The destructor destroys
+ * the problem. Neither the copy constructor nor the move constructor is available. The methods
+ * correspond to the functions in the same way with the above flow:
+ *  zLPMegiddoDyer lp( c1, c2 );
+ *  lp.addConstraint( a1, a2, b );
+ *  ...
+ *  lp.solve( &x1, &x2, &cost );
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPMegiddoDyer ){
   double cost_c1; /*!< \brief a coefficient of the first variable of cost function */
   double cost_c2; /*!< \brief a coefficient of the second variable of cost function */
-  double x_min;   /*!< \brief minimum bound of x */
-  double x_max;   /*!< \brief maximum bound of x */
-  /*! \cond */
-  zLPMegiddoDyerConstraintList upperbound;
-  zLPMegiddoDyerConstraintList lowerbound;
-  /* to check boundedness of feasible region */
-  double mu_min; /* minimum gradient of upperbound segments */
-  double mu_max; /* maximum gradient of upperbound segments */
-  double ml_min; /* minimum gradient of lowerbound segments */
-  double ml_max; /* maximum gradient of lowerbound segments */
-  ubyte feasibility_flag;
-  /*! \endcond */
+  double x_min;   /*!< \brief minimum bound of the first variable */
+  double x_max;   /*!< \brief maximum bound of the first variable */
+  zLPMegiddoDyerConstraintList clist; /*!< \brief list of constraints */
+#ifdef __cplusplus
+  zLPMegiddoDyer();
+  zLPMegiddoDyer(double c1, double c2);
+  zLPMegiddoDyer(const zLPMegiddoDyer &) = delete;
+  zLPMegiddoDyer &operator=(const zLPMegiddoDyer &) = delete;
+  ~zLPMegiddoDyer();
+  void destroy();
+  bool setCostCoefficient(double c1, double c2);
+  bool addConstraint(double a1, double a2, double b);
+  bool solve(double *x1, double *x2, double *cost=NULL) const;
+  bool solveDirect(double *x1, double *x2, double *cost=NULL) const;
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -59,13 +73,16 @@ __BEGIN_DECLS
 /*! \brief initialize properties for Megiddo-Dyer algorithm. */
 __ZM_EXPORT void zLPMegiddoDyerInit(zLPMegiddoDyer *lp);
 
-/*! \brief destroy properties for Megiddo-Dyer algorithm. */
+/*! \brief destroy properties for Megiddo-Dyer algorithm, and initialize them. */
 __ZM_EXPORT void zLPMegiddoDyerDestroy(zLPMegiddoDyer *lp);
 
-/*! \brief set coefficients of cost function for Megiddo-Dyer algorithm. */
+/*! \brief set coefficients of cost function for Megiddo-Dyer algorithm.
+ * If \a c2 is zero, the coefficients are not set, and the false value is returned. */
 __ZM_EXPORT bool zLPMegiddoDyerSetCostCoefficient(zLPMegiddoDyer *lp, double c1, double c2);
 
-/*! \brief add a linear inequality constraint to a linear programming problem to be solved by Megiddo-Dyer algorithm. */
+/*! \brief add a linear inequality constraint to a linear programming problem to be solved by Megiddo-Dyer algorithm.
+ * A constraint only on the first variable (\a a2 = 0) narrows the bounds of the first variable at once, and
+ * the false value is returned if the bounds become empty. */
 __ZM_EXPORT bool zLPMegiddoDyerAddConstraint(zLPMegiddoDyer *lp, double a1, double a2, double b);
 
 /*! \brief solve a linear programming problem by Megiddo-Dyer algorithm. */
@@ -84,5 +101,18 @@ __ZM_EXPORT zLPMegiddoDyer *zLPMegiddoDyerWriteFileASCII(zLPMegiddoDyer *lp, con
 #endif /* DEBUG */
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zLPMegiddoDyer::zLPMegiddoDyer(){ zLPMegiddoDyerInit( this ); }
+inline zLPMegiddoDyer::zLPMegiddoDyer(double c1, double c2) : zLPMegiddoDyer(){
+  if( !zLPMegiddoDyerSetCostCoefficient( this, c1, c2 ) ) throw std::invalid_argument( "zLPMegiddoDyer: invalid cost function" );
+}
+inline zLPMegiddoDyer::~zLPMegiddoDyer(){ zLPMegiddoDyerDestroy( this ); }
+inline void zLPMegiddoDyer::destroy(){ zLPMegiddoDyerDestroy( this ); }
+inline bool zLPMegiddoDyer::setCostCoefficient(double c1, double c2){ return zLPMegiddoDyerSetCostCoefficient( this, c1, c2 ); }
+inline bool zLPMegiddoDyer::addConstraint(double a1, double a2, double b){ return zLPMegiddoDyerAddConstraint( this, a1, a2, b ); }
+inline bool zLPMegiddoDyer::solve(double *x1, double *x2, double *cost) const { return zLPMegiddoDyerSolve( this, x1, x2, cost ); }
+inline bool zLPMegiddoDyer::solveDirect(double *x1, double *x2, double *cost) const { return zLPMegiddoDyerSolveDirect( this, x1, x2, cost ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_OPT_LP_MEGIDDO_DYER_H__ */

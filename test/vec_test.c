@@ -337,6 +337,29 @@ void assert_vec_nearest_neighbor(void)
   zAssert( zVecListNN + zVecTreeNN, result );
 }
 
+void assert_vec_tree_invalid(void)
+{
+  zVecTree tree, *node = NULL;
+  zVec v, w;
+  bool result_empty, result_size, result_destroy;
+
+  v = zVecCreateList( 2, 1.0, 2.0 );
+  w = zVecAlloc( 3 );
+  zVecTreeInit( &tree, 2 );
+  result_empty = zVecTreeNN( &tree, v, &node ) == HUGE_VAL && !node;
+  eprintf( "(the following error messages are expected.)\n" );
+  result_size = zVecTreeAdd( &tree, w ) == NULL && zVecTreeAdd( &tree, v ) == &tree && zVecTreeAdd( &tree, v ) != NULL &&
+    zVecTreeNN( &tree, w, &node ) == HUGE_VAL && !node && zVecTreeNN( &tree, v, &node ) == 0 && node;
+  zVecTreeDestroy( &tree );
+  zVecTreeDestroy( &tree ); /* destroying twice is safe */
+  result_destroy = !tree.v && !tree.vmin && !tree.s[0] && !tree.s[1] && zVecTreeNN( &tree, v, &node ) == HUGE_VAL;
+  zVecFree( v );
+  zVecFree( w );
+  zAssert( zVecTreeNN (empty tree), result_empty );
+  zAssert( zVecTreeAdd + zVecTreeNN (size mismatch), result_size );
+  zAssert( zVecTreeDestroy (twice), result_destroy );
+}
+
 /* normalization of tiny vectors with tolerances and division by tiny values */
 void assert_vec_normalize_tol_div(void)
 {
@@ -378,6 +401,7 @@ int main(void)
   assert_vec_edge_dist();
 
   assert_vec_nearest_neighbor();
+  assert_vec_tree_invalid();
 
   return EXIT_SUCCESS;
 }

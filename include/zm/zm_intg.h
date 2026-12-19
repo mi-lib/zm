@@ -17,6 +17,10 @@
 
 /* ********************************************************** */
 /*! \brief numerical integrator class.
+ *
+ * In C++, zIntg(s0, x0) initializes an integrator in the same way with zIntgInit(), where both
+ * \a s0 and \a x0 are zero by default. The methods rect(), trapezoid() and quad() correspond to
+ * zIntgRect(), zIntgTR() and zIntgQuad(), respectively.
  *//* ******************************************************* */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIntg ){
   double s;  /*!< integral value */
@@ -24,6 +28,13 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIntg ){
   /*! \cond */
   double _dt, _x; /* for quadratic approximation */
   /*! \endcond */
+#ifdef __cplusplus
+  explicit zIntg(double _s0=0, double _x0=0);
+  void init(double _s0, double _x0);
+  double rect(double x, double dt);
+  double trapezoid(double x, double dt);
+  double quad(double x, double dt);
+#endif /* __cplusplus */
 };
 
 __BEGIN_DECLS
@@ -63,5 +74,13 @@ __ZM_EXPORT double zIntgQuad(zIntg *intg, double x, double dt);
 /*! \} */
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zIntg::zIntg(double _s0, double _x0){ zIntgInit( this, _s0, _x0 ); }
+inline void zIntg::init(double _s0, double _x0){ zIntgInit( this, _s0, _x0 ); }
+inline double zIntg::rect(double x, double dt){ return zIntgRect( this, x, dt ); }
+inline double zIntg::trapezoid(double x, double dt){ return zIntgTR( this, x, dt ); }
+inline double zIntg::quad(double x, double dt){ return zIntgQuad( this, x, dt ); }
+#endif /* __cplusplus */
 
 #endif /* __ZM_INTG_H__ */

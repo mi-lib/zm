@@ -23,7 +23,7 @@ void assert_rrt()
   zVecListDestroy( &path );
   zAssert( C++::zRRT (findPath), result );
   rrt.init( min, max, 0.5, NULL, NULL, NULL, goal_check );
-  result = zListIsEmpty( &rrt.slist ) && rrt.findPathOpt( start, 500, NULL, &path, &cost ) && !zListIsEmpty( &path );
+  result = zListIsEmpty( &rrt.slist ) && rrt.findPathOpt( start, 0, NULL, &path, &cost ) && !zListIsEmpty( &path );
   zVecListDestroy( &path );
   rrt.destroy();
   rrt.destroy();

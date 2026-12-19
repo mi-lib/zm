@@ -6,17 +6,22 @@
 
 #include <zm/zm_vec.h>
 
-/* initialize a 3D vector tree. */
+/* initialize a node of a vector tree as an empty node. */
+static void _zVecTreeInitNode(zVecTree *node)
+{
+  node->split = -1; /* invalid split index */
+  node->s[0] = node->s[1] = NULL;
+  node->v = node->vmin = node->vmax = NULL;
+}
+
+/* initialize a vector tree. */
 zVecTree *zVecTreeInit(zVecTree *tree, int dim)
 {
-  tree->split = -1; /* invalid split index */
-  tree->s[0] = tree->s[1] = NULL;
-  tree->v = NULL;
+  _zVecTreeInitNode( tree );
   tree->vmin = zVecAlloc( dim );
   tree->vmax = zVecAlloc( dim );
   if( !tree->vmin || !tree->vmax ){
-    zVecFree( tree->vmin );
-    zVecFree( tree->vmax );
+    zVecTreeDestroy( tree );
     return NULL;
   }
   zVecSetAll( tree->vmin,-HUGE_VAL );
@@ -24,24 +29,30 @@ zVecTree *zVecTreeInit(zVecTree *tree, int dim)
   return tree;
 }
 
-/* destroy a 3D vector tree. */
-void zVecTreeDestroy(zVecTree *tree)
+/* destroy a node of a vector tree except the node itself. */
+static void _zVecTreeDestroyNode(zVecTree *node)
 {
-  if( tree->s[0] ){
-    zVecTreeDestroy( tree->s[0] );
-    free( tree->s[0] );
-  }
-  if( tree->s[1] ){
-    zVecTreeDestroy( tree->s[1] );
-    free( tree->s[1] );
-  }
-  zVecFree( tree->v );
-  zVecFree( tree->vmin );
-  zVecFree( tree->vmax );
+  int i;
+
+  for( i=0; i<2; i++ )
+    if( node->s[i] ){
+      _zVecTreeDestroyNode( node->s[i] );
+      free( node->s[i] );
+    }
+  zVecFree( node->v );
+  zVecFree( node->vmin );
+  zVecFree( node->vmax );
+  _zVecTreeInitNode( node );
 }
 
-/* create a leaf of a 3D vector tree. */
-static zVecTree *_zVecTreeCreateLeaf(int split, zVec v)
+/* destroy a vector tree. */
+void zVecTreeDestroy(zVecTree *tree)
+{
+  _zVecTreeDestroyNode( tree );
+}
+
+/* create a leaf of a vector tree, the bounding box of which is cut from that of the parent node. */
+static zVecTree *_zVecTreeCreateLeaf(const zVecTree *node, int b, const zVec v)
 {
   zVecTree *leaf;
 
@@ -49,41 +60,16 @@ static zVecTree *_zVecTreeCreateLeaf(int split, zVec v)
     ZALLOCERROR();
     return NULL;
   }
-  if( !( leaf->v = zVecClone( v ) ) ){
-    ZALLOCERROR();
-    free( leaf );
-    return NULL;
-  }
-  leaf->split = split;
-  leaf->s[0] = leaf->s[1] = NULL;
-  return leaf;
-}
-
-/* return an index of a node which contains a given 3D vector. */
-static int _zVecTreeChooseBranch(const zVecTree *node, zVec v)
-{
-  return zVecElemNC(v,node->split) >= zVecElemNC(node->v,node->split) ? 0 : 1;
-}
-
-/* add a new 3D vector to a tree. */
-static zVecTree *_zVecTreeAdd(zVecTree *node, zVec v)
-{
-  int b;
-  zVecTree *leaf;
-
-  if( node->s[( b = _zVecTreeChooseBranch( node, v ) )] )
-    return _zVecTreeAdd( node->s[b], v );
-  if( !( leaf = _zVecTreeCreateLeaf( ( node->split + 1 ) % zVecSizeNC(v), v ) ) )
-    return NULL;
-  node->s[b] = leaf;
+  _zVecTreeInitNode( leaf );
+  leaf->v = zVecClone( v );
   leaf->vmin = zVecClone( node->vmin );
   leaf->vmax = zVecClone( node->vmax );
-  if( !leaf->vmin || !leaf->vmax ){
-    zVecFree( leaf->vmin );
-    zVecFree( leaf->vmax );
+  if( !leaf->v || !leaf->vmin || !leaf->vmax ){
+    _zVecTreeDestroyNode( leaf );
     free( leaf );
     return NULL;
   }
+  leaf->split = ( node->split + 1 ) % zVecSizeNC(v);
   if( b == 0 )
     zVecElemNC(leaf->vmin,node->split) = zVecElemNC(node->v,node->split);
   else /* b == 1 */
@@ -91,12 +77,33 @@ static zVecTree *_zVecTreeAdd(zVecTree *node, zVec v)
   return leaf;
 }
 
-/* add a new 3D vector to a tree. */
-zVecTree *zVecTreeAdd(zVecTree *tree, zVec v)
+/* return an index of a node which contains a given vector. */
+static int _zVecTreeChooseBranch(const zVecTree *node, const zVec v)
 {
+  return zVecElemNC(v,node->split) >= zVecElemNC(node->v,node->split) ? 0 : 1;
+}
+
+/* add a new vector to a tree. */
+static zVecTree *_zVecTreeAdd(zVecTree *node, const zVec v)
+{
+  int b;
+
+  if( node->s[( b = _zVecTreeChooseBranch( node, v ) )] )
+    return _zVecTreeAdd( node->s[b], v );
+  return ( node->s[b] = _zVecTreeCreateLeaf( node, b, v ) );
+}
+
+/* add a new vector to a tree. */
+zVecTree *zVecTreeAdd(zVecTree *tree, const zVec v)
+{
+  if( !tree->vmin || !zVecSizeEqual( tree->vmin, v ) ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return NULL;
+  }
   if( tree->split == -1 ){
+    if( !( tree->v = zVecClone( v ) ) ) return NULL;
     tree->split = 0;
-    return ( tree->v = zVecClone( v ) ) ? tree : NULL;
+    return tree;
   }
   return _zVecTreeAdd( tree, v );
 }
@@ -119,7 +126,7 @@ static bool _zVecTreeIsOverlap(const zVecTree *node, const zVec c, double r)
   return d <= r*r + zTOL ? true : false;
 }
 
-/* test if a node is the current nearest neighbor to a 3D vector. */
+/* test if a node is the current nearest neighbor to a vector. */
 static void _zVecTreeNNTest(const zVecTree *node, const zVec v, zVecTree **nn, double *dmin)
 {
   double d;
@@ -157,11 +164,16 @@ static double _zVecTreeNN(const zVecTree *node, const zVec v, zVecTree **nn, dou
   return *dmin;
 }
 
-/* find the nearest neighbor to a 3D vector in a tree. */
+/* find the nearest neighbor to a vector in a tree. */
 double zVecTreeNN(const zVecTree *tree, const zVec v, zVecTree **nn)
 {
   double dmin = HUGE_VAL;
 
   *nn = NULL;
+  if( tree->split == -1 ) return HUGE_VAL; /* empty tree */
+  if( !zVecSizeEqual( tree->vmin, v ) ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return HUGE_VAL;
+  }
   return _zVecTreeNN( tree, v, nn, &dmin );
 }
