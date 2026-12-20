@@ -50,9 +50,6 @@
 #define ZM_WARN_ODE_GEAR1                  "invalid step number %d, modified to 1"
 #define ZM_WARN_ODE_GEAR2                  "step number %d over 6 may cause instability, modified"
 
-#define ZM_WARN_GRAPH_DUPNODE              "duplicate specification of a node"
-#define ZM_WARN_GRAPH_DUPCONNECTION        "duplicate node connection, overwritten"
-
 #define ZM_WARN_MVA_NOSILHOUETTE           "silhouette score not computed, need to call zMClusterSilhouetteScore()"
 
 /* error messages */
@@ -150,8 +147,6 @@
 #define ZM_ERR_MVA_NOCOREFUNC              "method not assigned to find core of a cluster"
 #define ZM_ERR_MVA_NOERRORFUNC             "method not assigned to compute error between samples"
 #define ZM_ERR_MVA_NODISTFUNC              "method not assigned to compute distance between samples"
-
-#define ZM_ERR_GNG_NONEMPTY_UNIT           "not an empty GNG unit"
 
 #define ZM_ERR_OSCIL_INVALID_TERM          "invalid natural term of the oscillator"
 

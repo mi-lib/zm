@@ -2,7 +2,7 @@
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  */
 /*! \file zm_graph.h
- * \brief graph class.
+ * \brief shortest path search on graphs.
  * \author Zhidao
  */
 
@@ -11,175 +11,58 @@
 
 #include <zm/zm_misc.h>
 
+__BEGIN_DECLS
+
 /* ********************************************************** */
-/*! \defgroup graph.
+/*! \defgroup graph shortest path search on graphs
  * \{ *//* ************************************************** */
 
-/* advance type declaration */
-ZDECL_STRUCT( zGraphNode );
-
-/*! \strut zGraphArc
- * \brief graph arc class.
+/*! \struct zGraphNodePtrList
+ * \brief list of pointers to nodes of a graph.
  */
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGraphArc ){
-  zGraphNode *node; /*!< \brief node to connect */
-  double cost;      /*!< \brief cost to move */
-};
+ZEDA_DEF_LIST_CLASS( zGraphNodePtrList, zGraphNodePtrListCell, zGraphNode* );
 
-/*! \struct zGraphArcList
- * \brief graph arc set class.
- */
-ZEDA_DEF_LIST_CLASS( zGraphArcList, zGraphArcListCell, zGraphArc );
-
-/*! \struct zGraphNode
- * \brief graph node class.
- */
-ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zGraphNode ){
-  double val;        /*!< \brief value of node */
-  double hval;       /*!< \brief heuristic estimation value of node */
-  void *data;        /*!< \brief data assigned to node */
-  zGraphArcList arc; /*!< \brief set of arcs to adjacent nodes */
-  zGraphNode *to;    /*!< \brief node providing the minimum cost */
-};
-
-__BEGIN_DECLS
-
-/*! \brief initialize a graph node unidirectionally
+/*! \brief find the shortest path of a graph.
  *
- * zGraphNodeInit() initializes a graph node \a node.
- */
-__ZM_EXPORT void zGraphNodeInit(zGraphNode *node);
-
-/*! \brief connect a graph node to another.
+ * zGraphSearchAStar() finds the shortest path from a node \a start to another node \a goal of a graph
+ * \a graph by A* algorithm. For a directed graph, edges are followed from the tails to the heads.
+ * \a cost(edge, util) is a function that returns the cost of an edge \a edge, which has to be
+ * non-negative. If the null pointer is given for \a cost, the cost of every edge is 1.
+ * \a h(node, goal, util) is a function that returns a heuristic estimate of the cost from a node
+ * \a node to the goal \a goal, which has to be non-negative and should not exceed the actual cost
+ * for the result to be the shortest path. If the null pointer is given for \a h, the estimate is 0.
+ * \a util is a pointer to arbitrary data passed to \a cost and \a h.
+ * \a cost and \a h receive pointers to zGraphEdge and zGraphNode, which are to be cast to the classes
+ * defined by ZEDA_DEF_GRAPH_CLASS(). \a h is called once for each node visited during the search,
+ * and is allowed to add nodes and edges to \a graph.
  *
- * zGraphNodeConnect() connects a graph node \a from to another node
- * \a to with a cost \a cost.
- * It is a unilateral arc and the inverse arc should be independently
- * defined if necessary.
- * \notes zGraphNodeBiconnect() is convenient for the bidirectional
- * connection of two nodes.
- * \retval false if it fails to allocate internal workspace.
- * \retval true otherwise.
- */
-__ZM_EXPORT bool zGraphNodeConnect(zGraphNode *from, zGraphNode *to, double cost);
-
-/*! \brief connect two graph nodes bidirectionally.
+ * zGraphSearchDijkstra() finds the shortest path from \a start to \a goal of \a graph by Dijkstra's
+ * method, which is the same with zGraphSearchAStar() with the null pointer for \a h.
  *
- * zGraphNodeBiconnect() connects two graph nodes \a n1 and \a n2
- * bidirectionally with a cost \a cost.
- * \notes If only a unidirectional connection is desired, use
- * zGraphNodeConnect().
- * \retval false if it fails to allocate internal workspace.
- * \retval true otherwise.
- */
-__ZM_EXPORT bool zGraphNodeBiconnect(zGraphNode *n1, zGraphNode *n2, double cost);
-
-__END_DECLS
-
-/*! \stsruct zGraphList
- * \brief graph node list class.
- */
-ZEDA_DEF_LIST_CLASS( zGraphList, zGraphCell, zGraphNode );
-
-/*! \struct zGraph
- * \brief graph class.
- */
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGraph ){
-  zGraphList list;
-  /* methods */
-  void *(* dup)(void*);
-  bool (* equal)(void*,void*);
-  void (* fprint)(FILE*,void*);
-  void (* destroy)(void*);
-  double (* h)(void*,void*,void*);
-};
-
-__BEGIN_DECLS
-
-/*! \brief initialize a graph.
+ * The resulted path is stored in \a path in the order from \a start to \a goal. \a path is initialized
+ * in the functions, and has to be destroyed by zListDestroy( zGraphNodePtrListCell, path ).
  *
- * zGraphInit() initializes a graph \a graph.
- */
-__ZM_EXPORT void zGraphInit(zGraph *graph);
-
-/*! \brief destroy a graph.
+ * The same graph cannot be searched by more than one search at a time, since they share a workspace
+ * of the nodes.
  *
- * zGraphDestroy() destroys a graph \a graph by freeing all
- * internal working memory.
+ * The original papers about the algorithms are:
+ * E. W. Dijkstra, A Note on Two Problems in Connexion with Graphs, Numerische Mathematik, 1,
+ * pp. 269-271, 1959.
+ * P. E. Hart, N. J. Nilsson, and B. Raphael, A Formal Basis for the Heuristic Determination of
+ * Minimum Cost Paths, IEEE Transactions on Systems Science and Cybernetics, 4(2), pp. 100-107, 1968.
+ * \return
+ * zGraphSearchAStar() and zGraphSearchDijkstra() return the cost of the shortest path. If \a goal is
+ * not reachable from \a start, or if they fail to allocate memory, HUGE_VAL is returned and \a path
+ * is empty.
  */
-__ZM_EXPORT void zGraphDestroy(zGraph *graph);
-
-/*! \brief add a node to a graph.
- *
- * zGraphAddNode() adds a node to a graph \a graph.
- * \a id is the identifier of the newly added node, while \a data
- * is data to be assigned to the node.
- * \retval false if it fails to find the node corresponding to \a id.
- * \retval false if it fails to allocate internal workspace.
- * \retval true otherwise.
- */
-__ZM_EXPORT bool zGraphAddNode(zGraph *graph, void *data);
-
-/*! \brief find a node from a graph.
- *
- * zGraphFindNode() finds a node from a graph \a graph.
- * \a id is the identifier of the node to be found.
- * \retval the pointer to the found node.
- * \retval the null poiter if it fails to find the node corresponding
- * to \a id.
- */
-__ZM_EXPORT zGraphNode *zGraphFindNode(zGraph *graph, void *data);
-
-/*! \brief connect a graph node to another.
- *
- * zGraphConnect() connects a graph node with the identifier \a from
- * to another node with the identifier \a to with a cost \a cost.
- * It is a unilateral arc and the inverse arc should be independently
- * defined if necessary.
- * \notes zGraphBiconnect() is convenient for the bidirectional
- * connection of two nodes.
- * \retval false if it fails to allocate internal workspace.
- * \retval true otherwise.
- */
-__ZM_EXPORT bool zGraphConnect(zGraph *graph, void *from, void *to, double cost);
-
-/*! \brief connect two graph nodes bidirectionally.
- *
- * zGraphBiconnect() connects a graph node with the identifier \a n1
- * and another node with the identifier \a n2 bidirectionally
- * with a cost \a cost.
- * \notes If only a unidirectional connection is desired, use
- * zGraphConnect().
- * \retval false if it fails to allocate internal workspace.
- * \retval true otherwise.
- */
-__ZM_EXPORT bool zGraphBiconnect(zGraph *graph, void *n1, void *n2, double cost);
-
-/*! \brief print information of a graph.
- *
- * zGraphFPrint() prints information of \a graph to a stream
- * pointed by \a fp.
- */
-__ZM_EXPORT void zGraphFPrint(FILE *fp, zGraph *graph);
-
-/*! \struct zGraphNodeList
- * \brief graph node list class.
- */
-ZEDA_DEF_LIST_CLASS( zGraphNodeList, zGraphNodeListCell, zGraphNode* );
-
-/*! \brief insert a node to a graph.
- *
- * zGraphNodeListAdd() inserts a pointer to a node \a node at the
- * head of a list \a list.
- * \retval true if succeeding to allocate a new list cell
- * \retval false if failing to allocate a new list cell
- */
-__ZM_EXPORT bool zGraphNodeListAdd(zGraphNodeList *list, zGraphNode *node);
+__ZM_EXPORT double _zGraphSearchAStar(zGraph *graph, zGraphNode *start, zGraphNode *goal, double (* cost)(zGraphEdge*,void*), double (* h)(zGraphNode*,zGraphNode*,void*), void *util, zGraphNodePtrList *path);
+#define zGraphSearchAStar(graph,start,goal,cost,h,util,path) \
+  _zGraphSearchAStar( graph, zGraphNodeBase(start), zGraphNodeBase(goal), cost, h, util, path )
+#define zGraphSearchDijkstra(graph,start,goal,cost,util,path) \
+  zGraphSearchAStar( graph, start, goal, cost, NULL, util, path )
 
 /*! \} */
 
 __END_DECLS
-
-#include <zm/zm_graph_search.h> /* shortest-path-finding methods */
 
 #endif /* __ZM_GRAPH_H__ */

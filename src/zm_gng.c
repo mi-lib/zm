@@ -6,76 +6,45 @@
 
 #include <zm/zm_gng.h>
 
-/* edge */
-
-static void _zGNGEdgeDataFPrint(FILE *fp, zGNGEdgeData *edge)
+/* destructor of unit data */
+static void _zGNGUnitDestroy(zGraphNode *unit)
 {
-  fprintf( fp, "(edge)\n" );
-  fprintf( fp, " age = %d\n", edge->age );
-  fprintf( fp, " unit1 = %p\n", (void *)edge->unit1 );
-  fprintf( fp, " unit2 = %p\n", (void *)edge->unit2 );
+  zVecFree( ((zGNGUnit *)unit)->data.v );
 }
 
-/* unit */
-
-static zGNGUnit *_zGNGUnitAlloc(zVec v)
+static zGNGUnit *_zGNGAddUnit(zGNG *gng, zVec v)
 {
   zGNGUnit *unit;
 
-  if( !( unit = zAlloc( zGNGUnit, 1 ) ) ) return NULL;
+  if( !( unit = zGraphAddNode( &gng->graph, zGNGUnit ) ) ) return NULL;
   if( !( unit->data.v = zVecClone( v ) ) ){
-    free( unit );
+    zGraphDeleteNode( &gng->graph, unit );
     return NULL;
   }
   unit->data.error = 0;
-  zListInit( &unit->data.eplist );
   return unit;
 }
 
-static bool _zGNGUnitDestroy(zGNGUnit *unit)
+static bool _zGNGConnect(zGNG *gng, zGNGUnit *unit1, zGNGUnit *unit2)
 {
-  if( !zListIsEmpty( &unit->data.eplist ) ){
-    ZRUNERROR( ZM_ERR_GNG_NONEMPTY_UNIT );
-    return false;
-  }
-  zVecFree( unit->data.v );
-  zFree( unit );
+  zGNGEdge *edge;
+
+  if( !( edge = zGraphConnect( &gng->graph, zGNGEdge, unit1, unit2 ) ) ) return false;
+  edge->data.age = 0;
   return true;
 }
 
-static zGNGUnit *_zGNGUnitOther(zGNGUnit *unit, zGNGEdgeData *edge)
+/* delete an edge, and the end units if they become isolated. */
+static void _zGNGDeleteEdge(zGNG *gng, zGNGEdge *edge)
 {
-  return edge->unit1 == unit ? edge->unit2 : edge->unit1;
+  zGNGUnit *unit1, *unit2;
+
+  unit1 = zGraphEdgeTail( edge, zGNGUnit );
+  unit2 = zGraphEdgeHead( edge, zGNGUnit );
+  zGraphDeleteEdge( &gng->graph, edge );
+  if( zGraphNodeDegree( unit1 ) == 0 ) zGraphDeleteNode( &gng->graph, unit1 );
+  if( zGraphNodeDegree( unit2 ) == 0 ) zGraphDeleteNode( &gng->graph, unit2 );
 }
-
-static bool _zGNGUnitPurgeEdge(zGNGUnit *unit, zGNGEdgeData *edge)
-{
-  zGNGEdgePtr *ep;
-
-  zListForEach( &unit->data.eplist, ep ){
-    if( ep->data == edge ){
-      zListPurge( &unit->data.eplist, ep );
-      zFree( ep );
-      return true;
-    }
-  }
-  return false; /* edge is not included */
-}
-
-static void _zGNGUnitFPrint(FILE *fp, zGNGUnit *unit)
-{
-  zGNGEdgePtr *ep;
-
-  fprintf( fp, "(unit) %p\n", (void *)unit );
-  fprintf( fp, " vec: " );
-  zVecFPrint( fp, unit->data.v );
-  fprintf( fp, " number of neighbors = %d\n", zListSize(&unit->data.eplist) );
-  zListForEach( &unit->data.eplist, ep ){
-    fprintf( fp, "  %p <- -> %p\n", (void *)ep->data->unit1, (void *)ep->data->unit2 );
-  }
-}
-
-/* Growing Neural Gas */
 
 static zVec _zGNGDefaultSampler(zVec v, void *util)
 {
@@ -83,70 +52,12 @@ static zVec _zGNGDefaultSampler(zVec v, void *util)
   return v;
 }
 
-static void _zGNGPurgeUnit(zGNG *gng, zGNGUnit *unit)
-{
-  zListPurge( &gng->unitlist, unit );
-  _zGNGUnitDestroy( unit );
-}
-
-static bool _zGNGPurgeEdge(zGNG *gng, zGNGEdge *ec)
-{
-  _zGNGUnitPurgeEdge( ec->data.unit1, &ec->data );
-  if( zListIsEmpty( &ec->data.unit1->data.eplist ) ) _zGNGPurgeUnit( gng, ec->data.unit1 );
-  _zGNGUnitPurgeEdge( ec->data.unit2, &ec->data );
-  if( zListIsEmpty( &ec->data.unit2->data.eplist ) ) _zGNGPurgeUnit( gng, ec->data.unit2 );
-  zListPurge( &gng->edgelist, ec );
-  zFree( ec );
-  return true;
-}
-
-static bool _zGNGConnect(zGNG *gng, zGNGUnit *unit1, zGNGUnit *unit2)
-{
-  zGNGEdge *ec;
-  zGNGEdgePtr *ep1, *ep2;
-
-  ec  = zAlloc( zGNGEdge, 1 );
-  ep1 = zAlloc( zGNGEdgePtr, 1 );
-  ep2 = zAlloc( zGNGEdgePtr, 1 );
-  if( !ec || !ep1 || !ep2 ){
-    ZALLOCERROR();
-    zFree( ec );
-    zFree( ep1 );
-    zFree( ep2 );
-    return false;
-  }
-  ep1->data = ep2->data = &ec->data;
-  ec->data.age = 0;
-  ec->data.unit1 = unit1;
-  ec->data.unit2 = unit2;
-  zListInsertHead( &gng->edgelist, ec );
-  zListInsertHead( &unit1->data.eplist, ep1 );
-  zListInsertHead( &unit2->data.eplist, ep2 );
-  return true;
-}
-
-static bool _zGNGDisconnect(zGNG *gng, zGNGUnit *unit1, zGNGUnit *unit2)
-{
-  zGNGEdge *ec;
-
-  zListForEach( &gng->edgelist, ec ){
-    if( ( ec->data.unit1 == unit1 && ec->data.unit2 == unit2 ) ||
-        ( ec->data.unit1 == unit2 && ec->data.unit2 == unit1 ) ){
-      _zGNGPurgeEdge( gng, ec );
-      return true;
-    }
-  }
-  return false; /* not connected */
-}
-
 /* initialize Growing Neural Gas. */
 zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
 {
   zGNGUnit *unit1, *unit2;
 
-  zListInit( &gng->unitlist );
-  zListInit( &gng->edgelist );
-  /* default parameters */
+  zGraphInit( &gng->graph, false, _zGNGUnitDestroy, NULL );
   zGNGSetBatchTrialSize( gng, ZM_GNG_DEFAULT_BATCH_TRIAL_SIZE );
   zGNGSetLifetime( gng, ZM_GNG_DEFAULT_LIFETIME );
   zGNGSetExtentionCoeffClosest( gng, ZM_GNG_DEFAULT_EXTENTION_COEFF_CLOSEST );
@@ -154,21 +65,17 @@ zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
   zGNGSetErrorReductionRatio1( gng, ZM_GNG_DEFAULT_REDUCTION_RATIO1 );
   zGNGSetErrorReductionRatio2( gng, ZM_GNG_DEFAULT_REDUCTION_RATIO2 );
   zGNGSetSampler( gng, f ? f : _zGNGDefaultSampler );
-  gng->_v  = zVecAlloc( dim );
-  gng->_vm = zVecAlloc( dim );
-  if( !gng->_v || !gng->_vm ){
+  if( !( gng->_v = zVecAlloc( dim ) ) ){
     ZALLOCERROR();
     goto ZGNG_INIT_ERROR;
   }
   /* first two units */
   gng->sampler( gng->_v, util );
-  if( !( unit1 = _zGNGUnitAlloc( gng->_v ) ) ) goto ZGNG_INIT_ERROR;
-  zListInsertHead( &gng->unitlist, unit1 );
+  if( !( unit1 = _zGNGAddUnit( gng, gng->_v ) ) ) goto ZGNG_INIT_ERROR;
   do{
     gng->sampler( gng->_v, util );
   } while( zVecEqual( gng->_v, unit1->data.v, zTOL ) );
-  if( !( unit2 = _zGNGUnitAlloc( gng->_v ) ) ) goto ZGNG_INIT_ERROR;
-  zListInsertHead( &gng->unitlist, unit2 );
+  if( !( unit2 = _zGNGAddUnit( gng, gng->_v ) ) ) goto ZGNG_INIT_ERROR;
   if( !_zGNGConnect( gng, unit1, unit2 ) ) goto ZGNG_INIT_ERROR;
   return gng;
 
@@ -178,25 +85,11 @@ zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
 }
 
 /* destroy Growing Neural Gas. */
-bool zGNGDestroy(zGNG *gng)
+void zGNGDestroy(zGNG *gng)
 {
-  zGNGEdge *ec;
-  zGNGUnit *uc;
-  bool ret = true;
-
-  while( !zListIsEmpty( &gng->edgelist ) ){
-    ec = zListHead(&gng->edgelist);
-    _zGNGPurgeEdge( gng, ec );
-  }
-  /* units without edges, which remain only if the initialization fails */
-  while( !zListIsEmpty( &gng->unitlist ) ){
-    zListDeleteHead( &gng->unitlist, &uc );
-    if( !_zGNGUnitDestroy( uc ) ) ret = false;
-  }
+  zGraphDestroy( &gng->graph );
   zVecFree( gng->_v );
-  zVecFree( gng->_vm );
-  gng->_v = gng->_vm = NULL;
-  return ret;
+  gng->_v = NULL;
 }
 
 static void _zGNGFindProximity2(zGNG *gng, zVec v, zGNGUnit **unit1, zGNGUnit **unit2)
@@ -204,8 +97,8 @@ static void _zGNGFindProximity2(zGNG *gng, zVec v, zGNGUnit **unit1, zGNGUnit **
   zGNGUnit *uc;
   double d, dmin1 = HUGE_VAL, dmin2 = HUGE_VAL;
 
-  *unit1 = *unit2 = zListTail(&gng->unitlist);
-  zListForEach( &gng->unitlist, uc ){
+  *unit1 = *unit2 = NULL;
+  zGraphForEachNode( &gng->graph, zGNGUnit, uc ){
     d = zVecSqrDist( v, uc->data.v );
     if( d < dmin1 ){
       *unit2 = *unit1;
@@ -224,59 +117,78 @@ static zGNGUnit *_zGNGFindPivot(zGNG *gng)
 {
   zGNGUnit *uc, *pivot;
 
-  pivot = zListTail(&gng->unitlist);
-  zListForEach( &gng->unitlist, uc ){
-    if( uc->data.error >= pivot->data.error ) pivot = uc;
+  pivot = NULL;
+  zGraphForEachNode( &gng->graph, zGNGUnit, uc ){
+    if( !pivot || uc->data.error >= pivot->data.error ) pivot = uc;
   }
   return pivot;
 }
 
-static zGNGUnit *_zGNGFindSeed(zGNG *gng, zGNGUnit *pivot)
+static zGNGUnit *_zGNGFindSeed(zGNGUnit *pivot)
 {
   zGNGUnit *uc, *seed;
-  zGNGEdgePtr *ec;
+  zGraphHalf *half;
 
-  seed = _zGNGUnitOther( pivot, zListTail(&pivot->data.eplist)->data );
-  zListForEach( &pivot->data.eplist, ec ){
-    uc = _zGNGUnitOther( pivot, ec->data );
-    if( uc->data.error >= seed->data.error ) seed = uc;
+  seed = NULL;
+  zGraphNodeForEachOut( pivot, half ){
+    uc = zGraphOutNeighbor( half, zGNGUnit );
+    if( !seed || uc->data.error >= seed->data.error ) seed = uc;
+  }
+  zGraphNodeForEachIn( pivot, half ){
+    uc = zGraphInNeighbor( half, zGNGUnit );
+    if( !seed || uc->data.error >= seed->data.error ) seed = uc;
   }
   return seed;
 }
 
-static void _zGNGAdapt(zGNG *gng, void *util)
+/* move a neighbor of the closest unit toward the input, and age the edge between them. */
+static bool _zGNGAdaptNeighbor(zGNG *gng, zGNGUnit *un, zGNGEdge *edge, zGNGUnit *u2)
 {
-  zGNGUnit *u1, *u2, *un;
-  zGNGEdgePtr *ec;
+  zVecInterDivDRC( un->data.v, gng->_v, gng->extention_coeff_neighbor );
+  if( un == u2 ){
+    edge->data.age = 0;
+    return true;
+  }
+  edge->data.age++;
+  return false;
+}
+
+/* remove edges of the closest unit older than the lifetime, and units which become isolated. */
+static void _zGNGRemoveAgedEdge(zGNG *gng, zGNGUnit *u1)
+{
+  zGraphHalf *half, *next;
+  zGNGEdge *edge;
+
+  for( half=zListCellNext(zListRoot(&zGraphNodeBase(u1)->out)); half!=zListRoot(&zGraphNodeBase(u1)->out); half=next ){
+    next = zListCellNext(half);
+    if( ( edge = zGraphOutEdge( half, zGNGEdge ) )->data.age > gng->lifetime ) _zGNGDeleteEdge( gng, edge );
+  }
+  for( half=zListCellNext(zListRoot(&zGraphNodeBase(u1)->in)); half!=zListRoot(&zGraphNodeBase(u1)->in); half=next ){
+    next = zListCellNext(half);
+    if( ( edge = zGraphInEdge( half, zGNGEdge ) )->data.age > gng->lifetime ) _zGNGDeleteEdge( gng, edge );
+  }
+}
+
+static bool _zGNGAdapt(zGNG *gng, void *util)
+{
+  zGNGUnit *u1, *u2;
+  zGraphHalf *half;
   bool u2_is_neighbor = false;
 
   _zGNGFindProximity2( gng, gng->sampler( gng->_v, util ), &u1, &u2 );
   u1->data.error += zVecSqrDist( u1->data.v, gng->_v );
   zVecInterDivDRC( u1->data.v, gng->_v, gng->extention_coeff_closest );
-  zListForEach( &u1->data.eplist, ec ){
-    un = _zGNGUnitOther( u1, ec->data );
-    zVecInterDivDRC( un->data.v, gng->_v, gng->extention_coeff_neighbor );
-    if( un == u2 ){
-      ec->data->age = 0;
+  zGraphNodeForEachOut( u1, half )
+    if( _zGNGAdaptNeighbor( gng, zGraphOutNeighbor( half, zGNGUnit ), zGraphOutEdge( half, zGNGEdge ), u2 ) )
       u2_is_neighbor = true;
-    } else
-      ec->data->age++;
-  }
-  if( !u2_is_neighbor )
-    _zGNGConnect( gng, u1, u2 );
-}
-
-static void _zGNGRemoveAgedEdge(zGNG *gng)
-{
-  zGNGEdge *ec, *ecp;
-
-  zListForEach( &gng->edgelist, ec ){
-    if( ec->data.age > gng->lifetime ){
-      ecp = zListCellPrev(ec);
-      _zGNGPurgeEdge( gng, ec );
-      ec = ecp;
-    }
-  }
+  zGraphNodeForEachIn( u1, half )
+    if( _zGNGAdaptNeighbor( gng, zGraphInNeighbor( half, zGNGUnit ), zGraphInEdge( half, zGNGEdge ), u2 ) )
+      u2_is_neighbor = true;
+  /* connect the closest and the second closest units before removing aged edges
+     so that the closest unit does not become isolated. */
+  if( !u2_is_neighbor && !_zGNGConnect( gng, u1, u2 ) ) return false;
+  _zGNGRemoveAgedEdge( gng, u1 );
+  return true;
 }
 
 static bool _zGNGGrow(zGNG *gng)
@@ -284,60 +196,68 @@ static bool _zGNGGrow(zGNG *gng)
   zGNGUnit *ur, *u1, *u2;
 
   u1 = _zGNGFindPivot( gng );
-  u2 = _zGNGFindSeed( gng, u1 );
+  u2 = _zGNGFindSeed( u1 );
   zVecMid( u1->data.v, u2->data.v, gng->_v );
-  if( !( ur = _zGNGUnitAlloc( gng->_v ) ) ) return false;
+  if( !( ur = _zGNGAddUnit( gng, gng->_v ) ) ) return false;
   u1->data.error *= gng->error_reduction_ratio1;
   u2->data.error *= gng->error_reduction_ratio1;
   ur->data.error = u1->data.error;
-  zListInsertHead( &gng->unitlist, ur );
-  _zGNGConnect( gng, u1, ur );
-  _zGNGConnect( gng, u2, ur );
-  _zGNGDisconnect( gng, u1, u2 );
-  zListForEach( &gng->unitlist, ur ){
-    ur->data.error *= gng->error_reduction_ratio2;
+  if( !_zGNGConnect( gng, u1, ur ) || !_zGNGConnect( gng, u2, ur ) ){
+    if( zGraphNodeDegree( ur ) == 0 ) zGraphDeleteNode( &gng->graph, ur );
+    return false;
   }
+  _zGNGDeleteEdge( gng, zGraphFindEdge( &gng->graph, zGNGEdge, u1, u2 ) );
   return true;
+}
+
+/* decrease errors of all units. */
+static void _zGNGReduceError(zGNG *gng)
+{
+  zGNGUnit *unit;
+
+  zGraphForEachNode( &gng->graph, zGNGUnit, unit )
+    unit->data.error *= gng->error_reduction_ratio2;
 }
 
 /* update Growing Neural Gas. */
 bool zGNGUpdate(zGNG *gng, void *util)
 {
   int i;
+  bool ret = true;
 
   for( i=0; i<gng->batch_trial_size; i++ ){
-    _zGNGAdapt( gng, util );
-    _zGNGRemoveAgedEdge( gng );
+    if( !_zGNGAdapt( gng, util ) ) ret = false;
+    if( i < gng->batch_trial_size - 1 ) _zGNGReduceError( gng );
   }
-  return _zGNGGrow( gng );
+  if( !_zGNGGrow( gng ) ) ret = false;
+  _zGNGReduceError( gng );
+  return ret;
 }
 
-/* for debug */
-
-/* print out data of Growing Neural Gas. */
+/* print out units and edges of Growing Neural Gas (for debug). */
 void zGNGFPrint(FILE *fp, const zGNG *gng)
 {
-  zGNGUnit *uc;
-  zGNGEdge *ec;
+  zGNGUnit *unit;
+  zGNGEdge *edge;
 
-  fprintf( fp, "Number of network cell = %d\n", zListSize(&gng->unitlist) );
-  zListForEach( &gng->unitlist, uc ){
-    _zGNGUnitFPrint( fp, uc );
+  fprintf( fp, "number of units = %d\n", zGNGUnitNum(gng) );
+  zGraphForEachNode( &gng->graph, zGNGUnit, unit ){
+    fprintf( fp, "(unit) %p: error = %g, degree = %d, vec:", (void *)unit, unit->data.error, zGraphNodeDegree(unit) );
+    zVecFPrint( fp, unit->data.v );
   }
-  fprintf( fp, "Number of edges = %d\n", zListSize(&gng->edgelist) );
-  zListForEach( &gng->edgelist, ec ){
-    _zGNGEdgeDataFPrint( fp, &ec->data );
-  }
+  fprintf( fp, "number of edges = %d\n", zGNGEdgeNum(gng) );
+  zGraphForEachEdge( &gng->graph, zGNGEdge, edge )
+    fprintf( fp, "(edge) %p - %p: age = %d\n", (void *)zGraphEdgeTail(edge,zGNGUnit), (void *)zGraphEdgeHead(edge,zGNGUnit), edge->data.age );
 }
 
 /* output edges of Growing Neural Gas. */
 void zGNGFWrite(FILE *fp, const zGNG *gng)
 {
-  zGNGEdge *ec;
+  zGNGEdge *edge;
 
-  zListForEach( &gng->edgelist, ec ){
-    zVecValueNLFPrint( fp, ec->data.unit1->data.v );
-    zVecValueNLFPrint( fp, ec->data.unit2->data.v );
+  zGraphForEachEdge( &gng->graph, zGNGEdge, edge ){
+    zVecValueNLFPrint( fp, zGraphEdgeTail( edge, zGNGUnit )->data.v );
+    zVecValueNLFPrint( fp, zGraphEdgeHead( edge, zGNGUnit )->data.v );
     fprintf( fp, "\n" );
   }
 }
