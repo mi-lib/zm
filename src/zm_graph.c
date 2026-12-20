@@ -1,193 +1,182 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_graph - graph class.
+ * zm_graph - shortest path search on graphs.
  */
 
 #include <zm/zm_graph.h>
 
-/* ********************************************************** */
-/* CLASS: zGraphNode
- * graph node class
- * ********************************************************** */
+/* workspace of a node assigned to node->_work during a search */
+typedef struct{
+  zGraphNode *node;
+  zGraphNode *from;  /* predecessor on the best path found so far */
+  double g;          /* cost from the start */
+  double f;          /* g + heuristic estimate to the goal */
+  double h;          /* heuristic estimate to the goal */
+  int heap;          /* index in the heap (-1 if not in the heap) */
+} _zGraphSearchWork;
+ZEDA_DEF_LIST_CLASS( _zGraphSearchWorkList, _zGraphSearchWorkCell, _zGraphSearchWork );
 
-/* initialize a graph node. */
-void zGraphNodeInit(zGraphNode *node)
+/* binary heap of workspaces ordered by f */
+typedef struct{
+  _zGraphSearchWork **buf;
+  int size;
+  int capacity;
+} _zGraphSearchHeap;
+
+static void _zGraphSearchHeapSet(_zGraphSearchHeap *heap, int i, _zGraphSearchWork *w)
 {
-  node->val = node->hval = HUGE_VAL;
-  zListInit( &node->arc );
-  node->to = NULL;
+  heap->buf[i] = w;
+  w->heap = i;
 }
 
-/* connect two graph nodes. */
-bool zGraphNodeConnect(zGraphNode *from, zGraphNode *to, double cost)
+static void _zGraphSearchHeapUp(_zGraphSearchHeap *heap, int i)
 {
-  zGraphArcListCell *ac;
+  _zGraphSearchWork *w;
+  int p;
 
-  zListForEach( &from->arc, ac ){
-    if( ac->data.node == to ){
-      ZRUNWARN( ZM_WARN_GRAPH_DUPCONNECTION );
-      ac->data.cost = cost;
-      return true;
+  for( w=heap->buf[i]; i>0; i=p ){
+    p = ( i - 1 ) / 2;
+    if( heap->buf[p]->f <= w->f ) break;
+    _zGraphSearchHeapSet( heap, i, heap->buf[p] );
+  }
+  _zGraphSearchHeapSet( heap, i, w );
+}
+
+static void _zGraphSearchHeapDown(_zGraphSearchHeap *heap, int i)
+{
+  _zGraphSearchWork *w;
+  int c;
+
+  for( w=heap->buf[i]; ( c = 2*i + 1 ) < heap->size; i=c ){
+    if( c + 1 < heap->size && heap->buf[c+1]->f < heap->buf[c]->f ) c++;
+    if( w->f <= heap->buf[c]->f ) break;
+    _zGraphSearchHeapSet( heap, i, heap->buf[c] );
+  }
+  _zGraphSearchHeapSet( heap, i, w );
+}
+
+static bool _zGraphSearchHeapPush(_zGraphSearchHeap *heap, _zGraphSearchWork *w)
+{
+  _zGraphSearchWork **buf;
+  int capacity;
+
+  if( heap->size == heap->capacity ){
+    capacity = heap->capacity == 0 ? 16 : heap->capacity * 2;
+    if( !( buf = zRealloc( heap->buf, _zGraphSearchWork*, capacity ) ) ){
+      ZALLOCERROR();
+      return false;
     }
+    heap->buf = buf;
+    heap->capacity = capacity;
   }
-  if( !( ac = zAlloc( zGraphArcListCell, 1 ) ) ){
-    ZALLOCERROR();
-    return false;
-  }
-  ac->data.node = to;
-  ac->data.cost = cost;
-  zListInsertHead( &from->arc, ac );
+  heap->buf[heap->size++] = w;
+  _zGraphSearchHeapUp( heap, heap->size - 1 );
   return true;
 }
 
-/* connect two graph nodes bidirectionally. */
-bool zGraphNodeBiconnect(zGraphNode *n1, zGraphNode *n2, double cost)
+static _zGraphSearchWork *_zGraphSearchHeapPop(_zGraphSearchHeap *heap)
 {
-  return zGraphNodeConnect( n1, n2, cost ) &&
-         zGraphNodeConnect( n2, n1, cost ) ? true : false;
-}
+  _zGraphSearchWork *w;
 
-/* ********************************************************** */
-/* CLASS: zGraph
- * graph class
- * ********************************************************** */
-
-static void *_zGraphDupDummy(void *data);
-static bool _zGraphEqualDummy(void *d1, void *d2);
-static void _zGraphFPrintDummy(FILE *fp, void *data);
-static void _zGraphDestroyDummy(void *data);
-static double _zGraphEvalHDummy(void *d1, void *d2, void *util);
-
-void *_zGraphDupDummy(void *data){ return data; }
-bool _zGraphEqualDummy(void *d1, void *d2){ return true; }
-void _zGraphFPrintDummy(FILE *fp, void *data){}
-void _zGraphDestroyDummy(void *data){ zFree( data ); }
-double _zGraphEvalHDummy(void *d1, void *d2, void *util){ return 0; }
-
-/* initialize a graph. */
-void zGraphInit(zGraph *graph)
-{
-  zListInit( &graph->list );
-  graph->dup = _zGraphDupDummy;
-  graph->equal = _zGraphEqualDummy;
-  graph->fprint = _zGraphFPrintDummy;
-  graph->destroy = _zGraphDestroyDummy;
-  graph->h = _zGraphEvalHDummy;
-}
-
-/* destroy a graph. */
-void zGraphDestroy(zGraph *graph)
-{
-  zGraphCell *gc;
-
-  while( !zListIsEmpty(&graph->list) ){
-    zListDeleteHead( &graph->list, &gc );
-    graph->destroy( gc->data.data );
-    zListDestroy( zGraphArcListCell, &gc->data.arc );
-    zFree( gc );
+  w = heap->buf[0];
+  w->heap = -1;
+  if( --heap->size > 0 ){
+    _zGraphSearchHeapSet( heap, 0, heap->buf[heap->size] );
+    _zGraphSearchHeapDown( heap, 0 );
   }
+  return w;
 }
 
-/* add a node to a graph. */
-bool zGraphAddNode(zGraph *graph, void *data)
+/* assign a workspace to a node if not yet. */
+static _zGraphSearchWork *_zGraphSearchWorkGet(_zGraphSearchWorkList *list, zGraphNode *node, zGraphNode *goal, double (* h)(zGraphNode*,zGraphNode*,void*), void *util)
 {
-  zGraphCell *gc;
+  _zGraphSearchWorkCell *cell;
 
-  if( !zListIsEmpty( &graph->list ) )
-    zListForEach( &graph->list, gc )
-      if( graph->equal( gc->data.data, data ) ){
-        ZRUNWARN( ZM_WARN_GRAPH_DUPNODE );
-        return true;
-      }
-  if( !( gc = zAlloc( zGraphCell, 1 ) ) ){
+  if( node->_work ) return (_zGraphSearchWork *)node->_work;
+  if( !( cell = zAlloc( _zGraphSearchWorkCell, 1 ) ) ){
     ZALLOCERROR();
-    return false;
+    return NULL;
   }
-  zGraphNodeInit( &gc->data );
-  if( !( gc->data.data = graph->dup( data ) ) ){
-    ZALLOCERROR();
-    zFree( gc );
-    return false;
+  cell->data.node = node;
+  cell->data.from = NULL;
+  cell->data.g = cell->data.f = HUGE_VAL;
+  cell->data.h = h ? h( node, goal, util ) : 0;
+  cell->data.heap = -1;
+  zListInsertHead( list, cell );
+  return (_zGraphSearchWork *)( node->_work = &cell->data );
+}
+
+/* pick up the path from the start to the goal. */
+static bool _zGraphSearchPath(zGraphNode *start, zGraphNode *goal, zGraphNodePtrList *path)
+{
+  zGraphNodePtrListCell *cell;
+  zGraphNode *node;
+
+  for( node=goal; node; node=((_zGraphSearchWork *)node->_work)->from ){
+    if( !( cell = zAlloc( zGraphNodePtrListCell, 1 ) ) ){
+      ZALLOCERROR();
+      zListDestroy( zGraphNodePtrListCell, path );
+      return false;
+    }
+    cell->data = node;
+    zListInsertTail( path, cell );
+    if( node == start ) break;
   }
-  zListInsertHead( &graph->list, gc );
   return true;
 }
 
-/* find a node from a graph. */
-zGraphNode *zGraphFindNode(zGraph *graph, void *data)
+/* relax the cost of a node adjacent to the node being expanded. */
+static bool _zGraphSearchRelax(_zGraphSearchHeap *heap, _zGraphSearchWorkList *worklist, _zGraphSearchWork *w, zGraphNode *node, zGraphEdge *edge, zGraphNode *goal, double (* cost)(zGraphEdge*,void*), double (* h)(zGraphNode*,zGraphNode*,void*), void *util)
 {
-  zGraphCell *gc;
+  _zGraphSearchWork *wn;
+  double g;
 
-  zListForEach( &graph->list, gc )
-    if( graph->equal( gc->data.data, data ) )
-      return &gc->data;
-  return NULL;
-}
-
-/* connect two graph nodes. */
-bool zGraphConnect(zGraph *graph, void *from, void *to, double cost)
-{
-  zGraphNode *fromnode, *tonode;
-
-  if( !( fromnode = zGraphFindNode( graph, from ) ) ||
-      !( tonode = zGraphFindNode( graph, to ) ) )
-    return false;
-  return zGraphNodeConnect( fromnode, tonode, cost );
-}
-
-/* connect two graph nodes bidirectionally. */
-bool zGraphBiconnect(zGraph *graph, void *n1, void *n2, double cost)
-{
-  zGraphNode *node1, *node2;
-
-  if( !( node1 = zGraphFindNode( graph, n1 ) ) ||
-      !( node2 = zGraphFindNode( graph, n2 ) ) )
-    return false;
-  return zGraphNodeBiconnect( node1, node2, cost );
-}
-
-/* print information of a graph. */
-void zGraphFPrint(FILE *fp, zGraph *graph)
-{
-  zGraphCell *gc;
-  zGraphArcListCell *ac;
-
-  fprintf( fp, "number of nodes = %d\n", zListSize(&graph->list) );
-  zListForEach( &graph->list, gc ){
-    fprintf( fp, "node" );
-    graph->fprint( fp, gc->data.data );
-    fprintf( fp, " ... value=%g (H=%g)\n", gc->data.val, gc->data.hval );
-    zListForEach( &gc->data.arc, ac ){
-      fprintf( fp, " --> node" );
-      graph->fprint( fp, ac->data.node->data );
-      fprintf( fp, " ... cost=%g\n", ac->data.cost );
-    }
-    if( gc->data.to ){
-      fprintf( fp, " *min. cost providing to node" );
-      graph->fprint( fp, gc->data.to->data );
-      fprintf( fp, "\n" );
-    }
+  if( ( g = w->g + ( cost ? cost( edge, util ) : 1 ) ) >= ( node->_work ? ((_zGraphSearchWork *)node->_work)->g : HUGE_VAL ) )
+    return true;
+  if( !( wn = _zGraphSearchWorkGet( worklist, node, goal, h, util ) ) ) return false;
+  wn->g = g;
+  wn->f = g + wn->h;
+  wn->from = w->node;
+  if( wn->heap >= 0 ){
+    _zGraphSearchHeapUp( heap, wn->heap );
+    return true;
   }
+  return _zGraphSearchHeapPush( heap, wn ); /* new or reopened */
 }
 
-/* ********************************************************** */
-/* CLASS: zGraphPath
- * graph path class
- * ********************************************************** */
-
-/* add a node to a node list. */
-bool zGraphNodeListAdd(zGraphNodeList *list, zGraphNode *node)
+/* find the shortest path from the start to the goal by A* algorithm. */
+double _zGraphSearchAStar(zGraph *graph, zGraphNode *start, zGraphNode *goal, double (* cost)(zGraphEdge*,void*), double (* h)(zGraphNode*,zGraphNode*,void*), void *util, zGraphNodePtrList *path)
 {
-  zGraphNodeListCell *cp;
+  _zGraphSearchWorkList worklist;
+  _zGraphSearchWorkCell *wc;
+  _zGraphSearchHeap heap = { NULL, 0, 0 };
+  _zGraphSearchWork *w;
+  zGraphHalf *half;
+  double result = HUGE_VAL;
 
-  zListForEach( list, cp )
-    if( cp->data == node ) return true;
-  if( !( cp = zAlloc( zGraphNodeListCell, 1 ) ) ){
-    ZALLOCERROR();
-    return false;
+  zListInit( path );
+  zListInit( &worklist );
+  if( !( w = _zGraphSearchWorkGet( &worklist, start, goal, h, util ) ) ) goto TERMINATE;
+  w->g = 0;
+  w->f = w->h;
+  if( !_zGraphSearchHeapPush( &heap, w ) ) goto TERMINATE;
+  while( heap.size > 0 ){
+    w = _zGraphSearchHeapPop( &heap );
+    if( w->node == goal ){
+      if( _zGraphSearchPath( start, goal, path ) ) result = w->g;
+      break;
+    }
+    zGraphNodeForEachOut( w->node, half )
+      if( !_zGraphSearchRelax( &heap, &worklist, w, zGraphOutNeighbor(half,zGraphNode), zGraphOutEdge(half,zGraphEdge), goal, cost, h, util ) ) goto TERMINATE;
+    if( graph->directed ) continue;
+    zGraphNodeForEachIn( w->node, half )
+      if( !_zGraphSearchRelax( &heap, &worklist, w, zGraphInNeighbor(half,zGraphNode), zGraphInEdge(half,zGraphEdge), goal, cost, h, util ) ) goto TERMINATE;
   }
-  cp->data = node;
-  zListInsertHead( list, cp );
-  return true;
+
+ TERMINATE:
+  zListForEach( &worklist, wc ) wc->data.node->_work = NULL;
+  zListDestroy( _zGraphSearchWorkCell, &worklist );
+  zFree( heap.buf );
+  return result;
 }

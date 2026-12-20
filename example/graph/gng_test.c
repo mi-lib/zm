@@ -62,7 +62,7 @@ int main(int argc, char *argv[])
       zGNGFWrite( fp1, &gng );
       fclose( fp1 );
     }
-    fprintf( fp2, "%d %d\n", zListSize(&gng.unitlist), zListSize(&gng.edgelist) );
+    fprintf( fp2, "%d %d\n", zGNGUnitNum(&gng), zGNGEdgeNum(&gng) );
   }
   fclose( fp2 );
 

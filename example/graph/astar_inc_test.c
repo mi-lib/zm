@@ -1,122 +1,99 @@
 #include <zm/zm_graph.h>
 
+/* a graph incrementally grown in the heuristic function during the search */
+
 typedef struct{
   double x, y;
   bool check;
-} data_t;
+} node_data_t;
+typedef struct{
+  double cost;
+} edge_data_t;
+ZEDA_DEF_GRAPH_CLASS( node_t, edge_t, node_data_t, edge_data_t );
 
-void *test_dup(void *data)
+node_t *find_node(zGraph *graph, double x, double y)
 {
-  data_t *d;
+  node_t *node;
 
-  if( !( d = zAlloc( data_t, 1 ) ) ) return NULL;
-  d->x  = ((data_t *)data)->x;
-  d->y  = ((data_t *)data)->y;
-  d->check = false;
-  return d;
+  zGraphForEachNode( graph, node_t, node )
+    if( node->data.x == x && node->data.y == y ) return node;
+  return NULL;
 }
 
-bool test_equal(void *d1, void *d2)
+node_t *add_node(zGraph *graph, double x, double y)
 {
-  return ((data_t *)d1)->x == ((data_t *)d2)->x
-      && ((data_t *)d1)->y == ((data_t *)d2)->y;
+  node_t *node;
+
+  if( ( node = find_node( graph, x, y ) ) ) return node;
+  if( !( node = zGraphAddNode( graph, node_t ) ) ) return NULL;
+  node->data.x = x;
+  node->data.y = y;
+  node->data.check = false;
+  return node;
 }
 
-void test_fprint(FILE *fp, void *data)
+void connect(zGraph *graph, node_t *n1, node_t *n2, double c)
 {
-  fprintf( fp, "(%g,%g)", ((data_t *)data)->x, ((data_t *)data)->y );
+  edge_t *edge;
+
+  if( zGraphFindEdge( graph, edge_t, n1, n2 ) ) return;
+  if( ( edge = zGraphConnect( graph, edge_t, n1, n2 ) ) ) edge->data.cost = c;
 }
 
-void test_destroy(void *data)
+void expand(zGraph *graph, node_t *node, double dx, double dy)
 {
-  zFree( data );
+  connect( graph, node, add_node( graph, node->data.x + dx, node->data.y + dy ), fabs(dx) + fabs(dy) );
 }
 
-void test_add(zGraph *graph, data_t *d1, double dx, double dy)
+double cost(zGraphEdge *edge, void *util)
 {
-  data_t d;
-
-  d.x = d1->x + dx;
-  d.y = d1->y + dy;
-  zGraphAddNode( graph, &d );
-  zGraphBiconnect( graph, d1, &d, fabs(dx)+fabs(dy) );
+  return ((edge_t *)edge)->data.cost;
 }
 
-double test_h(void *n1, void *n2, void *util)
+double h(zGraphNode *n, zGraphNode *g, void *util)
 {
-  data_t *d1, *d2;
+  zGraph *graph;
+  node_t *node, *goal;
   double l;
 
-  d1 = (data_t *)n1;
-  d2 = (data_t *)n2;
-  l = fabs( d1->x - d2->x ) + fabs( d1->y - d2->y );
-  if( !d1->check ){
-    d1->check = true;
+  graph = (zGraph *)util;
+  node = (node_t *)n;
+  goal = (node_t *)g;
+  l = fabs( node->data.x - goal->data.x ) + fabs( node->data.y - goal->data.y );
+  if( !node->data.check ){
+    node->data.check = true;
     if( l < 1.0 ){
-      zGraphBiconnect( (zGraph *)util, n1, (void*)d2, l );
+      connect( graph, node, goal, l );
     } else{
-      test_add( (zGraph *)util, d1, 1.0, 0.0 );
-      test_add( (zGraph *)util, d1, 1.0, 1.0 );
-      test_add( (zGraph *)util, d1, 0.0, 1.0 );
-      test_add( (zGraph *)util, d1,-1.0, 1.0 );
-      test_add( (zGraph *)util, d1,-1.0, 0.0 );
-      test_add( (zGraph *)util, d1,-1.0,-1.0 );
-      test_add( (zGraph *)util, d1, 0.0,-1.0 );
-      test_add( (zGraph *)util, d1, 1.0,-1.0 );
+      expand( graph, node, 1.0, 0.0 );
+      expand( graph, node, 1.0, 1.0 );
+      expand( graph, node, 0.0, 1.0 );
+      expand( graph, node,-1.0, 1.0 );
+      expand( graph, node,-1.0, 0.0 );
+      expand( graph, node,-1.0,-1.0 );
+      expand( graph, node, 0.0,-1.0 );
+      expand( graph, node, 1.0,-1.0 );
     }
   }
   return l;
 }
 
-void node_create(zGraph *graph, data_t *node, double x, double y)
-{
-  node->x = x;
-  node->y = y;
-  node->check = false;
-  zGraphAddNode( graph, node );
-}
-
-void output_path(zGraph *graph, zGraphNodeList *path, double cost)
-{
-  zGraphNodeListCell *gc;
-
-  zListForEach( path, gc ){
-    printf( " -> " );
-    graph->fprint( stdout, gc->data->data );
-    printf( " - " );
-  }
-  printf( "cost = %f\n", cost );
-}
-
 int main(int argc, char *argv[])
 {
   zGraph graph;
-  zGraphNodeList path;
-  data_t s, g;
-  double cost;
+  node_t *start, *goal;
+  zGraphNodePtrList path;
+  zGraphNodePtrListCell *cp;
+  double c;
 
-  zGraphInit( &graph );
-  graph.dup = test_dup;
-  graph.equal = test_equal;
-  graph.fprint = test_fprint;
-  graph.destroy = test_destroy;
-  graph.h = test_h;
-
-  /* test graph */
-  node_create( &graph, &s, 0, 0 );
-  node_create( &graph, &g, 5, 10 );
-  printf( ">> initial graph\n" );
-  zGraphFPrint( stdout, &graph );
-
-  printf( ">> start computing the shortest path...\n" );
-  cost = zGraphSearchAStar( &graph, &s, &g, &graph, &path );
-  printf( "   done.\n" );
-  printf( ">> final graph\n" );
-  zGraphFPrint( stdout, &graph );
-  printf( ">> path\n" );
-  output_path( &graph, &path, cost );
-
+  zGraphInit( &graph, false, NULL, NULL );
+  start = add_node( &graph, 0, 0 );
+  goal = add_node( &graph, 5, 10 );
+  c = zGraphSearchAStar( &graph, start, goal, cost, h, &graph, &path );
+  zListForEach( &path, cp )
+    printf( " -> (%g,%g)", ((node_t *)cp->data)->data.x, ((node_t *)cp->data)->data.y );
+  printf( "\ncost = %g, %d nodes, %d edges\n", c, zGraphNodeNum(&graph), zGraphEdgeNum(&graph) );
+  zListDestroy( zGraphNodePtrListCell, &path );
   zGraphDestroy( &graph );
-  zListDestroy( zGraphNodeListCell, &path );
   return 0;
 }
