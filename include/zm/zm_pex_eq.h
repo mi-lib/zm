@@ -50,6 +50,7 @@ __ZM_EXPORT zCVec zPexDKA(const zPex pex, zCVec ans, double tol, int iter);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace pex {
 inline zCVec solveBH(const zPex pex, zCVec ans, double tol, int iter){ return zPexBH( pex, ans, tol, iter ); }
 inline zCVec solveDKA(const zPex pex, zCVec ans, double tol, int iter){ return zPexDKA( pex, ans, tol, iter ); }

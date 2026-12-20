@@ -131,6 +131,7 @@ __ZM_EXPORT void zGNGFWrite(FILE *fp, const zGNG *gng);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zGNG::zGNG() : batch_trial_size{ZM_GNG_DEFAULT_BATCH_TRIAL_SIZE}, lifetime{ZM_GNG_DEFAULT_LIFETIME},
   extention_coeff_closest{ZM_GNG_DEFAULT_EXTENTION_COEFF_CLOSEST}, extention_coeff_neighbor{ZM_GNG_DEFAULT_EXTENTION_COEFF_NEIGHBOR},
   error_reduction_ratio1{ZM_GNG_DEFAULT_REDUCTION_RATIO1}, error_reduction_ratio2{ZM_GNG_DEFAULT_REDUCTION_RATIO2},

@@ -305,6 +305,7 @@ __ZM_EXPORT int zPexFExpr(FILE *fp, const zPex p, char c);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zPexStruct::zPexStruct(int _dim) : zVecStruct( _dim + 1 ){
   if( _dim < 0 ) throw std::invalid_argument( "zPexStruct: negative dimension" );
 }
@@ -439,6 +440,7 @@ inline void zPexStruct::fprint(FILE *fp) const { zPexFPrint( fp, const_cast<zPex
 inline int zPexStruct::fexpr(FILE *fp, char c) const { return zPexFExpr( fp, const_cast<zPex>(this), c ); }
 inline int zPexStruct::fexprX(FILE *fp) const { return zPexFExprX( fp, const_cast<zPex>(this) ); }
 
+/* C++ aliases */
 namespace zm { namespace pex {
 inline zPex alloc(int dim){ return zPexAlloc( dim ); }
 inline zPex cloneArray(const double array[], int dim){ return zPexCloneArray( array, dim ); }

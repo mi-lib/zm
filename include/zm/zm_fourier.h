@@ -73,6 +73,7 @@ __ZM_EXPORT void zFourierFPrint(FILE *fp, const zFourier *fourier);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zFourier::zFourier(int _n) : zFourier(){
   if( _n < 1 ) throw std::invalid_argument( "zFourier: invalid number of terms" );
   if( !zFourierAlloc( this, _n ) ) throw std::bad_alloc();

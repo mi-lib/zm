@@ -212,7 +212,8 @@ __ZM_EXPORT double zMatRowVolume(const zMat m);
 __END_DECLS
 
 #ifdef __cplusplus
-namespace zm { namespace matrix {
+/* C++ aliases */
+namespace zm { namespace mat {
 inline bool eigDQR(const zMat m, zCVec eigval, zCMat eigbase, int iter){ return zMatEigDQR( m, eigval, eigbase, iter ); }
 inline double eigPower(const zMat a, zVec eigvec, int iter){ return zMatEigPower( a, eigvec, iter ); }
 inline double eigPowerInv(const zMat a, zVec eigvec, int iter){ return zMatEigPowerInv( a, eigvec, iter ); }
@@ -225,7 +226,7 @@ inline double condNum(const zMat m){ return zMatCondNum( m ); }
 inline double rowVolumeDST(zMat m){ return zMatRowVolumeDST( m ); }
 inline double rowVolume(const zMat m){ return zMatRowVolume( m ); }
 inline bool eig(const zMat m, zCVec eigval, zCMat eigbase, int iter){ return zMatEig( m, eigval, eigbase, iter ); }
-} } /* namespace zm::matrix */
+} } /* namespace zm::mat */
 #endif /* __cplusplus */
 
 #endif /* __ZM_MAT_EIG_H__ */

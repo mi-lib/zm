@@ -82,6 +82,7 @@ __ZM_EXPORT double zCGSolve(const zMat q, const zVec c, zVec ans, int iter);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace opt {
 inline double quadraticValue(const zMat q, const zVec c, const zVec x){ return zQuadraticValue( q, c, x ); }
 inline bool qpSolveLemke(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveLemke( q, c, a, b, ans, cost ); }

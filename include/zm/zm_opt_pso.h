@@ -39,6 +39,7 @@ __ZM_EXPORT int zOptSolvePSODefault(double (* f)(const zVec,void*), void *util, 
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace opt {
 inline int solvePSO(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, int num, double c1, double c2, double vel_rate, zVec ans, double *eval){ return zOptSolvePSO( f, util, min, max, iter, tol, num, c1, c2, vel_rate, ans, eval ); }
 inline int solvePSO(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, zVec ans, double *eval){ return zOptSolvePSODefault( f, util, min, max, iter, tol, ans, eval ); }

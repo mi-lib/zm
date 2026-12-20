@@ -54,6 +54,7 @@ __ZM_EXPORT void zVecClusterValueFPrint(FILE *fp, const zVecCluster *c);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline int zVecCluster::size() const { return zListSize( &vlist ); }
 inline double zVecCluster::maxSilhouette() const { return zVecClusterMaxSilhouette( this ); }
 inline void zVecCluster::fprint(FILE *fp) const { zVecClusterFPrint( fp, this ); }
@@ -290,6 +291,7 @@ __ZM_EXPORT int zVecMultiClusterXMeansBIC(zVecMultiCluster *mc, const zVecAddrLi
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zVecMultiCluster::zVecMultiCluster(){
   zListInit( &clist );
   zVecClusterMethodInit( &method );

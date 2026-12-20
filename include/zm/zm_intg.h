@@ -76,6 +76,7 @@ __ZM_EXPORT double zIntgQuad(zIntg *intg, double x, double dt);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zIntg::zIntg(double _s0, double _x0){ zIntgInit( this, _s0, _x0 ); }
 inline void zIntg::init(double _s0, double _x0){ zIntgInit( this, _s0, _x0 ); }
 inline double zIntg::rect(double x, double dt){ return zIntgRect( this, x, dt ); }

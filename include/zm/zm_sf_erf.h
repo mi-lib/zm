@@ -45,6 +45,7 @@ __ZM_EXPORT double zErfN(double x, int n);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace sf {
 inline double erf(double x, int n){ return zErfN( x, n ); }
 inline double erf(double x){ return zErf( x ); }

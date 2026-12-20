@@ -84,6 +84,7 @@ __ZM_EXPORT int zRandGeo(zRandMT *mt, double p);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace rnd {
 inline double gamma(zRandMT *mt, double a){ return zRandGamma( mt, a ); }
 inline double chiSqr(zRandMT *mt, double nu){ return zRandChiSqr( mt, nu ); }

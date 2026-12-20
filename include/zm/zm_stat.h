@@ -78,6 +78,7 @@ __ZM_EXPORT double zChi2CumDistrib(double x, int k);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace statistics {
 inline double normalDistrib(double x, double mu, double sigma){ return zNormalDistrib( x, mu, sigma ); }
 inline double normalCumDistrib(double x, double mu, double sigma){ return zNormalCumDistrib( x, mu, sigma ); }

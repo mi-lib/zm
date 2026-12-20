@@ -86,6 +86,7 @@ __ZM_EXPORT double zBesselK(int n, double x);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace sf {
 inline double besselJ0(double x){ return zBesselJ0( x ); }
 inline double besselJ1(double x){ return zBesselJ1( x ); }

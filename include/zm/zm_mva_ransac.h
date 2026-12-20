@@ -43,6 +43,7 @@ __ZM_EXPORT zVec zRANSACSaveInlierAuto(zVec q, zVecList *sample, zVec (* fit_fp)
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace mva {
 inline zVec ransac(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th){ return zRANSAC( q, sample, fit_fp, error_fp, util, ns, nt, th ); }
 inline zVec ransac(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th, zVecList *inlier){ return zRANSACSaveInlier( q, sample, fit_fp, error_fp, util, ns, nt, th, inlier ); }

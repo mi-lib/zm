@@ -25,6 +25,27 @@
  *  }
  * where r and c are the row and column sizes, followed by the capacities as r/capacity and
  * c/capacity if they are different.
+ *
+ * The functions on matrices are also available in the namespace zm::mat in the same way with
+ * zm::vec (see zVecStruct), except the following ones.
+ *  - zm::mat::transpose() for zMatT(), and zMatTDRC() with one argument.
+ *  - zm::mat::cloneT(), zm::mat::getT() and zm::mat::putT() for zMatTClone(), zMatTGet() and
+ *    zMatTPut(), respectively.
+ *  - zm::mat::dyad() for zVecDyad().
+ *  - zm::mat::mul() for zMulMatVec() and zMulMatMat(), and zMulMatVecDRC() with two arguments.
+ *  - zm::mat::mulT() for zMulMatTVec() and zMulMatTMat(), and zMulMatTVecDRC() with two arguments.
+ *  - zm::mat::mulMatT() for zMulMatMatT().
+ *  - zm::mat::addMul() and zm::mat::subMul() for zVecAddMulMatVec() and zVecSubMulMatVec(), and
+ *    the destructive versions with three arguments.
+ *  - zm::mat::quad() for zMatQuad() and zMulMatMatMatT().
+ *  - zm::mat::quadT() for zMatTQuad() and zMulMatTMatMat().
+ *  - zm::mat::mulInv() for zMulInvMatMat() and zLESolveGauss().
+ *  - zm::mat::mulMatInv() for zMulMatInvMat().
+ *  - zm::mat::mulMPInv() for zMulMPInvMatMat() and zLESolveMP() without weights.
+ * Since zm::mat::mul() is overloaded for a scalar value, a vector and a matrix, the scalar value
+ * zero has to be given as 0.0, while 0 is ambiguous and rejected by the compiler.
+ * zm::mat::createList(), zm::mat::setElemList() and setList() return the null pointer if the number
+ * of values does not match the number of components of the matrix.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY2_CLASS( _zMatStruct, double );
@@ -44,7 +65,7 @@ struct zMatStruct : public _zMatStruct {
   void assignArray(int _rowsize, int _colsize, double *_buf);
   double *operator[](int rowpos);
   const double *operator[](int rowpos) const;
-  zMat setList(...);
+  template<typename... Args> zMat setList(Args... args);
   zMat zero();
   zMat touchup(double tol);
   zMat ident();
@@ -731,6 +752,109 @@ __ZM_EXPORT void zMatImg(const zMat m);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace mat {
+template<typename... Args> inline zMat setElemList(zMat m, Args... args){
+  if( zMatRowSizeNC(m) * zMatColSizeNC(m) != (int)sizeof...(args) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return NULL;
+  }
+  return zMatSetElemList( m, static_cast<double>( args )... );
+}
+inline zMat setElemVList(zMat m, va_list args){ return zMatSetElemVList( m, args ); }
+inline zMat alloc(int rowsize, int colsize){ return zMatAlloc( rowsize, colsize ); }
+inline zMat allocSqr(int size){ return zMatAllocSqr( size ); }
+template<typename... Args> inline zMat createList(int rowsize, int colsize, Args... args){
+  if( rowsize * colsize != (int)sizeof...(args) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return NULL;
+  }
+  return zMatCreateList( rowsize, colsize, static_cast<double>( args )... );
+}
+inline void free(zMat m){ zMatFree( m ); }
+template<typename... Mats> inline void freeAtOnce(Mats... ms){ zMatFreeAtOnce( (int)sizeof...(ms), static_cast<zMat>( ms )... ); }
+inline zMat zero(zMat m){ return zMatZero( m ); }
+inline zMat touchup(zMat m, double tol){ return zMatTouchup( m, tol ); }
+inline zMat ident(zMat m){ return zMatIdent( m ); }
+inline zMat diag(zMat m, const zVec d){ return zMatDiag( m, d ); }
+inline zMat randUniform(zMat m, double min, double max){ return zMatRandUniform( m, min, max ); }
+inline zMat rand(zMat m, const zMat min, const zMat max){ return zMatRand( m, min, max ); }
+inline zMat copy(const zMat src, zMat dest){ return zMatCopy( src, dest ); }
+inline zMat copyArray(const double array[], int rowsize, int colsize, zMat m){ return zMatCopyArray( array, rowsize, colsize, m ); }
+inline zMat clone(const zMat src){ return zMatClone( src ); }
+inline zMat cloneArray(const double array[], int rowsize, int colsize){ return zMatCloneArray( array, rowsize, colsize ); }
+inline zMat get(const zMat src, int row, int col, zMat dest){ return zMatGet( src, row, col, dest ); }
+inline zMat getT(const zMat src, int row, int col, zMat dest){ return zMatTGet( src, row, col, dest ); }
+inline zMat put(zMat dest, int row, int col, const zMat src){ return zMatPut( dest, row, col, src ); }
+inline zMat putT(zMat dest, int row, int col, const zMat src){ return zMatTPut( dest, row, col, src ); }
+inline zVec getRow(const zMat m, int row, zVec v){ return zMatGetRow( m, row, v ); }
+inline zVec getCol(const zMat m, int col, zVec v){ return zMatGetCol( m, col, v ); }
+inline zMat putRow(zMat m, int row, const zVec v){ return zMatPutRow( m, row, v ); }
+inline zMat putCol(zMat m, int col, const zVec v){ return zMatPutCol( m, col, v ); }
+inline zMat swapRow(zMat m, int row1, int row2){ return zMatSwapRow( m, row1, row2 ); }
+inline zMat swapCol(zMat m, int col1, int col2){ return zMatSwapCol( m, col1, col2 ); }
+inline void shift(zMat m, double k){ zMatShift( m, k ); }
+inline double elemMax(const zMat m, int *ir, int *ic){ return zMatElemMax( m, ir, ic ); }
+inline double elemMin(const zMat m, int *ir, int *ic){ return zMatElemMin( m, ir, ic ); }
+inline double elemAbsMax(const zMat m, int *ir, int *ic){ return zMatElemAbsMax( m, ir, ic ); }
+inline double elemAbsMin(const zMat m, int *ir, int *ic){ return zMatElemAbsMin( m, ir, ic ); }
+inline bool equal(const zMat m1, const zMat m2, double tol){ return zMatEqual( m1, m2, tol ); }
+inline bool match(const zMat m1, const zMat m2){ return zMatMatch( m1, m2 ); }
+inline bool isTol(const zMat m, double tol){ return zMatIsTol( m, tol ); }
+inline bool isTiny(const zMat m){ return zMatIsTiny( m ); }
+inline bool isDiag(const zMat m, double tol){ return zMatIsDiag( m, tol ); }
+inline bool isIdent(const zMat m, double tol){ return zMatIsIdent( m, tol ); }
+inline bool isSymmetric(const zMat m){ return zMatIsSymmetric( m ); }
+inline zMat rowResize(zMat m, int size){ return zMatRowResize( m, size ); }
+inline zMat colResize(zMat m, int size){ return zMatColResize( m, size ); }
+inline zMat resize(zMat m, int rowsize, int colsize){ return zMatResize( m, rowsize, colsize ); }
+inline zMat add(const zMat m1, const zMat m2, zMat m){ return zMatAdd( m1, m2, m ); }
+inline zMat sub(const zMat m1, const zMat m2, zMat m){ return zMatSub( m1, m2, m ); }
+inline zMat rev(const zMat m1, zMat m){ return zMatRev( m1, m ); }
+inline zMat mul(const zMat m1, double k, zMat m){ return zMatMul( m1, k, m ); }
+inline zMat div(const zMat m1, double k, zMat m){ return zMatDiv( m1, k, m ); }
+inline zMat cat(const zMat m1, double k, const zMat m2, zMat m){ return zMatCat( m1, k, m2, m ); }
+inline zMat add(zMat m1, const zMat m2){ return zMatAddDRC( m1, m2 ); }
+inline zMat sub(zMat m1, const zMat m2){ return zMatSubDRC( m1, m2 ); }
+inline zMat rev(zMat m){ return zMatRevDRC( m ); }
+inline zMat mul(zMat m, double k){ return zMatMulDRC( m, k ); }
+inline zMat div(zMat m, double k){ return zMatDivDRC( m, k ); }
+inline zMat cat(zMat m1, double k, const zMat m2){ return zMatCatDRC( m1, k, m2 ); }
+inline double sqrNorm(const zMat m){ return zMatSqrNorm( m ); }
+inline double norm(const zMat m){ return zMatNorm( m ); }
+inline double infNorm(const zMat m){ return zMatInfNorm( m ); }
+inline zMat transpose(const zMat m, zMat tm){ return zMatT( m, tm ); }
+inline zMat transpose(zMat m){ return zMatTDRC( m ); }
+inline zMat cloneT(const zMat src){ return zMatTClone( src ); }
+inline zMat dyad(const zVec v1, const zVec v2, zMat dyad){ return zVecDyad( v1, v2, dyad ); }
+inline zMat addDyad(zMat m, const zVec v1, const zVec v2){ return zMatAddDyad( m, v1, v2 ); }
+inline zMat subDyad(zMat m, const zVec v1, const zVec v2){ return zMatSubDyad( m, v1, v2 ); }
+inline zMat catDyad(zMat m, double k, const zVec v1, const zVec v2){ return zMatCatDyad( m, k, v1, v2 ); }
+inline double trace(const zMat m){ return zMatTrace( m ); }
+inline zVec mul(const zMat m, const zVec v1, zVec v){ return zMulMatVec( m, v1, v ); }
+inline zVec mul(const zMat m, zVec v){ return zMulMatVecDRC( m, v ); }
+inline zMat mul(const zMat m1, const zMat m2, zMat m){ return zMulMatMat( m1, m2, m ); }
+inline zVec mulT(const zMat m, const zVec v1, zVec v){ return zMulMatTVec( m, v1, v ); }
+inline zVec mulT(const zMat m, zVec v){ return zMulMatTVecDRC( m, v ); }
+inline zMat mulT(const zMat m1, const zMat m2, zMat m){ return zMulMatTMat( m1, m2, m ); }
+inline zMat mulMatT(const zMat m1, const zMat m2, zMat m){ return zMulMatMatT( m1, m2, m ); }
+inline zVec addMul(const zVec v0, const zMat m, const zVec v1, zVec v){ return zVecAddMulMatVec( v0, m, v1, v ); }
+inline zVec subMul(const zVec v0, const zMat m, const zVec v1, zVec v){ return zVecSubMulMatVec( v0, m, v1, v ); }
+inline zVec addMul(zVec v0, const zMat m, const zVec v1){ return zVecAddMulMatVecDRC( v0, m, v1 ); }
+inline zVec subMul(zVec v0, const zMat m, const zVec v1){ return zVecSubMulMatVecDRC( v0, m, v1 ); }
+inline zMat quad(const zMat a, const zVec w, zMat q){ return zMatQuad( a, w, q ); }
+inline zMat quad(const zMat a, const zMat q, zMat m){ return zMulMatMatMatT( a, q, m ); }
+inline zMat quadT(const zMat a, const zVec w, zMat q){ return zMatTQuad( a, w, q ); }
+inline zMat quadT(const zMat a, const zMat q, zMat m){ return zMulMatTMatMat( a, q, m ); }
+inline zMat fromZTK(ZTK *ztk){ return zMatFromZTK( ztk ); }
+inline zMat fscan(FILE *fp){ return zMatFScan( fp ); }
+inline zMat scan(){ return zMatScan(); }
+inline void fprint(FILE *fp, const zMat m){ zMatFPrint( fp, m ); }
+inline void print(const zMat m){ zMatPrint( m ); }
+inline void img(const zMat m){ zMatImg( m ); }
+} } /* namespace zm::mat */
+
+/* C++ methods */
 inline void *zMatStruct::operator new(size_t size){
   void *ptr;
   if( !( ptr = zAlloc( char, size ) ) ){
@@ -746,13 +870,7 @@ inline bool zMatStruct::isSqr() const{ return zMatIsSqr( const_cast<zMat>(this) 
 inline void zMatStruct::assignArray(int _rowsize, int _colsize, double *_buf){ zMatAssignArray( this, _rowsize, _colsize, _buf ); }
 inline double *zMatStruct::operator[](int rowpos){ return zMatRowBufNC(this,rowpos); }
 inline const double *zMatStruct::operator[](int rowpos) const{ return zMatRowBufNC(this,rowpos); }
-inline zMat zMatStruct::setList(...){
-  va_list args;
-  va_start( args, this );
-  zMatSetElemVList( this, args );
-  va_end( args );
-  return this;
-}
+template<typename... Args> inline zMat zMatStruct::setList(Args... args){ return zm::mat::setElemList( this, args... ); }
 inline zMat zMatStruct::zero(){ return zMatZero( this ); }
 inline zMat zMatStruct::touchup(double tol = zTOL){ return zMatTouchup( this, tol ); }
 inline zMat zMatStruct::ident(){ return zMatIdent( this ); }

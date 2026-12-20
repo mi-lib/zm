@@ -70,6 +70,7 @@ __ZM_EXPORT int zNLE1VDB(double (* f)(double,void*), double *answer, double x1, 
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace nle {
 inline int bisec(double (* f)(double,void*), double *answer, double x1, double x2, void *util, double tol_step, double tol_err, int iter){ return zNLE1Bisec( f, answer, x1, x2, util, tol_step, tol_err, iter ); }
 inline int secant(double (* f)(double,void*), double *answer, double x1, double x2, void *util, double tol_step, double tol_err, int iter){ return zNLE1Secant( f, answer, x1, x2, util, tol_step, tol_err, iter ); }

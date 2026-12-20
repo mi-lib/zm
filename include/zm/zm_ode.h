@@ -352,6 +352,7 @@ __ZM_EXPORT const zODECom *_zODEComFind(const char *str);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zODE::zODE(){ zODEInit( this ); }
 inline zODE::zODE(const char *str, int dim, int num, zVec (* f)(double,zVec,void*,zVec)) : zODE(){
   if( dim < 1 ) throw std::invalid_argument( "zODE: invalid size" );

@@ -24,6 +24,7 @@ __ZM_EXPORT int zOptSolveDIRECT(double (* f)(const zVec,void*), void *util, cons
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace opt {
 inline int solveDIRECT(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, zVec ans, double *eval){ return zOptSolveDIRECT( f, util, min, max, iter, tol, ans, eval ); }
 } } /* namespace zm::opt */

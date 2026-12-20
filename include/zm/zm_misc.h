@@ -265,6 +265,7 @@ __ZM_EXPORT double zSmoothStepDiff(double x, uint order);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm {
 inline bool isLess(double testval, double baseval){ return zIsLess( testval, baseval ); }
 inline bool isGreater(double testval, double baseval){ return zIsGreater( testval, baseval ); }

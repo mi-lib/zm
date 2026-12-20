@@ -27,6 +27,7 @@
 #define zRad2Deg(x) ( (x)*zDEG_PER_RAD )
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm {
 inline double deg2rad(double x){ return zDeg2Rad( x ); }
 inline double rad2deg(double x){ return zRad2Deg( x ); }

@@ -151,6 +151,7 @@ __ZM_EXPORT bool zLPSolvePDIP_PC(const zMat a, const zVec b, const zVec c, zVec 
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace opt {
 inline bool lpIneq2Std(const zMat a, const zVec c, const zVec x, zMat *as, zVec *cs, zVec *xs){ return zLPIneq2Std( a, c, x, as, cs, xs ); }
 inline bool lpUnb2Std(const zMat a, const zVec c, const zVec x, zMat *as, zVec *cs, zVec *xs){ return zLPUnb2Std( a, c, x, as, cs, xs ); }

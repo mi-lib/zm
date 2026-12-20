@@ -103,6 +103,7 @@ __ZM_EXPORT zLPMegiddoDyer *zLPMegiddoDyerWriteFileASCII(zLPMegiddoDyer *lp, con
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zLPMegiddoDyer::zLPMegiddoDyer(){ zLPMegiddoDyerInit( this ); }
 inline zLPMegiddoDyer::zLPMegiddoDyer(double c1, double c2) : zLPMegiddoDyer(){
   if( !zLPMegiddoDyerSetCostCoefficient( this, c1, c2 ) ) throw std::invalid_argument( "zLPMegiddoDyer: invalid cost function" );

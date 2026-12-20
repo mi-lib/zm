@@ -86,6 +86,8 @@ __END_DECLS
 inline void _zHistogramCheckArg(double min, double max, size_t num, const char *msg){
   if( num < 1 || !( min < max ) ) throw std::invalid_argument( msg );
 }
+
+/* C++ methods */
 inline zHistogram::zHistogram(double _min, double _max, size_t num) : zHistogram(){
   _zHistogramCheckArg( _min, _max, num, "zHistogram: invalid range or number of bins" );
   if( !zHistogramAllocBin( this, _min, _max, num ) ) throw std::bad_alloc();

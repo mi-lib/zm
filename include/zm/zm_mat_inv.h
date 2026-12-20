@@ -123,22 +123,23 @@ __ZM_EXPORT int zMatMPInvPenrose(const zMat m, zMat mp);
 __END_DECLS
 
 #ifdef __cplusplus
-namespace zm { namespace matrix {
+/* C++ aliases */
+namespace zm { namespace mat {
 inline double detDST(zMat m, zIndex index){ return zMatDetDST( m, index ); }
 inline double det(const zMat m){ return zMatDet( m ); }
 inline zMat adj(const zMat m, zMat adj){ return zMatAdj( m, adj ); }
-inline zMat mulInvMatMat(const zMat m1, const zMat m2, zMat m){ return zMulInvMatMat( m1, m2, m ); }
-inline zMat mulMatInvMat(const zMat m1, const zMat m2, zMat m){ return zMulMatInvMat( m1, m2, m ); }
+inline zMat mulInv(const zMat m1, const zMat m2, zMat m){ return zMulInvMatMat( m1, m2, m ); }
+inline zVec mulInv(const zMat m, const zVec v1, zVec v){ return zLESolveGauss( m, v1, v ); }
+inline zMat mulMatInv(const zMat m1, const zMat m2, zMat m){ return zMulMatInvMat( m1, m2, m ); }
 inline zMat inv(const zMat m, zMat im){ return zMatInv( m, im ); }
 inline zMat mulInvMatMatAndVecDST(const zMat m1, const zMat m2, const zVec v, zMat mat_ans, zVec vec_ans, zIndex idx, zVec s){ return zMulInvMatMatAndVecDST( m1, m2, v, mat_ans, vec_ans, idx, s ); }
-inline zMat mulInvMatMatAndVecNC(const zMat m1, const zMat m2, const zVec v, zMat mat_ans, zVec vec_ans){ return zMulInvMatMatAndVecNC( m1, m2, v, mat_ans, vec_ans ); }
 inline zMat mulInvMatMatAndVec(const zMat m1, const zMat m2, const zVec v, zMat mat_ans, zVec vec_ans){ return zMulInvMatMatAndVec( m1, m2, v, mat_ans, vec_ans ); }
 inline zMat invHotelling(const zMat m, zMat im, double tol, int iter){ return zMatInvHotelling( m, im, tol, iter ); }
 inline int mpInv(const zMat m, zMat mp){ return zMatMPInv( m, mp ); }
 inline int mpInvNull(const zMat m, zMat mp, zMat mn){ return zMatMPInvNull( m, mp, mn ); }
-inline zMat mulMPInvMatMat(const zMat m1, const zMat m2, zMat m){ return zMulMPInvMatMat( m1, m2, m ); }
+inline zMat mulMPInv(const zMat m1, const zMat m2, zMat m){ return zMulMPInvMatMat( m1, m2, m ); }
 inline int mpInvPenrose(const zMat m, zMat mp){ return zMatMPInvPenrose( m, mp ); }
-} } /* namespace zm::matrix */
+} } /* namespace zm::mat */
 #endif /* __cplusplus */
 
 #endif /* __ZM_MAT_INV_H__ */

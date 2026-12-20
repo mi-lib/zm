@@ -145,6 +145,7 @@ __END_DECLS
 #include <zm/zm_ip_akima.h>     /* Akima's interpolation */
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zIP::zIP(){ zIPDataInit( &dat ); com = NULL; }
 inline zIP::~zIP(){ zIPDestroy( this ); }
 inline int zIP::size() const{ return zIPSize( this ); }

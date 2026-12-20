@@ -111,6 +111,7 @@ __ZM_EXPORT int zIsNormalDouble(double x);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm {
 inline int isInf(double x){ return zIsInf( x ); }
 inline int isNan(double x){ return zIsNan( x ); }

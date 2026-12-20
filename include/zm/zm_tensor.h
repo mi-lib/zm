@@ -490,6 +490,7 @@ __ZM_EXPORT bool zTensorRingResize(zTensorRing *ring, int len);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zTensorStruct::zTensorStruct(int _rank, const int _size[]){
   int i;
   if( _rank < 0 ) throw std::invalid_argument( "zTensorStruct: invalid rank" );

@@ -20,6 +20,9 @@
  * zCMatStruct(m) makes a complex matrix from a real matrix m (see zMatToCMat()).
  * stream << m prints a complex matrix pointed by m (const zCMatStruct *) in the same format with
  * zMatStruct.
+ * The functions on complex matrices are also available in the namespace zm::complexmat in the
+ * same way with zm::complexvec (see zCVecStruct), where zm::complexmat::mul() is also for
+ * zCMulMatVec() and zCMulMatMat().
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY2_CLASS( _zCMatStruct, zComplex );
@@ -343,6 +346,47 @@ __ZM_EXPORT void zCMatFPrint(FILE *fp, const zCMat m);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace complexmat {
+inline zCMat alloc(int rowsize, int colsize){ return zCMatAlloc( rowsize, colsize ); }
+inline zCMat allocSqr(int size){ return zCMatAllocSqr( size ); }
+inline void free(zCMat m){ zCMatFree( m ); }
+inline zCMat zero(zCMat m){ return zCMatZero( m ); }
+inline zCMat touchup(zCMat m, double tol){ return zCMatTouchup( m, tol ); }
+inline zCMat randUniform(zCMat m, double rmin, double imin, double rmax, double imax){ return zCMatRandUniform( m, rmin, imin, rmax, imax ); }
+inline zCMat rand(zCMat m, const zCMat min, const zCMat max){ return zCMatRand( m, min, max ); }
+inline zCMat copy(const zCMat src, zCMat dest){ return zCMatCopy( src, dest ); }
+inline zCMat clone(const zCMat src){ return zCMatClone( src ); }
+inline zCMat matToCMat(const zMat m, zCMat cm){ return zMatToCMat( m, cm ); }
+inline zCVec getRow(const zCMat m, int row, zCVec v){ return zCMatGetRow( m, row, v ); }
+inline zCVec getCol(const zCMat m, int col, zCVec v){ return zCMatGetCol( m, col, v ); }
+inline zCMat putRow(zCMat m, int row, const zCVec v){ return zCMatPutRow( m, row, v ); }
+inline zCMat putCol(zCMat m, int col, const zCVec v){ return zCMatPutCol( m, col, v ); }
+inline bool match(const zCMat m1, const zCMat m2){ return zCMatMatch( m1, m2 ); }
+inline bool equal(const zCMat m1, const zCMat m2, double tol){ return zCMatEqual( m1, m2, tol ); }
+inline bool isTol(const zCMat m, double tol){ return zCMatIsTol( m, tol ); }
+inline bool isTiny(const zCMat m){ return zCMatIsTiny( m ); }
+inline zCMat add(const zCMat m1, const zCMat m2, zCMat m){ return zCMatAdd( m1, m2, m ); }
+inline zCMat sub(const zCMat m1, const zCMat m2, zCMat m){ return zCMatSub( m1, m2, m ); }
+inline zCMat rev(const zCMat m1, zCMat m){ return zCMatRev( m1, m ); }
+inline zCMat mul(const zCMat m1, double k, zCMat m){ return zCMatMul( m1, k, m ); }
+inline zCMat div(const zCMat m1, double k, zCMat m){ return zCMatDiv( m1, k, m ); }
+inline zCMat mul(const zCMat m1, const zComplex *z, zCMat m){ return zCMatCMul( m1, z, m ); }
+inline zCMat div(const zCMat m1, const zComplex *z, zCMat m){ return zCMatCDiv( m1, z, m ); }
+inline zCMat add(zCMat m1, const zCMat m2){ return zCMatAddDRC( m1, m2 ); }
+inline zCMat sub(zCMat m1, const zCMat m2){ return zCMatSubDRC( m1, m2 ); }
+inline zCMat rev(zCMat m){ return zCMatRevDRC( m ); }
+inline zCMat mul(zCMat m, double k){ return zCMatMulDRC( m, k ); }
+inline zCMat div(zCMat m, double k){ return zCMatDivDRC( m, k ); }
+inline zCMat mul(zCMat m, const zComplex *z){ return zCMatCMulDRC( m, z ); }
+inline zCMat div(zCMat m, const zComplex *z){ return zCMatCDivDRC( m, z ); }
+inline zCVec mul(const zCMat m, const zCVec v1, zCVec v){ return zCMulMatVec( m, v1, v ); }
+inline zCMat mul(const zCMat m1, const zCMat m2, zCMat m){ return zCMulMatMat( m1, m2, m ); }
+inline void fprint(FILE *fp, const zCMat m){ zCMatFPrint( fp, m ); }
+inline void print(const zCMat m){ zCMatPrint( m ); }
+} } /* namespace zm::complexmat */
+
+/* C++ methods */
 inline void *zCMatStruct::operator new(size_t size){
   void *ptr;
   if( !( ptr = zAlloc( char, size ) ) ){

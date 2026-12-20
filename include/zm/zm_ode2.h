@@ -200,6 +200,7 @@ __ZM_EXPORT const zODE2Com zm_ode2_leapfrog_com; /* "Leapfrog" */
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zODE2::zODE2(){ zODE2Init( this ); }
 inline zODE2::zODE2(const char *str, int dim, int num, zVec (* f)(double,zVec,zVec,void*,zVec)) : zODE2(){
   if( dim < 1 ) throw std::invalid_argument( "zODE2: invalid size" );

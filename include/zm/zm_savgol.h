@@ -35,6 +35,7 @@ __ZM_EXPORT zIndex zSavGolPeak(double src[], int size, int w, int dim);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace savgol {
 inline bool smooth(double src[], int size, int w, int dim, double dest[]){ return zSavGol( src, size, w, dim, dest ); }
 inline bool diff(double src[], int size, int w, int dim, double dest[]){ return zSavGolDiff( src, size, w, dim, dest ); }

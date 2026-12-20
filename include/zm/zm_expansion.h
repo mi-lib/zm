@@ -59,6 +59,7 @@ __ZM_EXPORT int zAddExpansionTripleProd(int n, double e[], double a, double b, d
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace expansion {
 inline int grow(int n, const double e[], double b, double h[]){ return zGrowExpansion( n, e, b, h ); }
 inline int scale(int n, const double e[], double b, double h[]){ return zScaleExpansion( n, e, b, h ); }

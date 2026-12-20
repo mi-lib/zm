@@ -50,6 +50,7 @@ __ZM_EXPORT double zTRVelProfAcc(const zTRVelProf *trvelprof, double t);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zTRVelProf::zTRVelProf(double v0, double vT, double vmax, double acc, double dist){ zTRVelProfCreate( this, v0, vT, vmax, acc, dist ); }
 inline zTRVelProf::zTRVelProf(){ zTRVelProfCreate( this, 0, 0, 0, 1, 0 ); }
 inline double zTRVelProf::term() const{ return zTRVelProfTerm( this ); }

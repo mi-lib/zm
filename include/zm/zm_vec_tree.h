@@ -79,6 +79,7 @@ __ZM_EXPORT double zVecTreeNN(const zVecTree *tree, const zVec v, zVecTree **nn)
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zVecTree::zVecTree(int dim) : zVecTree(){
   if( dim < 1 ) throw std::invalid_argument( "zVecTree: invalid dimension" );
   if( !zVecTreeInit( this, dim ) ) throw std::bad_alloc();

@@ -41,6 +41,7 @@ __ZM_EXPORT zVec zLETridiagSolve(const zVec a, const zVec b, const zVec c, const
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace le {
 inline zVec tridiagSolveDST(zVec a, zVec b, zVec c, zVec d, zVec ans){ return zLETridiagSolveDST( a, b, c, d, ans ); }
 inline zVec tridiagSolve(const zVec a, const zVec b, const zVec c, const zVec d, zVec ans){ return zLETridiagSolve( a, b, c, d, ans ); }

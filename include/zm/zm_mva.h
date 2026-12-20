@@ -110,6 +110,7 @@ __ZM_EXPORT int zVecListGenRandND(zVecList *vl, int n, zVec mean, zMat cov);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace mva {
 inline bool minMax(const zVecList *list, zVec min, zVec max){ return zVecListMinMax( list, min, max ); }
 inline zVec sum(const zVecList *list, zVec sum){ return zVecListSum( list, sum ); }

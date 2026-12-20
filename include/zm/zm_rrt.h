@@ -126,6 +126,7 @@ __ZM_EXPORT bool zRRTEscape(zRRT *rrt, zVec start, int iter, void *util, zVec go
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zRRT::zRRT(zVec _min, zVec _max, double _eps, double (* distance)(zVec,zVec,void*), zVec (* extend)(zVec,zVec,double,zVec,void*), bool (* chk_collision)(zVec,void*), bool (* chk_goal)(zVec,void*)) : zRRT(){
   if( !_min || !_max || !zVecSizeEqual( _min, _max ) ) throw std::invalid_argument( "zRRT: invalid bounds" );
   if( !( _eps > 0 ) ) throw std::invalid_argument( "zRRT: invalid delta length" );

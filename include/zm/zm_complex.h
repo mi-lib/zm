@@ -349,6 +349,7 @@ __ZM_EXPORT bool zComplexValConjIsIncluded(const zComplex *array, int size, cons
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zComplex &zComplex::create(double _re, double _im){ _zComplexCreate( this, _re, _im ); return *this; }
 inline zComplex &zComplex::createPolar(double r, double angle){ _zComplexCreatePolar( this, r, angle ); return *this; }
 inline zComplex &zComplex::operator=(double src){ _zComplexCreate( this, src, 0 ); return *this; }

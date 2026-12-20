@@ -132,6 +132,7 @@ __ZM_EXPORT void zSeqFPrint(FILE *fp, zSeq *seq);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zSeq::zSeq(){ zSeqInit( this ); }
 inline zSeq::~zSeq(){ zSeqFree( this ); }
 inline void zSeq::_free(){ zSeqFree( this ); }

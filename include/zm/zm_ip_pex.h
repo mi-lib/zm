@@ -154,6 +154,7 @@ __ZM_EXPORT void zPexIPFPrint(FILE *fp, const zPexIP *pc);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zPexIP::zPexIP(double _term, int _dim) : zPexIP(){
   if( _term == 0 ) throw std::invalid_argument( "zPexIP: zero term" );
   if( _dim < 0 ) throw std::invalid_argument( "zPexIP: negative dimension" );

@@ -56,6 +56,7 @@ __ZM_EXPORT double zBeta(double z, double w);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace sf {
 inline double gamma(double x){ return zGamma( x ); }
 inline double lnGamma(double x){ return zLnGamma( x ); }

@@ -240,6 +240,7 @@ __ZM_EXPORT zVec zLESolveSRRef(const zMat a, const zVec b, const zVec wn, const 
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace le {
 inline zVec solveNormMinDST(zMat a, zVec b, zVec w, zVec ans, zLEWorkspace *workspace){ return zLESolveNormMinDST( a, b, w, ans, workspace ); }
 inline zVec solveNormMin(const zMat a, const zVec b, const zVec w, zVec ans){ return zLESolveNormMin( a, b, w, ans ); }
@@ -264,6 +265,11 @@ inline zVec solveSRRef(const zMat a, const zVec b, const zVec wn, const zVec we,
 inline zVec solveSRDST(zMat a, zVec b, zVec wn, zVec we, zVec ans, zLEWorkspace *workspace){ return zLESolveSRDST( a, b, wn, we, ans, workspace ); }
 inline zVec solveSR(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans){ return zLESolveSR( a, b, wn, we, ans ); }
 } } /* namespace zm::le */
+
+/* C++ aliases */
+namespace zm { namespace mat {
+inline zVec mulMPInv(const zMat m, const zVec v1, zVec v){ return zLESolveMP( m, v1, NULL, NULL, v ); }
+} } /* namespace zm::mat */
 #endif /* __cplusplus */
 
 #endif /* __ZM_LE_GEN_H__ */

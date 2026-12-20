@@ -192,7 +192,8 @@ __ZM_EXPORT int zMatDecompQR(const zMat m, zMat q, zMat r, zIndex index);
 __END_DECLS
 
 #ifdef __cplusplus
-namespace zm { namespace matrix {
+/* C++ aliases */
+namespace zm { namespace mat {
 inline int decompLQ(const zMat m, zMat l, zMat q, zIndex index){ return zMatDecompLQ( m, l, q, index ); }
 inline int decompLQReorth(const zMat m, zMat l, zMat q, zIndex index){ return zMatDecompLQReorth( m, l, q, index ); }
 inline int decompLQAlloc(const zMat m, zMat *l, zMat *q, zIndex *index){ return zMatDecompLQAlloc( m, l, q, index ); }
@@ -201,7 +202,7 @@ inline int decompLQFullAlloc(const zMat m, zMat *l, zMat *q, zIndex *index){ ret
 inline int decompLQNull(const zMat m, zMat l, zMat q, zMat qnull, zIndex index){ return zMatDecompLQNull( m, l, q, qnull, index ); }
 inline zMat decompLQ_LDST(zMat m){ return zMatDecompLQ_LDST( m ); }
 inline int decompQR(const zMat m, zMat q, zMat r, zIndex index){ return zMatDecompQR( m, q, r, index ); }
-} } /* namespace zm::matrix */
+} } /* namespace zm::mat */
 #endif /* __cplusplus */
 
 #endif /* __ZM_MAT_DECOMP_LQ_H__ */

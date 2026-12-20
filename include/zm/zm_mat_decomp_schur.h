@@ -73,10 +73,11 @@ __ZM_EXPORT bool _zMatSchurDQR(zMat h, zMat z, zCVec eigval, int iter, double *s
 __END_DECLS
 
 #ifdef __cplusplus
-namespace zm { namespace matrix {
+/* C++ aliases */
+namespace zm { namespace mat {
 inline zMat toHessenberg(const zMat m, zMat h, zMat p){ return zMatToHessenberg( m, h, p ); }
 inline bool decompSchur(const zMat m, zMat t, zMat u, int iter){ return zMatDecompSchur( m, t, u, iter ); }
-} } /* namespace zm::matrix */
+} } /* namespace zm::mat */
 #endif /* __cplusplus */
 
 #endif /* __ZM_MAT_DECOMP_SCHUR_H__ */

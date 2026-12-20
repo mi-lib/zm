@@ -209,6 +209,7 @@ __ZM_EXPORT zNLE *zNLEAssignBroyden(zNLE *nle);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zNLE::zNLE(){ zNLEInit( this ); }
 inline zNLE::zNLE(int nv, int ne, zVec (* fp)(const zVec,zVec,void*), zMat (* jacfp)(const zVec,zMat,void*)) : zNLE(){
   if( nv < 1 || ne < 1 ) throw std::invalid_argument( "zNLE: invalid number of variables or equations" );

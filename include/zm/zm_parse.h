@@ -183,6 +183,7 @@ __ZM_EXPORT void zMathParserTreeFPrint(FILE *fp, const zMathParser *parser);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zMathParser::zMathParser(){ zMathParserInit( this ); }
 inline zMathParser::~zMathParser(){ zMathParserDestroy( this ); }
 inline bool zMathParser::parse(const char *str){ return zMathParserParse( this, str ); }

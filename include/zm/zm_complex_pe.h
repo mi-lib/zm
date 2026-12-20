@@ -52,6 +52,7 @@ __ZM_EXPORT zComplex *zCESolve(double a, double b, double c, double d, zComplex 
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace complex {
 inline zComplex *solveQE(double a, double b, double c, zComplex ans[]){ return zQESolve( a, b, c, ans ); }
 inline zComplex *solveCE(double a, double b, double c, double d, zComplex ans[]){ return zCESolve( a, b, c, d, ans ); }

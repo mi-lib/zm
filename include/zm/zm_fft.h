@@ -53,6 +53,7 @@ __ZM_EXPORT bool zFFT2Inv(zCMat data, zMat result);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace fft {
 inline bool transform(zVec data, zCVec result){ return zFFT( data, result ); }
 inline bool inverse(zCVec data, zVec result){ return zFFTInv( data, result ); }

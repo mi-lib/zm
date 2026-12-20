@@ -35,6 +35,15 @@
  * following format with a newline:
  *  n ( v1, v2, ..., vn )
  * where n is the size, followed by the capacity as n/capacity if they are different.
+ *
+ * The functions on vectors are also available in the namespace zm::vec with the prefix zVec
+ * removed (e.g. zm::vec::add() for zVecAdd()), except the NC versions. A destructive version is
+ * called with the output argument omitted (e.g. zm::vec::add( v1, v2 ) for zVecAddDRC( v1, v2 )).
+ * zm::vec::setElemList(), zm::vec::createList() and setList() take values of any arithmetic
+ * type, and zm::vec::createList() takes the size from the number of values. zm::vec::cats() and
+ * zm::vec::linearSum() take pairs of a scalar value and a vector without the number of pairs.
+ * zm::vec::setElemList() and setList() return the null pointer if the number of values does not
+ * match the size of the vector.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_CLASS( _zVecStruct, double );
@@ -53,7 +62,7 @@ struct zVecStruct : public _zVecStruct {
   void assignArray(int _size, double *_buf);
   double &operator[](int pos);
   const double &operator[](int pos) const;
-  zVec setList(...);
+  template<typename... Args> zVec setList(Args... args);
   zVec zero();
   zVec touchup(double tol);
   zVecStruct &operator=(const zVecStruct &src);
@@ -677,6 +686,117 @@ __ZM_EXPORT void zVecValueNLFPrint(FILE *fp, const zVec v);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace vec {
+template<typename... Args> inline zVec setElemList(zVec v, Args... args){
+  if( zVecSizeNC(v) != (int)sizeof...(args) ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return NULL;
+  }
+  return zVecSetElemList( v, static_cast<double>( args )... );
+}
+inline zVec setElemVList(zVec v, va_list args){ return zVecSetElemVList( v, args ); }
+inline zVec alloc(int size){ return zVecAlloc( size ); }
+template<typename... Args> inline zVec createList(Args... args){ return zVecCreateList( (int)sizeof...(args), static_cast<double>( args )... ); }
+inline void free(zVec v){ zVecFree( v ); }
+template<typename... Vecs> inline void freeAtOnce(Vecs... vs){ zVecFreeAtOnce( (int)sizeof...(vs), static_cast<zVec>( vs )... ); }
+inline zVec zero(zVec v){ return zVecZero( v ); }
+inline zVec touchup(zVec v, double tol){ return zVecTouchup( v, tol ); }
+inline zVec copy(const zVec src, zVec dest){ return zVecCopy( src, dest ); }
+inline zVec copyArray(const double array[], int size, zVec v){ return zVecCopyArray( array, size, v ); }
+inline zVec clone(const zVec src){ return zVecClone( src ); }
+inline zVec cloneArray(const double array[], int size){ return zVecCloneArray( array, size ); }
+inline zVec get(const zVec src, int pos, zVec dest){ return zVecGet( src, pos, dest ); }
+inline zVec put(zVec dest, int pos, const zVec src){ return zVecPut( dest, pos, src ); }
+inline zVec setAll(zVec v, double val){ return zVecSetAll( v, val ); }
+inline zVec linspace(zVec v, double from, double to){ return zVecLinSpace( v, from, to ); }
+inline zVec randUniform(zVec v, double min, double max){ return zVecRandUniform( v, min, max ); }
+inline zVec rand(zVec v, const zVec min, const zVec max){ return zVecRand( v, min, max ); }
+inline zVec shift(const zVec src, double k, zVec dest){ return zVecShift( src, k, dest ); }
+inline zVec shift(zVec v, double k){ return zVecShiftDRC( v, k ); }
+inline zVec swap(zVec v, int i1, int i2){ return zVecSwap( v, i1, i2 ); }
+inline void sort(zVec v, zIndex index){ zVecSort( v, index ); }
+inline zVec reorder(const zVec src, const zIndex index, zVec dest){ return zVecReorder( src, index, dest ); }
+inline zVec reorder(zVec v, const zIndex index){ return zVecReorderDRC( v, index ); }
+inline double elemMax(const zVec v, int *im){ return zVecElemMax( v, im ); }
+inline double elemMin(const zVec v, int *im){ return zVecElemMin( v, im ); }
+inline double elemAbsMax(const zVec v, int *im){ return zVecElemAbsMax( v, im ); }
+inline double elemAbsMin(const zVec v, int *im){ return zVecElemAbsMin( v, im ); }
+inline double elemSum(const zVec v){ return zVecElemSum( v ); }
+inline double elemMean(const zVec v){ return zVecElemMean( v ); }
+inline double elemVar(const zVec v){ return zVecElemVar( v ); }
+inline bool equal(const zVec v1, const zVec v2, double tol){ return zVecEqual( v1, v2, tol ); }
+inline bool match(const zVec v1, const zVec v2){ return zVecMatch( v1, v2 ); }
+inline bool isTol(const zVec v, double tol){ return zVecIsTol( v, tol ); }
+inline bool isTiny(const zVec v){ return zVecIsTiny( v ); }
+inline bool isFinite(const zVec v){ return zVecIsFinite( v ); }
+inline zVec resize(zVec v, int size){ return zVecResize( v, size ); }
+inline zVec add(const zVec v1, const zVec v2, zVec v){ return zVecAdd( v1, v2, v ); }
+inline zVec sub(const zVec v1, const zVec v2, zVec v){ return zVecSub( v1, v2, v ); }
+inline zVec rev(const zVec v1, zVec v){ return zVecRev( v1, v ); }
+inline zVec mul(const zVec v1, double k, zVec v){ return zVecMul( v1, k, v ); }
+inline zVec div(const zVec v1, double k, zVec v){ return zVecDiv( v1, k, v ); }
+inline zVec amp(const zVec v1, const zVec amp, zVec v){ return zVecAmp( v1, amp, v ); }
+inline zVec dem(const zVec v1, const zVec dem, zVec v){ return zVecDem( v1, dem, v ); }
+inline zVec cat(const zVec v1, double k, const zVec v2, zVec v){ return zVecCat( v1, k, v2, v ); }
+inline zVec add(zVec v1, const zVec v2){ return zVecAddDRC( v1, v2 ); }
+inline zVec sub(zVec v1, const zVec v2){ return zVecSubDRC( v1, v2 ); }
+inline zVec rev(zVec v){ return zVecRevDRC( v ); }
+inline zVec mul(zVec v, double k){ return zVecMulDRC( v, k ); }
+inline zVec div(zVec v, double k){ return zVecDivDRC( v, k ); }
+inline zVec amp(zVec v, const zVec amp){ return zVecAmpDRC( v, amp ); }
+inline zVec dem(zVec v, const zVec dem){ return zVecDemDRC( v, dem ); }
+inline zVec cat(zVec v1, double k, const zVec v2){ return zVecCatDRC( v1, k, v2 ); }
+inline zVec _cats(zVec v){ return v; }
+template<typename... Args> inline zVec _cats(zVec v, double k, const zVec v1, Args... args){
+  return zVecCatDRC( v, k, v1 ) ? _cats( v, args... ) : NULL;
+}
+template<typename... Args> inline zVec cats(zVec v, Args... args){ return _cats( v, args... ); }
+template<typename... Args> inline zVec linearSum(zVec v, Args... args){ return _cats( zVecZero( v ), args... ); }
+inline zVec interDiv(const zVec v1, const zVec v2, double ratio, zVec v){ return zVecInterDiv( v1, v2, ratio, v ); }
+inline zVec interDiv(zVec v, const zVec v2, double ratio){ return zVecInterDivDRC( v, v2, ratio ); }
+inline zVec mid(const zVec v1, const zVec v2, zVec v){ return zVecMid( v1, v2, v ); }
+inline zVec scale(const zVec src, const zVec min, const zVec max, zVec dest){ return zVecScale( src, min, max, dest ); }
+inline zVec scaleUniform(const zVec src, double min, double max, zVec dest){ return zVecScaleUniform( src, min, max, dest ); }
+inline double innerProd(const zVec v1, const zVec v2){ return zVecInnerProd( v1, v2 ); }
+inline double sqrNorm(const zVec v){ return zVecSqrNorm( v ); }
+inline double norm(const zVec v){ return zVecNorm( v ); }
+inline double wSqrNorm(const zVec v, const zVec w){ return zVecWSqrNorm( v, w ); }
+inline double wNorm(const zVec v, const zVec w){ return zVecWNorm( v, w ); }
+inline double infNorm(const zVec v){ return zVecInfNorm( v ); }
+inline zVec normalize(const zVec src, double tol, zVec dest){ return zVecNormalize( src, tol, dest ); }
+inline zVec normalize(zVec v, double tol){ return zVecNormalizeDRC( v, tol ); }
+inline double sqrDist(const zVec v1, const zVec v2){
+  if( !zVecSizeEqual( v1, v2 ) ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return 0;
+  }
+  return zVecSqrDist( v1, v2 );
+}
+inline double dist(const zVec v1, const zVec v2){
+  if( !zVecSizeEqual( v1, v2 ) ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return 0;
+  }
+  return zVecDist( v1, v2 );
+}
+inline zVec proj(const zVec v, const zVec n, zVec pv){ return zVecProj( v, n, pv ); }
+inline zVec orthogonalize(const zVec v, const zVec n, zVec ov){ return zVecOrthogonalize( v, n, ov ); }
+inline double edgeDist(const zVec v, const zVec v1, const zVec v2){ return zVecEdgeDist( v, v1, v2 ); }
+inline zVec fromZTK(ZTK *ztk){ return zVecFromZTK( ztk ); }
+inline zVec fscan(FILE *fp){ return zVecFScan( fp ); }
+inline zVec scan(){ return zVecScan(); }
+inline void fprint(FILE *fp, const zVec v){ zVecFPrint( fp, v ); }
+inline void print(const zVec v){ zVecPrint( v ); }
+inline zVec valueFScan(FILE *fp){ return zVecValueFScan( fp ); }
+inline zVec valueScan(){ return zVecValueScan(); }
+inline void valueFPrint(FILE *fp, const zVec v){ zVecValueFPrint( fp, v ); }
+inline void valuePrint(const zVec v){ zVecValuePrint( v ); }
+inline void valueNLFPrint(FILE *fp, const zVec v){ zVecValueNLFPrint( fp, v ); }
+inline void valueNLPrint(const zVec v){ zVecValueNLPrint( v ); }
+} } /* namespace zm::vec */
+
+/* C++ methods */
 inline void *zVecStruct::operator new(size_t size){
   void *ptr;
   if( !( ptr = zAlloc( char, size ) ) ){
@@ -691,13 +811,7 @@ inline void zVecStruct::operator delete(void *, void *) noexcept{}
 inline void zVecStruct::assignArray(int _size, double *_buf){ zVecAssignArray( this, _size, _buf ); }
 inline double &zVecStruct::operator[](int pos){ return zVecElemNC( this, pos ); }
 inline const double &zVecStruct::operator[](int pos) const{ return zVecElemNC( this, pos ); }
-inline zVec zVecStruct::setList(...){
-  va_list args;
-  va_start( args, this );
-  zVecSetElemVList( this, args );
-  va_end( args );
-  return this;
-}
+template<typename... Args> inline zVec zVecStruct::setList(Args... args){ return zm::vec::setElemList( this, args... ); }
 inline zVec zVecStruct::zero(){ return zVecZero( this ); }
 inline zVec zVecStruct::touchup(double tol=zTOL){ return zVecTouchup( this, tol ); }
 inline void _zVecStructCheckSize(const zVecStruct &v1, const zVecStruct &v2, const char *op){

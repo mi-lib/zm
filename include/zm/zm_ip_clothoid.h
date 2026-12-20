@@ -56,6 +56,7 @@ __ZM_EXPORT bool zClothoidXY(const zClothoid *cl, double s, double *x, double *y
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zClothoid *zClothoid::createSegment(double _x0, double _y0, double _f0, double _x1, double _y1, double _f1){
   return zClothoidCreateSegment( this, _x0, _y0, _f0, _x1, _y1, _f1 );
 }

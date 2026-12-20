@@ -310,6 +310,7 @@ __ZM_EXPORT zVec zBSplineVecDiff(const zBSpline *bspline, double t, int diff, zV
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zNURBS::zNURBS(){ zNURBSInit( this ); }
 inline zNURBS::zNURBS(const zSeq *seq, int order) : zNURBS(){
   if( order < 1 || zListSize(seq) <= order ) throw std::invalid_argument( "zNURBS: invalid order" );

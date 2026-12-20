@@ -115,6 +115,7 @@ __ZM_EXPORT double zDataMedian(double data[], int size);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace data {
 inline double max(const double *data, int size, int *im){ return zDataMax( data, size, im ); }
 inline double min(const double *data, int size, int *im){ return zDataMin( data, size, im ); }

@@ -125,6 +125,7 @@ __ZM_EXPORT double zGMMBIC(const zGMM *gmm, const zVecAddrList *sample);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zGMM::zGMM() : log_likelihood{-HUGE_VAL} { zVecClusterMethodInit( &method ); }
 inline zGMM::zGMM(int k, int size) : zGMM(){
   if( k < 1 || size < 1 ) throw std::invalid_argument( "zGMM: invalid number of Gaussians or size" );

@@ -92,14 +92,15 @@ __ZM_EXPORT int zMatDecompCholeskyAlloc(const zMat m, zMat *l, zIndex *index);
 __END_DECLS
 
 #ifdef __cplusplus
-namespace zm { namespace matrix {
+/* C++ aliases */
+namespace zm { namespace mat {
 inline int decompLU(const zMat m, zMat l, zMat u, zIndex index){ return zMatDecompLU( m, l, u, index ); }
 inline int decompLUAlloc(const zMat m, zMat *l, zMat *u, zIndex *index){ return zMatDecompLUAlloc( m, l, u, index ); }
 inline int decompLUCP(const zMat m, zMat l, zMat u, zIndex index_row, zIndex index_col){ return zMatDecompLUCP( m, l, u, index_row, index_col ); }
 inline int decompLUCPAlloc(const zMat m, zMat *l, zMat *u, zIndex *index_row, zIndex *index_col){ return zMatDecompLUCPAlloc( m, l, u, index_row, index_col ); }
 inline int decompCholesky(const zMat m, zMat l, zIndex index){ return zMatDecompCholesky( m, l, index ); }
 inline int decompCholeskyAlloc(const zMat m, zMat *l, zIndex *index){ return zMatDecompCholeskyAlloc( m, l, index ); }
-} } /* namespace zm::matrix */
+} } /* namespace zm::mat */
 #endif /* __cplusplus */
 
 #endif /* __ZM_MAT_DECOMP_LU_H__ */

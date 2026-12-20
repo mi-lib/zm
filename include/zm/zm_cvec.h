@@ -21,6 +21,10 @@
  * zVecStruct.
  * innerProd() returns the inner product of two complex vectors (see zCVecInnerProd()), and throws
  * zm::size_mismatch if the sizes do not match.
+ * The functions on complex vectors are also available in the namespace zm::complexvec in the same
+ * way with zm::vec (see zVecStruct), where zm::complexvec::mul() and zm::complexvec::div() are
+ * also for zCVecCMul() and zCVecCDiv(), respectively. The scalar value zero has to be given as 0.0
+ * for them, while 0 is ambiguous and rejected by the compiler.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_CLASS( _zCVecStruct, zComplex );
@@ -328,6 +332,50 @@ __ZM_EXPORT void zCVecFPrint(FILE *fp, const zCVec v);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace complexvec {
+inline zCVec alloc(int size){ return zCVecAlloc( size ); }
+inline void free(zCVec v){ zCVecFree( v ); }
+inline zCVec zero(zCVec v){ return zCVecZero( v ); }
+inline zCVec touchup(zCVec v, double tol){ return zCVecTouchup( v, tol ); }
+inline zCVec copy(const zCVec src, zCVec dest){ return zCVecCopy( src, dest ); }
+inline zCVec clone(const zCVec src){ return zCVecClone( src ); }
+inline zCVec vecToCVec(const zVec v, zCVec cv){ return zVecToCVec( v, cv ); }
+inline zVec toReVec(const zCVec cv, zVec rv){ return zCVecToReVec( cv, rv ); }
+inline zVec toImVec(const zCVec cv, zVec iv){ return zCVecToImVec( cv, iv ); }
+inline bool toReImVec(const zCVec cv, zVec *rv, zCVec *iv, double tol){ return zCVecToReImVec( cv, rv, iv, tol ); }
+inline zCVec randUniform(zCVec v, double rmin, double imin, double rmax, double imax){ return zCVecRandUniform( v, rmin, imin, rmax, imax ); }
+inline bool match(const zCVec v1, const zCVec v2){ return zCVecMatch( v1, v2 ); }
+inline bool equal(const zCVec v1, const zCVec v2, double tol){ return zCVecEqual( v1, v2, tol ); }
+inline bool isTol(const zCVec v, double tol){ return zCVecIsTol( v, tol ); }
+inline bool isTiny(const zCVec v){ return zCVecIsTiny( v ); }
+inline zCVec conjPair(zCVec v, double tol){ return zCVecConjPair( v, tol ); }
+inline zCVec add(const zCVec v1, const zCVec v2, zCVec v){ return zCVecAdd( v1, v2, v ); }
+inline zCVec sub(const zCVec v1, const zCVec v2, zCVec v){ return zCVecSub( v1, v2, v ); }
+inline zCVec rev(const zCVec v1, zCVec v){ return zCVecRev( v1, v ); }
+inline zCVec mul(const zCVec v1, double k, zCVec v){ return zCVecMul( v1, k, v ); }
+inline zCVec div(const zCVec v1, double k, zCVec v){ return zCVecDiv( v1, k, v ); }
+inline zCVec mul(const zCVec v1, const zComplex *z, zCVec v){ return zCVecCMul( v1, z, v ); }
+inline zCVec div(const zCVec v1, const zComplex *z, zCVec v){ return zCVecCDiv( v1, z, v ); }
+inline zCVec cat(const zCVec v1, const zComplex *z, const zCVec v2, zCVec v){ return zCVecCat( v1, z, v2, v ); }
+inline zCVec add(zCVec v1, const zCVec v2){ return zCVecAddDRC( v1, v2 ); }
+inline zCVec sub(zCVec v1, const zCVec v2){ return zCVecSubDRC( v1, v2 ); }
+inline zCVec rev(zCVec v){ return zCVecRevDRC( v ); }
+inline zCVec mul(zCVec v, double k){ return zCVecMulDRC( v, k ); }
+inline zCVec div(zCVec v, double k){ return zCVecDivDRC( v, k ); }
+inline zCVec mul(zCVec v, const zComplex *z){ return zCVecCMulDRC( v, z ); }
+inline zCVec div(zCVec v, const zComplex *z){ return zCVecCDivDRC( v, z ); }
+inline zCVec cat(zCVec v1, const zComplex *z, const zCVec v2){ return zCVecCatDRC( v1, z, v2 ); }
+inline zComplex *innerProd(const zCVec v1, const zCVec v2, zComplex *z){ return zCVecInnerProd( v1, v2, z ); }
+inline double sqrNorm(const zCVec v){ return zCVecSqrNorm( v ); }
+inline double norm(const zCVec v){ return zCVecNorm( v ); }
+inline zCVec normalize(const zCVec src, double tol, zCVec dest){ return zCVecNormalize( src, tol, dest ); }
+inline zCVec normalize(zCVec v, double tol){ return zCVecNormalizeDRC( v, tol ); }
+inline void fprint(FILE *fp, const zCVec v){ zCVecFPrint( fp, v ); }
+inline void print(const zCVec v){ zCVecPrint( v ); }
+} } /* namespace zm::complexvec */
+
+/* C++ methods */
 inline void *zCVecStruct::operator new(size_t size){
   void *ptr;
   if( !( ptr = zAlloc( char, size ) ) ){

@@ -122,6 +122,146 @@ void assert_expansion()
   zAssert( C++::zm::expansion, result );
 }
 
+void assert_vec()
+{
+  zVec v1, v2, v3, v4;
+  zVecStruct a( 3 );
+  bool result;
+
+  v1 = zm::vec::createList( 1, 2.5, -3 );
+  result = v1 && zVecSizeNC(v1) == 3 && zVecElemNC(v1,0) == 1 && zVecElemNC(v1,1) == 2.5 && zVecElemNC(v1,2) == -3;
+  v2 = zm::vec::alloc( 3 );
+  result = result && zm::vec::setElemList( v2, 4, -1, 0.5 ) == v2 && zVecElemNC(v2,0) == 4 && zVecElemNC(v2,1) == -1 && zVecElemNC(v2,2) == 0.5;
+  zEchoOff();
+  result = result && !zm::vec::setElemList( v2, 1, 2 ) && zVecElemNC(v2,0) == 4;
+  zEchoOn();
+  a.setList( 1, -2, 3 );
+  result = result && a[0] == 1 && a[1] == -2 && a[2] == 3;
+  zAssert( C++::zm::vec (variadic templates), result );
+
+  v3 = zm::vec::alloc( 3 ); v4 = zm::vec::alloc( 3 );
+  zVecAdd( v1, v2, v3 ); zm::vec::copy( v1, v4 ); zm::vec::add( v4, v2 );
+  result = zm::vec::match( v3, v4 );
+  zVecCat( v1, 2, v2, v3 ); zm::vec::copy( v1, v4 ); zm::vec::cat( v4, 2, v2 );
+  result = result && zm::vec::match( v3, v4 );
+  zVecMul( v1, 3, v3 ); zm::vec::copy( v1, v4 ); zm::vec::mul( v4, 3 );
+  result = result && zm::vec::match( v3, v4 );
+  zVecShift( v1, 1.5, v3 ); zm::vec::copy( v1, v4 ); zm::vec::shift( v4, 1.5 );
+  result = result && zm::vec::match( v3, v4 );
+  zVecNormalize( v1, 0, v3 ); zm::vec::copy( v1, v4 ); zm::vec::normalize( v4, 0 );
+  result = result && zm::vec::match( v3, v4 );
+  zAssert( C++::zm::vec (destructive operations), result );
+
+  zVecZero( v3 ); zVecCats( v3, 2, 2.0, v1, -1.0, v2 );
+  zm::vec::setAll( v4, 1 ); zm::vec::cats( v4, 2, v1, -1, v2 );
+  result = zVecElemNC(v4,0) == zVecElemNC(v3,0) + 1 && zVecElemNC(v4,1) == zVecElemNC(v3,1) + 1 && zVecElemNC(v4,2) == zVecElemNC(v3,2) + 1;
+  zm::vec::linearSum( v4, 2, v1, -1, v2 );
+  result = result && zm::vec::match( v3, v4 );
+  result = result && zm::vec::innerProd( v1, v2 ) == zVecInnerProd( v1, v2 ) && zm::vec::dist( v1, v2 ) == zVecDist( v1, v2 );
+  zAssert( C++::zm::vec (linear sum), result );
+
+  zEchoOff();
+  zm::vec::resize( v4, 2 );
+  result = !zm::vec::cats( v3, 1, v1, 1, v4 ) && zm::vec::dist( v1, v4 ) == 0 && zm::vec::sqrDist( v1, v4 ) == 0;
+  zEchoOn();
+  zAssert( C++::zm::vec (size mismatch), result );
+  zm::vec::freeAtOnce( v1, v2, v3, v4 );
+}
+
+void assert_mat()
+{
+  zMat m1, m2, m3, m4, m5;
+  zVec v1, v2, v3;
+  zMatStruct a( 2, 2 );
+  bool result;
+
+  m1 = zm::mat::createList( 2, 3, 1, 2, 3, -4, 5, 6.5 );
+  result = m1 && zMatRowSizeNC(m1) == 2 && zMatColSizeNC(m1) == 3 && zMatElemNC(m1,1,0) == -4 && zMatElemNC(m1,1,2) == 6.5;
+  zEchoOff();
+  result = result && !zm::mat::createList( 2, 2, 1, 2, 3 ) && !zm::mat::setElemList( m1, 1, 2, 3 );
+  zEchoOn();
+  a.setList( 1, 2, -3, 4 );
+  result = result && a[0][0] == 1 && a[0][1] == 2 && a[1][0] == -3 && a[1][1] == 4;
+  zAssert( C++::zm::mat (variadic templates), result );
+
+  m2 = zm::mat::alloc( 3, 2 ); m4 = zm::mat::alloc( 2, 3 );
+  zMatT( m1, m2 );
+  m3 = zm::mat::cloneT( m1 );
+  result = zm::mat::match( m2, m3 );
+  zm::mat::copy( m1, m4 );
+  zm::mat::transpose( m4 );
+  result = result && zm::mat::match( m2, m4 );
+  zm::mat::freeAtOnce( m2, m3, m4 );
+  m2 = zm::mat::clone( m1 ); m3 = zm::mat::alloc( 2, 3 );
+  zMatCat( m1, 2, m2, m3 ); zm::mat::cat( m2, 2, m1 );
+  result = result && zm::mat::match( m2, m3 );
+  zAssert( C++::zm::mat (destructive operations), result );
+
+  zMatFree( m2 ); zMatFree( m3 );
+  m2 = zm::mat::allocSqr( 3 ); m3 = zm::mat::allocSqr( 3 );
+  zm::mat::randUniform( m2, -1, 1 );
+  v1 = zm::vec::createList( 1, -2, 3 );
+  v2 = zm::vec::alloc( 3 ); v3 = zm::vec::clone( v1 );
+  zMulMatVec( m2, v1, v2 ); zm::mat::mul( m2, v3 );
+  result = zm::vec::match( v2, v3 );
+  zVecAddMulMatVec( v1, m2, v1, v2 ); zm::vec::copy( v1, v3 ); zm::mat::addMul( v3, m2, v1 );
+  result = result && zm::vec::match( v2, v3 );
+  m4 = zm::mat::allocSqr( 3 ); m5 = zm::mat::allocSqr( 3 );
+  zMatTQuad( m2, v1, m3 ); zm::mat::quadT( m2, v1, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zm::mat::randUniform( m5, -1, 1 );
+  zMulMatMat( m2, m5, m3 ); zm::mat::mul( m2, m5, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zMulMatTMat( m2, m5, m3 ); zm::mat::mulT( m2, m5, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zMulMatMatT( m2, m5, m3 ); zm::mat::mulMatT( m2, m5, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zMulMatMatMatT( m2, m5, m3 ); zm::mat::quad( m2, m5, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zMulMatTMatMat( m2, m5, m3 ); zm::mat::quadT( m2, m5, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zMulMatTVec( m2, v1, v2 ); zm::mat::mulT( m2, v1, v3 );
+  result = result && zm::vec::match( v2, v3 );
+  zMulMatVec( m2, v1, v2 ); zm::mat::mul( m2, v1, v3 );
+  result = result && zm::vec::match( v2, v3 );
+  zMatMul( m2, 2.0, m3 ); zm::mat::mul( m2, 2, m4 );
+  result = result && zm::mat::match( m3, m4 );
+  zAssert( C++::zm::mat (products), result );
+  zm::mat::freeAtOnce( m1, m2, m3, m4, m5 );
+  zm::vec::freeAtOnce( v1, v2, v3 );
+}
+
+void assert_complexvec_mat()
+{
+  zCVec cv1, cv2, cv3;
+  zCMat cm1, cm2, cm3;
+  zComplex z;
+  bool result;
+
+  zComplexCreate( &z, 1, -2 );
+  cv1 = zm::complexvec::alloc( 3 ); cv2 = zm::complexvec::alloc( 3 ); cv3 = zm::complexvec::alloc( 3 );
+  zm::complexvec::randUniform( cv1, -1, -1, 1, 1 );
+  zm::complexvec::randUniform( cv2, -1, -1, 1, 1 );
+  zCVecCat( cv1, &z, cv2, cv3 ); zm::complexvec::cat( cv1, &z, cv2 );
+  result = zm::complexvec::match( cv1, cv3 );
+  zCVecCMul( cv1, &z, cv3 ); zm::complexvec::mul( cv1, &z );
+  result = result && zm::complexvec::match( cv1, cv3 );
+  zAssert( C++::zm::complexvec, result );
+
+  cm1 = zm::complexmat::allocSqr( 3 ); cm2 = zm::complexmat::allocSqr( 3 ); cm3 = zm::complexmat::allocSqr( 3 );
+  zm::complexmat::randUniform( cm1, -1, -1, 1, 1 );
+  zm::complexmat::randUniform( cm2, -1, -1, 1, 1 );
+  zCMatSub( cm1, cm2, cm3 ); zm::complexmat::sub( cm1, cm2 );
+  result = zm::complexmat::match( cm1, cm3 );
+  zCMatCDiv( cm1, &z, cm3 ); zm::complexmat::div( cm1, &z );
+  result = result && zm::complexmat::match( cm1, cm3 );
+  zCMulMatVec( cm1, cv1, cv2 ); zm::complexmat::mul( cm1, cv1, cv3 );
+  result = result && zm::complexvec::match( cv2, cv3 );
+  zAssert( C++::zm::complexmat, result );
+  zm::complexvec::free( cv1 ); zm::complexvec::free( cv2 ); zm::complexvec::free( cv3 );
+  zm::complexmat::free( cm1 ); zm::complexmat::free( cm2 ); zm::complexmat::free( cm3 );
+}
+
 void assert_le_matrix()
 {
   zMat a, inv, l, u;
@@ -150,15 +290,25 @@ void assert_le_matrix()
   inv = zMatAlloc( 3, 3 );
   l = zMatAlloc( 3, 3 ); u = zMatAlloc( 3, 3 );
   index = zIndexCreate( 3 );
-  zm::matrix::inv( a, inv );
+  zm::mat::inv( a, inv );
   zLESolveGauss( a, b, x1 );
   zMulMatVec( inv, b, x2 );
-  result = zVecEqual( x1, x2, zTOL ) && zm::matrix::det( a ) == zMatDet( a );
-  result = result && zm::matrix::decompLU( a, l, u, index ) == 3;
+  result = zVecEqual( x1, x2, zTOL ) && zm::mat::det( a ) == zMatDet( a );
+  zm::mat::mulInv( a, b, x1 );
+  result = result && zVecEqual( x1, x2, zTOL );
+  zm::mat::mulMPInv( a, b, x1 );
+  result = result && zVecEqual( x1, x2, zTOL );
+  zMulInvMatMat( a, inv, l ); zm::mat::mulInv( a, inv, u );
+  result = result && zMatEqual( l, u, zTOL );
+  zMulMatInvMat( inv, a, l ); zm::mat::mulMatInv( inv, a, u );
+  result = result && zMatEqual( l, u, zTOL );
+  zMulMPInvMatMat( a, inv, l ); zm::mat::mulMPInv( a, inv, u );
+  result = result && zMatEqual( l, u, zTOL );
+  result = result && zm::mat::decompLU( a, l, u, index ) == 3;
   eigval = zCVecAlloc( 3 );
   eigbase = zCMatAllocSqr( 3 );
-  result = result && zm::matrix::eig( a, eigval, eigbase, 0 ) && zm::matrix::condNum( a ) == zMatCondNum( a );
-  zAssert( C++::zm::matrix, result );
+  result = result && zm::mat::eig( a, eigval, eigbase, 0 ) && zm::mat::condNum( a ) == zMatCondNum( a );
+  zAssert( C++::zm::mat, result );
   zMatFreeAtOnce( 4, a, inv, l, u );
   zVecFreeAtOnce( 5, b, x1, x2, wn, we );
   zIndexFree( index );
@@ -245,6 +395,9 @@ int main()
   assert_savgol();
   assert_fft();
   assert_expansion();
+  assert_vec();
+  assert_mat();
+  assert_complexvec_mat();
   assert_le_matrix();
   assert_nle_opt();
   assert_pex();

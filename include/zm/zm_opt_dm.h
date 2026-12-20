@@ -319,6 +319,7 @@ __ZM_EXPORT int zOptDMSolve(zOptDM *opt, zVec var, void *util, double tol, int i
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ methods */
 inline zOptDM::zOptDM(){ zOptDMInit( this ); }
 inline zOptDM::zOptDM(int dim, double (* evalfp)(const zVec,void*), zVec (* gradfp)(const zVec,zVec,void*), zMat (* hessfp)(const zVec,zMat,void*)) : zOptDM(){
   if( dim < 1 ) throw std::invalid_argument( "zOptDM: invalid dimension" );

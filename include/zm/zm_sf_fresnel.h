@@ -50,6 +50,7 @@ __ZM_EXPORT bool zFresnelIntgGen(double x, double f0, double f1, double f2, doub
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace sf {
 inline bool fresnelIntgPI_2(double x, double *s, double *c){ return zFresnelIntgPI_2( x, s, c ); }
 inline bool fresnelIntg(double x, double f, double *s, double *c){ return zFresnelIntgScale( x, f, s, c ); }

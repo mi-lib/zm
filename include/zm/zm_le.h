@@ -198,6 +198,7 @@ __ZM_EXPORT zVec zLESolveGaussSeidel(const zMat a, const zVec b, zVec ans);
 __END_DECLS
 
 #ifdef __cplusplus
+/* C++ aliases */
 namespace zm { namespace le {
 inline void matColBalancingDST(zMat m, zVec s){ zMatColBalancingDST( m, s ); }
 inline void matVecRowBalancingDST(zMat m, zVec v){ zMatVecRowBalancingDST( m, v ); }
