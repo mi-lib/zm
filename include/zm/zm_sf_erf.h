@@ -44,4 +44,12 @@ __ZM_EXPORT double zErfN(double x, int n);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace sf {
+inline double erf(double x, int n){ return zErfN( x, n ); }
+inline double erf(double x){ return zErf( x ); }
+inline double cdf(double x){ return zCDF( x ); }
+} } /* namespace zm::sf */
+#endif /* __cplusplus */
+
 #endif /* __ZM_SF_ERF_H__ */

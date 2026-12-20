@@ -71,91 +71,21 @@ __ZM_EXPORT double zChi2Distrib(double x, int k);
  */
 __ZM_EXPORT double zChi2CumDistrib(double x, int k);
 
-/* basic statistics computation */
-
-/*! \brief the maximum value in data.
- *
- * zDataMax() finds the maximum element of data \a data.
- * \a size is the size of \a data.
- * The index of the maximum element is stored where \a im points, unless it is the null pointer.
- * \retval the maximum value of \a data.
- */
-__ZM_EXPORT double zDataMax(const double *data, int size, int *im);
-
-/*! \brief the minimum value in data.
- *
- * zDataMin() finds the minimum element of data \a data.
- * \a size is the size of \a data.
- * The index of the minimum element is stored where \a im points, unless it is the null pointer.
- */
-__ZM_EXPORT double zDataMin(const double *data, int size, int *im);
-
-/*! \brief minimum and maximum elements of data.
- *
- * zDataMinMax() finds the minimum and maximum elements of data \a data.
- * \a size is the size of the array \a data.
- * The minimum and maximum values are stored where \a min and \a max point, respectively, unless
- * they are the null pointers.
- * The indices of the minimum and maximum elements are stored where \a imin and \a imax point,
- * respectively, unless they are the null pointers.
- * \return
- * zDataMinMax() does not return any values.
- */
-__ZM_EXPORT void zDataMinMax(const double *data, int size, double *min, int *imin, double *max, int *imax);
-
-/*! \brief the maximum absolute value in data.
- *
- * zDataAbsMax() finds the maximum absolute element of data \a data.
- * \a size is the size of \a data.
- * The index of the maximum element is stored where \a im points, unless it is the null pointer.
- */
-__ZM_EXPORT double zDataAbsMax(const double *data, int size, int *im);
-
-/*! \brief the minimum absolute value in data.
- *
- * zDataAbsMax() finds the minimum absolute element of data \a data.
- * \a size is the size of \a data.
- * The index of the minimum element is stored where \a im points, unless it is the null pointer.
- */
-__ZM_EXPORT double zDataAbsMin(const double *data, int size, int *im);
-
-/*! \brief the summation of data.
- *
- * \a size is the size of data.
- */
-__ZM_EXPORT double zDataSum(const double *data, int size);
-
-/*! \brief the mean of data.
- *
- * \a size is the size of data.
- */
-__ZM_EXPORT double zDataMean(const double *data, int size);
-
-/*! \brief the variance of data.
- *
- * \a size is the size of data.
- */
-__ZM_EXPORT double zDataVar(const double *data, int size);
-
-/*! \brief the standard deviation of data.
- *
- * \a size is the size of data.
- */
-__ZM_EXPORT double zDataStandardDeviation(const double *data, int size);
-
-/*! \brief check if a value is included in data.
- *
- * zDataIsIncluded() checks if a value \a val is included in
- * a data set \a data. \a size is the size of the data.
- * \a tol is the tolerance to regard two values as the same.
- * \sa zIsEqual
- */
-__ZM_EXPORT bool zDataIsIncluded(const double *data, int size, double val, double tol);
-
 /*! \} */
 
 #include <zm/zm_stat_histogram.h>
 
 __END_DECLS
+
+#ifdef __cplusplus
+namespace zm { namespace statistics {
+inline double normalDistrib(double x, double mu, double sigma){ return zNormalDistrib( x, mu, sigma ); }
+inline double normalCumDistrib(double x, double mu, double sigma){ return zNormalCumDistrib( x, mu, sigma ); }
+inline double poissonDistrib(int x, double lambda){ return zPoissonDistrib( x, lambda ); }
+inline double binDistrib(int x, int n, double p){ return zBinDistrib( x, n, p ); }
+inline double chi2Distrib(double x, int k){ return zChi2Distrib( x, k ); }
+inline double chi2CumDistrib(double x, int k){ return zChi2CumDistrib( x, k ); }
+} } /* namespace zm::statistics */
+#endif /* __cplusplus */
 
 #endif /* __ZM_STAT_H__ */

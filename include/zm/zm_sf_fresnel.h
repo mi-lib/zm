@@ -49,4 +49,13 @@ __ZM_EXPORT bool zFresnelIntgGen(double x, double f0, double f1, double f2, doub
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace sf {
+inline bool fresnelIntgPI_2(double x, double *s, double *c){ return zFresnelIntgPI_2( x, s, c ); }
+inline bool fresnelIntg(double x, double f, double *s, double *c){ return zFresnelIntgScale( x, f, s, c ); }
+inline bool fresnelIntg(double x, double *s, double *c){ return zFresnelIntg( x, s, c ); }
+inline bool fresnelIntg(double x, double f0, double f1, double f2, double *s, double *c){ return zFresnelIntgGen( x, f0, f1, f2, s, c ); }
+} } /* namespace zm::sf */
+#endif /* __cplusplus */
+
 #endif /* __ZM_SF_FRESNEL_H__ */

@@ -160,13 +160,13 @@ double zPexIPVal(const zPexIP *pc, double t)
 /* velocity of a polynomial function. */
 double zPexIPVel(const zPexIP *pc, double t)
 {
-  return zPexDifVal( pc->c, 1, t/zPexIPTerm(pc) ) / zPexIPTerm(pc);
+  return zPexDiffVal( pc->c, 1, t/zPexIPTerm(pc) ) / zPexIPTerm(pc);
 }
 
 /* acceleration of a polynomial function. */
 double zPexIPAcc(const zPexIP *pc, double t)
 {
-  return zPexDifVal( pc->c, 2, t/zPexIPTerm(pc) ) / zSqr( zPexIPTerm(pc) );
+  return zPexDiffVal( pc->c, 2, t/zPexIPTerm(pc) ) / zSqr( zPexIPTerm(pc) );
 }
 
 /* print expression of a polynomial function. */

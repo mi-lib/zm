@@ -7,6 +7,7 @@
  */
 
 #include <zm/zm_stat.h>
+#include <zm/zm_data.h>
 
 /* initialize a histogram. */
 zHistogram *zHistogramInit(zHistogram *histogram)

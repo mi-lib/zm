@@ -1,6 +1,6 @@
 #include <zm/zm_graph.h>
 #include <zm/zm_rrt.h>
-#include <zm/zm_gng.h>
+#include <zm/zm_graph_gng.h>
 
 struct node_data_t{ double x, y; };
 struct edge_data_t{ double cost; };

@@ -237,39 +237,33 @@ __ZM_EXPORT zVec zLESolveSRAux(const zMat a, const zVec b, const zVec wn, const 
 __ZM_EXPORT zVec zLESolveSRRefDST(zMat a, zVec b, zVec wn, zVec we, zVec ref, zVec ans, zLEWorkspace *workspace);
 __ZM_EXPORT zVec zLESolveSRRef(const zMat a, const zVec b, const zVec wn, const zVec we, const zVec ref, zVec ans);
 
-/*! \brief Moore-Penrose inverse matrix.
- *
- * zMatMPInv() calculates the Moore-Penrose inverse (MP-inverse) matrix of an arbitrary matrix \a m.
- * The result is put into \a mp. Suppose a matrix B is the MP-inverse matrix of a matrix A. The
- * following relations are satisfied.
- *   A B A = A
- *   B A B = B
- *   ( A B )^T = A B
- *   ( B A )^T = B A
- * It is computed with the LQ decomposition \a m = L Q (see zMatDecompLQReorth()) as \a mp = Q^T L#, where
- * L# is the MP-inverse matrix of the column-full-rank matrix L, which is found by forward substitution
- * if L is square, or with the QR decomposition of L based on Householder's method otherwise. The rank
- * is detected in the LQ decomposition, and the directions regarded as degenerated are discarded.
- *
- * zMatMPInvNull() calculates the MP-inverse matrix \a mp of \a m, and simultaneously the null-space
- * projector \a mn = \a mp \a m - I, where I is the identity matrix.
- *
- * zMulMPInvMatMat() multiplies the MP-inverse matrix of \a m1 by \a m2 from the left side without
- * forming the MP-inverse matrix explicitly, and puts the result into \a m. \a m2 and \a m can be the
- * same matrix.
- *
- * zMatMPInvPenrose() calculates the MP-inverse matrix \a mp of \a m based on Penrose's iterative method.
- * \return
- * zMatMPInv(), zMatMPInvNull() and zMatMPInvPenrose() return the rank of \a m. zMatMPInv() and
- * zMatMPInvNull() return -1 if the sizes of the matrices do not match or they fail to allocate
- * internal workspace.
- * zMulMPInvMatMat() returns a pointer \a m if it succeeds, or the null pointer otherwise.
- */
-__ZM_EXPORT int zMatMPInv(const zMat m, zMat mp);
-__ZM_EXPORT int zMatMPInvNull(const zMat m, zMat mp, zMat mn);
-__ZM_EXPORT zMat zMulMPInvMatMat(const zMat m1, const zMat m2, zMat m);
-__ZM_EXPORT int zMatMPInvPenrose(const zMat m, zMat mp);
-
 __END_DECLS
+
+#ifdef __cplusplus
+namespace zm { namespace le {
+inline zVec solveNormMinDST(zMat a, zVec b, zVec w, zVec ans, zLEWorkspace *workspace){ return zLESolveNormMinDST( a, b, w, ans, workspace ); }
+inline zVec solveNormMin(const zMat a, const zVec b, const zVec w, zVec ans){ return zLESolveNormMin( a, b, w, ans ); }
+inline zVec solveErrorMinDST(zMat a, zVec b, zVec w, zVec ans, zLEWorkspace *workspace){ return zLESolveErrorMinDST( a, b, w, ans, workspace ); }
+inline zVec solveErrorMin(const zMat a, const zVec b, const zVec w, zVec ans){ return zLESolveErrorMin( a, b, w, ans ); }
+inline zVec solveRefNormMinDST(zMat a, zVec b, zVec w, zVec ref, zVec ans, zLEWorkspace *workspace){ return zLESolveRefNormMinDST( a, b, w, ref, ans, workspace ); }
+inline zVec solveRefNormMin(const zMat a, const zVec b, const zVec w, const zVec ref, zVec ans){ return zLESolveRefNormMin( a, b, w, ref, ans ); }
+inline zVec solveMP_LQ_DST(zLEWorkspace *workspace, const zVec we, const zVec wn, int rank, zVec ans){ return zLESolveMP_LQ_DST( workspace, we, wn, rank, ans ); }
+inline zVec solveMP_LU_DST(zLEWorkspace *workspace, const zVec we, const zVec wn, int rank, zVec ans){ return zLESolveMP_LU_DST( workspace, we, wn, rank, ans ); }
+inline zVec solveMPNullDST(zLEWorkspace *workspace, const zVec we, const zVec wn, int rank, zVec ans, zMat mn){ return zLESolveMPNullDST( workspace, we, wn, rank, ans, mn ); }
+inline zVec solveMP_LQ(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans){ return zLESolveMP_LQ( a, b, wn, we, ans ); }
+inline zVec solveMP_LU(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans){ return zLESolveMP_LU( a, b, wn, we, ans ); }
+inline zVec solveMP_SVD(const zMat a, const zVec b, zVec ans){ return zLESolveMP_SVD( a, b, ans ); }
+inline zVec solveMPNull(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans, zMat mn){ return zLESolveMPNull( a, b, wn, we, ans, mn ); }
+inline zVec solveMPAux(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans, const zVec aux){ return zLESolveMPAux( a, b, wn, we, ans, aux ); }
+inline zVec solveSRDST(zMat a, zVec b, zVec wn, zVec we, double bias, zVec ans, zLEWorkspace *workspace){ return zLESolveSRBiasDST( a, b, wn, we, bias, ans, workspace ); }
+inline zVec solveSR(const zMat a, const zVec b, const zVec wn, const zVec we, double bias, zVec ans){ return zLESolveSRBias( a, b, wn, we, bias, ans ); }
+inline zVec solveSRAuxDST(zMat a, zVec b, zVec wn, zVec we, zVec ans, zVec aux, zLEWorkspace *Workspace, zVec bb){ return zLESolveSRAuxDST( a, b, wn, we, ans, aux, Workspace, bb ); }
+inline zVec solveSRAux(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans, const zVec aux){ return zLESolveSRAux( a, b, wn, we, ans, aux ); }
+inline zVec solveSRRefDST(zMat a, zVec b, zVec wn, zVec we, zVec ref, zVec ans, zLEWorkspace *workspace){ return zLESolveSRRefDST( a, b, wn, we, ref, ans, workspace ); }
+inline zVec solveSRRef(const zMat a, const zVec b, const zVec wn, const zVec we, const zVec ref, zVec ans){ return zLESolveSRRef( a, b, wn, we, ref, ans ); }
+inline zVec solveSRDST(zMat a, zVec b, zVec wn, zVec we, zVec ans, zLEWorkspace *workspace){ return zLESolveSRDST( a, b, wn, we, ans, workspace ); }
+inline zVec solveSR(const zMat a, const zVec b, const zVec wn, const zVec we, zVec ans){ return zLESolveSR( a, b, wn, we, ans ); }
+} } /* namespace zm::le */
+#endif /* __cplusplus */
 
 #endif /* __ZM_LE_GEN_H__ */

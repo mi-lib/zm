@@ -85,4 +85,21 @@ __ZM_EXPORT double zBesselK(int n, double x);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace sf {
+inline double besselJ0(double x){ return zBesselJ0( x ); }
+inline double besselJ1(double x){ return zBesselJ1( x ); }
+inline double besselJ(int n, double x){ return zBesselJ( n, x ); }
+inline double besselY0(double x){ return zBesselY0( x ); }
+inline double besselY1(double x){ return zBesselY1( x ); }
+inline double besselY(int n, double x){ return zBesselY( n, x ); }
+inline double besselI0(double x){ return zBesselI0( x ); }
+inline double besselI1(double x){ return zBesselI1( x ); }
+inline double besselI(int n, double x){ return zBesselI( n, x ); }
+inline double besselK0(double x){ return zBesselK0( x ); }
+inline double besselK1(double x){ return zBesselK1( x ); }
+inline double besselK(int n, double x){ return zBesselK( n, x ); }
+} } /* namespace zm::sf */
+#endif /* __cplusplus */
+
 #endif /* __ZM_SF_BESSEL_H__ */

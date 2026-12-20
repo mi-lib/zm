@@ -189,11 +189,11 @@ void assert_pex_dif_const(void)
   bool result;
 
   p = zPexCreateList( 0, 3.0 );
-  q = zPexDif( p );
+  q = zPexDiff( p );
   result = q && zPexDim(q) == 0 && zPexCoeff(q,0) == 0;
   zPexFree( p );
   zPexFree( q );
-  zAssert( zPexDif (constant), result );
+  zAssert( zPexDiff (constant), result );
 }
 
 void assert_pex_expr_zero(void)

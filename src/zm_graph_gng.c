@@ -1,10 +1,10 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_gng: Growing Neural Gas.
+ * zm_graph_gng: Growing Neural Gas.
  */
 
-#include <zm/zm_gng.h>
+#include <zm/zm_graph_gng.h>
 
 /* destructor of unit data */
 static void _zGNGUnitDestroy(zGraphNode *unit)

@@ -1,13 +1,13 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  */
-/*! \file zm_gng.h
+/*! \file zm_graph_gng.h
  * \brief Growing Neural Gas.
  * \author Zhidao
  */
 
-#ifndef __ZM_GNG_H__
-#define __ZM_GNG_H__
+#ifndef __ZM_GRAPH_GNG_H__
+#define __ZM_GRAPH_GNG_H__
 
 #include <zm/zm_vec.h>
 
@@ -159,4 +159,4 @@ inline void zGNG::fprint(FILE *fp) const { zGNGFPrint( fp, this ); }
 inline void zGNG::fwrite(FILE *fp) const { zGNGFWrite( fp, this ); }
 #endif /* __cplusplus */
 
-#endif /* __ZM_GNG_H__ */
+#endif /* __ZM_GRAPH_GNG_H__ */

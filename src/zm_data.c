@@ -5,7 +5,141 @@
  */
 
 #include <zm/zm_data.h>
-#include <zm/zm_ip.h>
+
+/* basic statistics computation */
+
+/* maximum component of data. */
+double zDataMax(const double *data, int size, int *im)
+{
+  int i, __im;
+  double max;
+
+  if( !im ) im = &__im;
+  for( *im=0, max=data[0], i=1; i<size; i++ )
+    if( data[i] > max ){
+      max = data[i];
+      *im = i;
+    }
+  return max;
+}
+
+/* minimum component of data. */
+double zDataMin(const double *data, int size, int *im)
+{
+  int i, __im;
+  double min;
+
+  if( !im ) im = &__im;
+  for( *im=0, min=data[0], i=1; i<size; i++ )
+    if( data[i] < min ){
+      min = data[i];
+      *im = i;
+    }
+  return min;
+}
+
+/* minimum and maximum elements of data. */
+void zDataMinMax(const double *data, int size, double *min, int *imin, double *max, int *imax)
+{
+  double __min, __max;
+  int __imin, __imax;
+  int i;
+
+  if( !min ) min = &__min;
+  if( !max ) max = &__max;
+  if( !imin ) imin = &__imin;
+  if( !imax ) imax = &__imax;
+  *min = *max = data[( *imin = *imax = 0 )];
+  for( i=0; i<size; i++ ){
+    if( data[i] < *min ){
+      *imin = i;
+      *min = data[i];
+    }
+    if( data[i] > *max ){
+      *imax = i;
+      *max = data[i];
+    }
+  }
+}
+
+/* maximum absolute component of data. */
+double zDataAbsMax(const double *data, int size, int *im)
+{
+  int i, __im;
+  double val, max;
+
+  if( !im ) im = &__im;
+  for( *im=0, max=fabs( data[0] ), i=1; i<size; i++ )
+    if( ( val = fabs( data[i] ) ) > max ){
+      max = val;
+      *im = i;
+    }
+  return max;
+}
+
+/* minimum absolute component of data. */
+double zDataAbsMin(const double *data, int size, int *im)
+{
+  int i, __im;
+  double val, min;
+
+  if( !im ) im = &__im;
+  for( *im=0, min=fabs( data[0] ), i=1; i<size; i++ )
+    if( ( val = fabs( data[i] ) ) < min ){
+      min = val;
+      *im = i;
+    }
+  return min;
+}
+
+/* sum up all values of data. */
+double zDataSum(const double *data, int size)
+{
+  double s=0, s_prev=0, q=0, r;
+  int i;
+
+  for( i=0; i<size; i++ ){
+    s = s_prev + data[i];
+    r = s - s_prev;
+    q += data[i] - r;
+    s_prev = s;
+  }
+  return _zIsFinite( s ) ? s + q : s; /* q is not-a-number if s overflows */
+}
+
+/* mean of all values of data. */
+double zDataMean(const double *data, int size)
+{
+  return zDataSum( data, size ) / size;
+}
+
+/* calculate the variance of data. */
+double zDataVar(const double *data, int size)
+{
+  int i;
+  double mean, result;
+
+  mean = zDataMean( data, size );
+  for( result=0, i=0; i<size; i++ )
+    result += zSqr( data[i] - mean );
+  return result / size;
+}
+
+/* calculate the standard deviation of data. */
+double zDataStandardDeviation(const double *data, int size)
+{
+  return sqrt( zDataVar( data, size ) );
+}
+
+/* check if a value is a member of data. */
+bool zDataIsIncluded(const double *data, int size, double val, double tol)
+{
+  int i;
+
+  for( i=0; i<size; i++ )
+    if( zEqual( data[i], val, tol ) ) return true;
+  return false;
+}
 
 /* check if the specified point is a peak. */
 static bool _zDataIsPeak(double src[], int size, int i)
@@ -127,77 +261,4 @@ double zDataMedian(double data[], int size)
   m1 = zDataSelect( data, size, size/2 - 1 );
   m2 = zDataSelect( data, size, size/2 );
   return 0.5 * ( m1 + m2 );
-}
-
-/* internal function for smoothing a data sequence based on Savitzky-Golay's method.
- * The window of w samples is centered at each sample except at the both ends of the sequence,
- * where the first and the last windows are used. */
-static bool _zDataSmoothSG(double src[], int size, int w, int dim, double dest[], double (*pexip_func)(const zPexIP*,double))
-{
-  zPexIP pc;
-  zVec ts; /* timestamp */
-  zVecStruct window;
-  int wh, i;
-  bool result = false;
-
-  if( w < 1 || w > size ){
-    ZRUNERROR( ZM_ERR_DATA_INVALID_WINDOW, w, size );
-    return false;
-  }
-  zPexIPInit( &pc );
-  if( !( ts = zVecAlloc( w ) ) ) return false;
-  for( i=0; i<w; i++ ) zVecElemNC(ts,i) = i;
-  zVecAssignArray( &window, w, src );
-  if( !zPexIPCreateLSM( &pc, w-1, dim, ts, &window ) ) goto TERMINATE;
-  wh = w / 2;
-  for( i=0; i<wh; i++ ) dest[i] = pexip_func(&pc,i);
-  for( ; i<=size-w+wh; i++ ){ /* the window starts from i-wh */
-    if( i > wh ){
-      zVecBufNC(&window)++;
-      zPexIPFree( &pc );
-      if( !zPexIPCreateLSM( &pc, w-1, dim, ts, &window ) ) goto TERMINATE;
-    }
-    dest[i] = pexip_func(&pc,wh);
-  }
-  for( ; i<size; i++ ) dest[i] = pexip_func(&pc,i-size+w); /* the last window starts from size-w */
-  result = true;
-
- TERMINATE:
-  zVecFree( ts );
-  zPexIPFree( &pc );
-  return result;
-}
-
-/* smooth a data sequence based on Savitzky-Golay's method */
-bool zDataSmoothSG(double src[], int size, int w, int dim, double dest[])
-{
-  return _zDataSmoothSG( src, size, w, dim, dest, zPexIPVal );
-}
-
-/* smooth a data sequence based on Savitzky-Golay's method */
-bool zDataSmoothVelSG(double src[], int size, int w, int dim, double dest[])
-{
-  return _zDataSmoothSG( src, size, w, dim, dest, zPexIPVel );
-}
-
-/* pick up peaks of a smoothed data sequence based on Savitzky-Golay's method. */
-zIndex zDataPeakSG(double src[], int size, int w, int dim)
-{
-  zIndex peakidx = NULL;
-  zIntList list;
-  double *g;
-  int i;
-
-  zListInit( &list );
-  if( !( g = zAlloc( double, size ) ) ) return NULL;
-  if( !zDataSmoothVelSG( src, size, w, dim, g ) ) goto TERMINATE;
-  size--;
-  for( i=1; i<size; i++ )
-    if( g[i-1] > 0 && g[i] < 0 )
-      if( !zIntListAdd( &list, i ) ) goto TERMINATE;
-  peakidx = zIndexCreateFromList( &list );
- TERMINATE:
-  free( g );
-  zListDestroy( zIntListCell, &list );
-  return peakidx;
 }

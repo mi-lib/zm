@@ -42,4 +42,13 @@ __ZM_EXPORT zVec zRANSACSaveInlierAuto(zVec q, zVecList *sample, zVec (* fit_fp)
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace mva {
+inline zVec ransac(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th){ return zRANSAC( q, sample, fit_fp, error_fp, util, ns, nt, th ); }
+inline zVec ransac(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th, zVecList *inlier){ return zRANSACSaveInlier( q, sample, fit_fp, error_fp, util, ns, nt, th, inlier ); }
+inline zVec ransacAuto(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, double rate, double nl){ return zRANSACAuto( q, sample, fit_fp, error_fp, util, rate, nl ); }
+inline zVec ransacAuto(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, double rate, double nl, zVecList *inlier){ return zRANSACSaveInlierAuto( q, sample, fit_fp, error_fp, util, rate, nl, inlier ); }
+} } /* namespace zm::mva */
+#endif /* __cplusplus */
+
 #endif /* __ZM_MVA_RANSAC_H__ */

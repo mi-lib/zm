@@ -165,4 +165,16 @@ __ZM_EXPORT zMat (* zRiccatiSolve)(const zMat a, const zMat g, const zMat q, dou
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace matrix {
+inline zMat lyapunovSolveKronecker(const zMat a, const zMat b, zMat ans){ return zLyapunovSolveKronecker( a, b, ans ); }
+inline zMat lyapunovSolveBS(const zMat a, const zMat b, zMat ans){ return zLyapunovSolveBS( a, b, ans ); }
+inline zMat lyapunovSolve(const zMat a, const zMat b, zMat ans){ return zLyapunovSolve( a, b, ans ); }
+inline double riccatiResidual(const zMat a, const zMat g, const zMat q, const zMat p, zMat res){ return zRiccatiResidual( a, g, q, p, res ); }
+inline zMat riccatiSolveKleinman(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p){ return zRiccatiSolveKleinman( a, g, q, tol, iter, p ); }
+inline zMat riccatiSolveAP(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p){ return zRiccatiSolveAP( a, g, q, tol, iter, p ); }
+inline zMat riccatiSolve(const zMat a, const zMat g, const zMat q, double tol, int iter, zMat p){ return zRiccatiSolve( a, g, q, tol, iter, p ); }
+} } /* namespace zm::matrix */
+#endif /* __cplusplus */
+
 #endif /* __ZM_MAT_EQ_H__ */

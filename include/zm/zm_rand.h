@@ -83,4 +83,26 @@ __ZM_EXPORT int zRandGeo(zRandMT *mt, double p);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace rnd {
+inline double gamma(zRandMT *mt, double a){ return zRandGamma( mt, a ); }
+inline double chiSqr(zRandMT *mt, double nu){ return zRandChiSqr( mt, nu ); }
+inline double beta(zRandMT *mt, double a, double b){ return zRandBeta( mt, a, b ); }
+inline double fd(zRandMT *mt, double a, double b){ return zRandFD( mt, a, b ); }
+inline double nd(zRandMT *mt){ return zRandND0( mt ); }
+inline double nd(zRandMT *mt, double mu, double sigma){ return zRandND( mt, mu, sigma ); }
+inline double t(zRandMT *mt, double n){ return zRandT( mt, n ); }
+inline double exp(zRandMT *mt){ return zRandExp( mt ); }
+inline double log(zRandMT *mt){ return zRandLog( mt ); }
+inline double power(zRandMT *mt, double n){ return zRandPower( mt, n ); }
+inline double tri(zRandMT *mt){ return zRandTri( mt ); }
+inline double cauchy(zRandMT *mt){ return zRandCauchy( mt ); }
+inline double weibull(zRandMT *mt, double alpha){ return zRandWeibull( mt, alpha ); }
+inline int binom(zRandMT *mt, int n, double p){ return zRandBinom( mt, n, p ); }
+inline void binom2(zRandMT *mt, double r, double *x, double *y){ zRandBinom2( mt, r, x, y ); }
+inline int poisson(zRandMT *mt, double lambda){ return zRandPoisson( mt, lambda ); }
+inline int geo(zRandMT *mt, double p){ return zRandGeo( mt, p ); }
+} } /* namespace zm::rnd */
+#endif /* __cplusplus */
+
 #endif /* __ZM_RAND_H__ */

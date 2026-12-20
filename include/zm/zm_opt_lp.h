@@ -150,4 +150,14 @@ __ZM_EXPORT bool zLPSolvePDIP_PC(const zMat a, const zVec b, const zVec c, zVec 
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace opt {
+inline bool lpIneq2Std(const zMat a, const zVec c, const zVec x, zMat *as, zVec *cs, zVec *xs){ return zLPIneq2Std( a, c, x, as, cs, xs ); }
+inline bool lpUnb2Std(const zMat a, const zVec c, const zVec x, zMat *as, zVec *cs, zVec *xs){ return zLPUnb2Std( a, c, x, as, cs, xs ); }
+inline bool lpSolveSimplex(const zMat a, const zVec b, const zVec c, zVec ans, double *cost){ return zLPSolveSimplex( a, b, c, ans, cost ); }
+inline bool lpFeasibleBase(const zMat a, const zVec b, zVec base){ return zLPFeasibleBase( a, b, base ); }
+inline bool lpSolvePDIP_PC(const zMat a, const zVec b, const zVec c, zVec x, double *cost){ return zLPSolvePDIP_PC( a, b, c, x, cost ); }
+} } /* namespace zm::opt */
+#endif /* __cplusplus */
+
 #endif /* __ZM_OPT_LP_H__ */

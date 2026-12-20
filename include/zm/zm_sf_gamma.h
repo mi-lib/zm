@@ -55,4 +55,12 @@ __ZM_EXPORT double zBeta(double z, double w);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace sf {
+inline double gamma(double x){ return zGamma( x ); }
+inline double lnGamma(double x){ return zLnGamma( x ); }
+inline double beta(double z, double w){ return zBeta( z, w ); }
+} } /* namespace zm::sf */
+#endif /* __cplusplus */
+
 #endif /* __ZM_SF_GAMMA_H__ */

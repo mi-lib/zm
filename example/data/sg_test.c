@@ -1,4 +1,5 @@
 #include <zm/zm_data.h>
+#include <zm/zm_savgol.h>
 #include <zm/zm_fourier.h>
 
 #define XMAX 1.0
@@ -27,7 +28,7 @@ int main(int argc, char *argv[])
     smooth[i+DIV] = 0;
   }
 
-  zDataSmoothSG( sample, SAMPLE_N, 15, 3, smooth );
+  zSavGol( sample, SAMPLE_N, 15, 3, smooth );
   for( i=0; i<SAMPLE_N; i++ ){
     printf( "%.10f %.10f\n", sample[i], smooth[i] );
   }

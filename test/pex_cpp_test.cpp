@@ -87,7 +87,7 @@ void assert_method()
   zPex pq, pr, pc;
   zVec factor;
   zComplex z{ 0.5, 1 }, c, cc;
-  double array[] = { 1, -3, 3, -1 }, c_dif[] = { -3, 6, -3 }, c_intg[] = { 0, 1, -1.5, 1, -0.25 }, c_mod[] = { 0, 0, 0, -1 };
+  double array[] = { 1, -3, 3, -1 }, c_diff[] = { -3, 6, -3 }, c_intg[] = { 0, 1, -1.5, 1, -0.25 }, c_mod[] = { 0, 0, 0, -1 };
   bool result;
   FILE *fp;
   char buf[BUFSIZ];
@@ -115,15 +115,15 @@ void assert_method()
   double c_cexp[] = { 2, -2, 1 };
   result = result && pex_check_free( pc, 2, c_cexp );
   zCVecFree( cfactor );
-  result = result && pex_check_free( p.dif(), 2, c_dif ) && pex_check_free( p.intg(), 4, c_intg );
-  result = result && zIsTiny( p.val( 2 ) + 1 ) && zIsTiny( p.difVal( 1, 2 ) + 3 ) && zIsTiny( p.difVal( 3, 2 ) + 6 );
+  result = result && pex_check_free( p.diff(), 2, c_diff ) && pex_check_free( p.intg(), 4, c_intg );
+  result = result && zIsTiny( p.val( 2 ) + 1 ) && zIsTiny( p.diffVal( 1, 2 ) + 3 ) && zIsTiny( p.diffVal( 3, 2 ) + 6 );
   c = p.val( z );
   zComplexSub( &z, zComplexCreate( &cc, 1, 0 ), &cc ); /* z - 1 */
   zComplexCMul( &cc, &cc, &z );
   zComplexCMul( &z, &cc, &z );
   result = result && zIsTiny( c.re + z.re ) && zIsTiny( c.im + z.im );
   result = result && p.modulo( -1, &g ) == &g && pex_check( g, 3, c_mod ); /* -(x-1)^3 */
-  zAssert( C++::zPexStruct (zm::pex::expand + dif + intg + val + modulo), result );
+  zAssert( C++::zPexStruct (zm::pex::expand + diff + intg + val + modulo), result );
   f = zPexStruct( 1 );
   f.setCoeffList( -1.0, 1.0 ); /* x - 1 */
   result = p.div( &f, &pq, &pr ) && pex_check( *pq * f + *pr, 3, array ) && zPexDim(pr) == 0 && zIsTiny( zPexCoeff(pr,0) );

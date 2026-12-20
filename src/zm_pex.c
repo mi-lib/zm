@@ -273,7 +273,7 @@ zPex zPexModulo(const zPex p1, double a, zPex p2)
 }
 
 /* differentiate a polynomial expression. */
-zPex zPexDif(const zPex p)
+zPex zPexDiff(const zPex p)
 {
   int i, dim;
   zPex q;
@@ -325,7 +325,7 @@ zComplex *zPexCVal(const zPex p, const zComplex *arg, zComplex *c)
 }
 
 /* evaluate the differential value of a polynomial expression. */
-double zPexDifVal(const zPex p, int dim, double arg)
+double zPexDiffVal(const zPex p, int dim, double arg)
 {
   int i;
   double c, result;

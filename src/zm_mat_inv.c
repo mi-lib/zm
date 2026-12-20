@@ -1,7 +1,7 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_le_minv - linear equation: determinant and inverse matrix.
+ * zm_mat_inv - determinant, inverse matrix and Moore-Penrose inverse matrix.
  */
 
 #include <zm/zm_le.h>
@@ -382,4 +382,184 @@ zMat zMatInvHotelling(const zMat m, zMat im, double tol, int iter)
   zMatFree( im2 );
   zMatFree( tmp );
   return im;
+}
+
+/* Moore-Penrose inverse matrix */
+
+/* The MP-inverse matrix of m is found with the LQ decomposition m = L Q by zMatDecompLQReorth(), where L
+ * is column-full-rank and Q has orthonormal rows, as m# = Q^T L#. If L is square, L# = L^-1 is found by forward substitution.
+ * Otherwise, L# = ( L^T L )^-1 L^T is found with the QR decomposition L = H^T ( R^T O )^T, which is
+ * obtained by the Householder LQ decomposition of L^T, as L# b = R^-1 ( H b )_upper. The normal matrix
+ * L^T L, which squares the condition number, is not formed. The rank is detected only in the LQ
+ * decomposition of m, and is not checked again in the QR decomposition of L. */
+
+/* y = L# b for the left factor L of the LQ decomposition with the row index, where b is regarded as the
+ * identity matrix if it is the null pointer. h, d and v are workspace used only for a non-square L. */
+static bool _zMulMPInvLMat(const zMat l, const zIndex index, const zMat b, zMat h, double d[], double v[], zMat y)
+{
+  int i, j, k, p, r, rank, n;
+  double e;
+
+  r = zMatRowSizeNC(l);
+  rank = zMatColSizeNC(l);
+  n = zMatColSizeNC(y);
+  if( rank == r ){ /* forward substitution, where the rows of l permuted by index form a lower triangular matrix */
+    for( j=0; j<n; j++ )
+      for( i=0; i<r; i++ ){
+        p = zIndexElemNC(index,i);
+        e = b ? zMatElemNC(b,p,j) : ( p == j ? 1 : 0 );
+        for( k=0; k<i; k++ ) e -= zMatElemNC(l,p,k) * zMatElemNC(y,k,j);
+        zMatSetElemNC( y, i, j, e / zMatElemNC(l,p,i) );
+      }
+    return true;
+  }
+  zMatTNC( l, h );
+  if( !_zMatHouseholderLQ( h, d, false ) ) return false;
+  for( j=0; j<n; j++ ){
+    for( i=0; i<r; i++ )
+      v[i] = b ? zMatElemNC(b,i,j) : ( i == j ? 1 : 0 );
+    _zMatHouseholderApply( h, d, v, true );
+    for( i=rank-1; i>=0; i-- ){ /* R y_j = ( H b_j )_upper, where R^T is stored in the lower part of h */
+      e = v[i];
+      for( k=i+1; k<rank; k++ ) e -= zMatElemNC(h,k,i) * zMatElemNC(y,k,j);
+      zMatSetElemNC( y, i, j, e / d[i] );
+    }
+  }
+  return true;
+}
+
+/* x = m# b, where b is regarded as the identity matrix if it is the null pointer. if mn is not the null
+ * pointer, the null-space projector mn = m# m - I is also found. b and x can be the same matrix.
+ * it returns the rank of m, or -1 if it fails. */
+static int _zMulMPInvMatMat(const zMat m, const zMat b, zMat x, zMat mn)
+{
+  int i, r, rank;
+  zMat l = NULL, q = NULL, h = NULL, y = NULL;
+  zIndex index = NULL;
+  zVec w = NULL;
+
+  r = zMatRowSizeNC(m);
+  l = zMatAlloc( r, zMatMinSize(m) );
+  q = zMatAlloc( zMatMinSize(m), zMatColSizeNC(m) );
+  index = zIndexCreate( r );
+  if( !l || !q || !index ){
+    ZALLOCERROR();
+    rank = -1;
+    goto TERMINATE;
+  }
+  if( ( rank = zMatDecompLQReorth( m, l, q, index ) ) <= 0 ){
+    if( rank == 0 ){ /* m# = O */
+      zMatZero( x );
+      if( mn ){
+        zMatZero( mn );
+        for( i=0; i<zMatRowSizeNC(mn); i++ ) zMatSetElemNC( mn, i, i, -1.0 );
+      }
+    }
+    goto TERMINATE;
+  }
+  y = zMatAlloc( rank, zMatColSizeNC(x) );
+  if( rank < r ){
+    h = zMatAlloc( rank, r );
+    w = zVecAlloc( rank + r );
+  }
+  if( !y || ( rank < r && ( !h || !w ) ) ){
+    ZALLOCERROR();
+    rank = -1;
+    goto TERMINATE;
+  }
+  if( !_zMulMPInvLMat( l, index, b, h, w ? zVecBufNC(w) : NULL, w ? zVecBufNC(w) + rank : NULL, y ) ){
+    ZRUNERROR( ZM_ERR_MAT_SINGULAR );
+    rank = -1;
+    goto TERMINATE;
+  }
+  zMulMatTMatNC( q, y, x );
+  if( mn ){
+    zMulMatTMatNC( q, q, mn );
+    for( i=0; i<zMatRowSizeNC(mn); i++ ) zMatElemNC(mn,i,i) -= 1.0;
+  }
+ TERMINATE:
+  zMatFreeAtOnce( 4, l, q, h, y );
+  zIndexFree( index );
+  zVecFree( w );
+  return rank;
+}
+
+/* Moore-Penrose's inverse matrix. */
+int zMatMPInv(const zMat m, zMat mp)
+{
+  if( !zMatRowColSizeEqual( m, mp ) || !zMatRowColSizeEqual( mp, m ) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return -1;
+  }
+  return _zMulMPInvMatMat( m, NULL, mp, NULL );
+}
+
+/* Moore-Penrose's inverse matrix with its null space. */
+int zMatMPInvNull(const zMat m, zMat mp, zMat mn)
+{
+  if( !zMatRowColSizeEqual( m, mp ) || !zMatRowColSizeEqual( mp, m ) ||
+      !zMatIsSqr( mn ) || !zMatRowColSizeEqual( mn, m ) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return -1;
+  }
+  return _zMulMPInvMatMat( m, NULL, mp, mn );
+}
+
+/* multiply Moore-Penrose's inverse matrix from the left side to another matrix. */
+zMat zMulMPInvMatMat(const zMat m1, const zMat m2, zMat m)
+{
+  if( !zMatRowSizeEqual( m1, m2 ) || !zMatRowColSizeEqual( m, m1 ) || !zMatColSizeEqual( m, m2 ) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return NULL;
+  }
+  return _zMulMPInvMatMat( m1, m2, m, NULL ) < 0 ? NULL : m;
+}
+
+/* Penrose's iterative algorithm */
+
+/* internal call of Moore-Penrose inverse matrix based on Penrose's iterative algorithm. */
+static int _zMatMPInvPenrose(const zMat m, zMat mp)
+{
+  zMat b, c, c2, cb;
+  double trace = 0;
+  int rank = 0;
+
+  b = zMatAllocSqr( zMatColSizeNC(m) );
+  c = zMatAllocSqr( zMatColSizeNC(m) );
+  c2 = zMatAllocSqr( zMatColSizeNC(m) );
+  cb = zMatAllocSqr( zMatColSizeNC(m) );
+  if( !b || !c || !c2 || !cb ) goto TERMINATE;
+
+  zMulMatTMatNC( m, m, b );
+  zMatIdentNC( c2 );
+  zMatCopyNC( b, cb );
+  for( rank=1; !zMatIsTiny(cb); rank++ ){
+    zMatCopyNC( c2, c );
+    trace = zMatTraceNC( cb );
+    zMatIdentNC( c2 );
+    zMatMulNCDRC( c2, trace / rank );
+    zMatSubNCDRC( c2, cb );
+    zMulMatMatNC( c2, b, cb );
+  }
+  zMatMulNCDRC( c, --rank / trace );
+  zMulMatMatTNC( c, m, mp );
+ TERMINATE:
+  zMatFreeAtOnce( 4, b, c, c2, cb );
+  return rank;
+}
+
+/* Moore-Penrose inverse matrix based on Penrose's iterative algorithm. */
+int zMatMPInvPenrose(const zMat m, zMat mp)
+{
+  int rank;
+
+  if( zMatColSizeNC(m) > zMatRowSizeNC(m) ){
+    zMatTDRC( m );
+    zMatTDRC( mp );
+    rank = _zMatMPInvPenrose( m, mp );
+    zMatTDRC( m );
+    zMatTDRC( mp );
+  } else
+    rank = _zMatMPInvPenrose( m, mp );
+  return rank;
 }

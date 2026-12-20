@@ -257,7 +257,7 @@ double zSmoothStep(double x, uint order)
 }
 
 /* derivative of smoothstep function. */
-double zSmoothStepDif(double x, uint order)
+double zSmoothStepDiff(double x, uint order)
 {
   uint k;
   double c, val;

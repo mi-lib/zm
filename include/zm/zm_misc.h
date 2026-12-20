@@ -260,8 +260,47 @@ __ZM_EXPORT double *zCombinationSeries(uint n, size_t size, double c[]);
 /*! \brief smoothstep function. */
 __ZM_EXPORT double zSmoothStep(double x, uint order);
 /*! \brief derivative of smoothstep function. */
-__ZM_EXPORT double zSmoothStepDif(double x, uint order);
+__ZM_EXPORT double zSmoothStepDiff(double x, uint order);
 
 __END_DECLS
+
+#ifdef __cplusplus
+namespace zm {
+inline bool isLess(double testval, double baseval){ return zIsLess( testval, baseval ); }
+inline bool isGreater(double testval, double baseval){ return zIsGreater( testval, baseval ); }
+inline bool equal(double a, double b, double tol){ return zEqual( a, b, tol ); }
+inline void sinCos(double angle, double *s, double *c){ zSinCos( angle, s, c ); }
+inline double phaseNormalize(double angle){ return zPhaseNormalize( angle ); }
+inline int sgn(double x){ return zSgn( x ); }
+inline double sqr(double x){ return zSqr( x ); }
+inline double cube(double x){ return zCube( x ); }
+inline double powN(double x, unsigned int n){ return zPowN( x, n ); }
+inline double line(double x, double x0, double y0, double x1, double y1){ return zLine( x, x0, y0, x1, y1 ); }
+inline double cycloidX(double phase){ return zCycloidX( phase ); }
+inline double cycloidY(double phase){ return zCycloidY( phase ); }
+inline double sigmoid(double x){ return zSigmoid( x ); }
+inline double pow2Floor(double x){ return zPow2Floor( x ); }
+inline double add(double a, double b, double *error){ return zAdd( a, b, error ); }
+inline double mul(double a, double b, double *error){ return zMul( a, b, error ); }
+inline double splitMant(double a, double *lower){ return zSplitMant( a, lower ); }
+inline double addFast(double a, double b, double *error){ return zAddFast( a, b, error ); }
+inline double permutation(int n, int i){ return zPermutation( n, i ); }
+inline double factorial(int n){ return zFactorial( n ); }
+inline double combination(int n, int i){ return zCombination( n, i ); }
+inline double combinationRecursive(int n, int i){ return zCombinationRecursive( n, i ); }
+inline double *combinationSeries(uint n, size_t size, double c[]){ return zCombinationSeries( n, size, c ); }
+inline double smoothStep(double x, uint order){ return zSmoothStep( x, order ); }
+inline double smoothStepDiff(double x, uint order){ return zSmoothStepDiff( x, order ); }
+inline bool isTol(double x, double tol){ return zIsTol( x, tol ); }
+inline bool isTiny(double x){ return zIsTiny( x ); }
+inline bool isEven(int d){ return zIsEven( d ); }
+inline bool isOdd(int d){ return zIsOdd( d ); }
+inline bool isMax(double testval, double baseval){ return zIsMax( testval, baseval ); }
+inline bool isMin(double testval, double baseval){ return zIsMin( testval, baseval ); }
+inline bool isAbsMax(double testval, double baseval){ return zIsAbsMax( testval, baseval ); }
+inline bool isAbsMin(double testval, double baseval){ return zIsAbsMin( testval, baseval ); }
+inline double fruct(double x, double y){ return zFruct( x, y ); }
+} /* namespace zm */
+#endif /* __cplusplus */
 
 #endif /* __ZM_MISC_H__ */

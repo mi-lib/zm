@@ -35,4 +35,11 @@ __ZM_EXPORT bool zLCPSolveIP(const zMat m, const zVec p, zVec w, zVec z);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace opt {
+inline bool lcpSolveLemke(const zMat m, const zVec p, zVec w, zVec z){ return zLCPSolveLemke( m, p, w, z ); }
+inline bool lcpSolveIP(const zMat m, const zVec p, zVec w, zVec z){ return zLCPSolveIP( m, p, w, z ); }
+} } /* namespace zm::opt */
+#endif /* __cplusplus */
+
 #endif /* __ZM_OPT_LCP_H__ */

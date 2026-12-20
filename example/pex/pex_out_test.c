@@ -10,12 +10,12 @@ int main(void)
 
   for( x=-2.0; x<=3.0; x+=0.01 )
     printf( "%f %f %f %f %f %f\n",
-      zPexDifVal( p, 0, x ),
-      zPexDifVal( p, 1, x ),
-      zPexDifVal( p, 2, x ),
-      zPexDifVal( p, 3, x ),
-      zPexDifVal( p, 4, x ),
-      zPexDifVal( p, 5, x ) );
+      zPexDiffVal( p, 0, x ),
+      zPexDiffVal( p, 1, x ),
+      zPexDiffVal( p, 2, x ),
+      zPexDiffVal( p, 3, x ),
+      zPexDiffVal( p, 4, x ),
+      zPexDiffVal( p, 5, x ) );
 
   zPexFree( p );
   return 0;

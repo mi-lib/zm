@@ -91,6 +91,62 @@ bool _zMatHouseholderRowR(zMat m, int row, int col, double *nu, int r0, int r1)
   return true;
 }
 
+/* Householder LQ decomposition of a row-full-rank matrix m (r x c, r <= c) in place, namely,
+ *  m = ( L O ) H_{r-1} ... H_1 H_0,
+ * where L is a lower triangular matrix and H_k is the Householder reflector I - beta_k v_k v_k^T.
+ * The strictly lower part of L and v_k are stored in the strictly lower part and the k-th row (from
+ * the k-th column) of m, respectively, and the diagonal components of L are stored in d, where
+ * beta_k = -1 / ( d_k v_kk ). Since it applies the reflectors to the rows, which are contiguous in
+ * memory, it is applied to the transpose of a column-full-rank matrix for QR decomposition.
+ * If check is true, a row is regarded as dependent on the preceding ones if the norm of its components
+ * remaining after the preceding reflections is not greater than zTOL times the maximum norm of the rows
+ * of the original matrix, which is the same tolerance with that of zMatDecompLQ(). It returns false in
+ * that case. If check is false, m is supposed to be a factor of a decomposition by which the rank has
+ * already been detected, and it returns false only if the remaining components are exactly zero, since
+ * the rank detected with another matrix might contradict. */
+bool _zMatHouseholderLQ(zMat m, double d[], bool check)
+{
+  int i, j, k, r, c;
+  double *mk, *mi, s, nu, beta, tol = 0;
+
+  r = zMatRowSizeNC(m);
+  c = zMatColSizeNC(m);
+  if( check ){
+    for( k=0; k<r; k++ ) /* the maximum norm of the rows */
+      if( ( s = zRawVecNorm( zMatRowBufNC(m,k), c ) ) > tol ) tol = s;
+    tol *= zTOL;
+  }
+  for( k=0; k<r; k++ ){
+    mk = zMatRowBufNC(m,k);
+    if( !( ( s = zRawVecNorm( mk+k, c-k ) ) > tol ) ) return false;
+    d[k] = mk[k] >= 0 ? -s : s;
+    mk[k] -= d[k]; /* v_k = m_k - d_k e_k, |v_kk| = |m_kk| + s */
+    beta = -1.0 / ( d[k] * mk[k] );
+    for( i=k+1; i<r; i++ ){
+      mi = zMatRowBufNC(m,i);
+      for( nu=0, j=k; j<c; j++ ) nu += mk[j] * mi[j];
+      for( nu*=beta, j=k; j<c; j++ ) mi[j] -= nu * mk[j];
+    }
+  }
+  return true;
+}
+
+/* apply the Householder reflectors stored by _zMatHouseholderLQ() to a vector v, namely, v is replaced
+ * by H_{r-1} ... H_0 v if forward is true, or by H_0 ... H_{r-1} v otherwise. */
+void _zMatHouseholderApply(const zMat m, const double d[], double v[], bool forward)
+{
+  int i, j, k, r, c;
+  double *mk, nu;
+
+  r = zMatRowSizeNC(m);
+  c = zMatColSizeNC(m);
+  for( i=0; i<r; i++ ){
+    mk = zMatRowBufNC(m,( k = forward ? i : r-1-i ));
+    for( nu=0, j=k; j<c; j++ ) nu += mk[j] * v[j];
+    for( nu/=-d[k]*mk[k], j=k; j<c; j++ ) v[j] -= nu * mk[j];
+  }
+}
+
 /* the maximum norm of row vectors of a matrix. */
 static double _zMatRowNormMax(const zMat m)
 {

@@ -197,7 +197,31 @@ __ZM_EXPORT zVec zLESolveGaussSeidel(const zMat a, const zVec b, zVec ans);
 
 __END_DECLS
 
-#include <zm/zm_le_mat_inv.h>   /* determinant and inverse matrix */
+#ifdef __cplusplus
+namespace zm { namespace le {
+inline void matColBalancingDST(zMat m, zVec s){ zMatColBalancingDST( m, s ); }
+inline void matVecRowBalancingDST(zMat m, zVec v){ zMatVecRowBalancingDST( m, v ); }
+inline void matVecBalancingDST(zMat m, zVec v, zVec s){ zMatVecBalancingDST( m, v, s ); }
+inline bool matVecBalancing(const zMat morg, const zVec vorg, zMat m, zVec v, zVec s){ return zMatVecBalancing( morg, vorg, m, v, s ); }
+inline void matMatRowBalancingDST(zMat m1, zMat m2){ zMatMatRowBalancingDST( m1, m2 ); }
+inline void matMatBalancingDST(zMat m1, zMat m2, zVec s){ zMatMatBalancingDST( m1, m2, s ); }
+inline void matMatVecRowBalancingDST(zMat m1, zMat m2, zVec v){ zMatMatVecRowBalancingDST( m1, m2, v ); }
+inline void matMatVecBalancingDST(zMat m1, zMat m2, zVec v, zVec s){ zMatMatVecBalancingDST( m1, m2, v, s ); }
+inline zVec residual(const zMat a, const zVec b, const zVec x, zVec res){ return zLEResidual( a, b, x, res ); }
+inline zVec solveGaussDST(zMat a, zVec b, zVec ans, zIndex index, zVec s){ return zLESolveGaussDST( a, b, ans, index, s ); }
+inline zVec solveGauss(const zMat a, const zVec b, zVec ans){ return zLESolveGauss( a, b, ans ); }
+inline zVec solveL(const zMat l, const zVec b, zVec ans, const zIndex index){ return zLESolveL( l, b, ans, index ); }
+inline zVec solveU(const zMat u, const zVec b, zVec ans){ return zLESolveU( u, b, ans ); }
+inline zVec solveUCP(const zMat u, const zVec b, zVec ans, const zIndex index){ return zLESolveUCP( u, b, ans, index ); }
+inline zVec solveLU(const zMat l, const zMat u, const zVec b, zVec ans, const zIndex index){ return zLESolveLU( l, u, b, ans, index ); }
+inline zVec solveCholesky(const zMat l, const zVec b, zVec ans, const zIndex index){ return zLESolveCholesky( l, b, ans, index ); }
+inline zVec solveCholeskyGen(const zMat l, const zVec b, zVec ans, const zIndex index){ return zLESolveCholeskyGen( l, b, ans, index ); }
+inline zVec solveLURI(const zMat a, const zVec b, zVec ans){ return zLESolveLURI( a, b, ans ); }
+inline zVec solveGaussSeidel(const zMat a, const zVec b, zVec ans){ return zLESolveGaussSeidel( a, b, ans ); }
+} } /* namespace zm::le */
+#endif /* __cplusplus */
+
+#include <zm/zm_mat_inv.h>      /* determinant and inverse matrix */
 #include <zm/zm_le_tridiag.h>   /* tridiagonal equation */
 
 #endif /* __ZM_LE_H__ */

@@ -10,7 +10,7 @@
 #include <zeda/zeda.h>
 #include <zm/zm_complex.h>
 #include <zm/zm_raw.h>
-#include <zm/zm_stat.h>
+#include <zm/zm_data.h>
 
 /*! \struct zVecStruct and zVec
  * \brief double-precision floating-point value vector class.

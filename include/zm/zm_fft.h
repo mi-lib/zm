@@ -1,13 +1,13 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  */
-/*! \file zm_data_fft.h
- * \brief data analysis: fast Fourier transformation.
+/*! \file zm_fft.h
+ * \brief fast Fourier transformation.
  * \author Zhidao
  */
 
-#ifndef __ZM_DATA_FFT_H__
-#define __ZM_DATA_FFT_H__
+#ifndef __ZM_FFT_H__
+#define __ZM_FFT_H__
 
 /* NOTE: never include this header file in user programs. */
 
@@ -52,4 +52,13 @@ __ZM_EXPORT bool zFFT2Inv(zCMat data, zMat result);
 
 __END_DECLS
 
-#endif /* __ZM_DATA_FFT_H__ */
+#ifdef __cplusplus
+namespace zm { namespace fft {
+inline bool transform(zVec data, zCVec result){ return zFFT( data, result ); }
+inline bool inverse(zCVec data, zVec result){ return zFFTInv( data, result ); }
+inline bool transform(zMat data, zCMat result){ return zFFT2( data, result ); }
+inline bool inverse(zCMat data, zMat result){ return zFFT2Inv( data, result ); }
+} } /* namespace zm::fft */
+#endif /* __cplusplus */
+
+#endif /* __ZM_FFT_H__ */

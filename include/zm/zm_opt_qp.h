@@ -81,4 +81,14 @@ __ZM_EXPORT double zCGSolve(const zMat q, const zVec c, zVec ans, int iter);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace opt {
+inline double quadraticValue(const zMat q, const zVec c, const zVec x){ return zQuadraticValue( q, c, x ); }
+inline bool qpSolveLemke(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveLemke( q, c, a, b, ans, cost ); }
+inline bool qpSolveIP(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveIP( q, c, a, b, ans, cost ); }
+inline bool qpSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveASM( q, c, a, b, ans, cost ); }
+inline double cgSolve(const zMat q, const zVec c, zVec ans, int iter){ return zCGSolve( q, c, ans, iter ); }
+} } /* namespace zm::opt */
+#endif /* __cplusplus */
+
 #endif /* __ZM_OPT_QP_H__ */

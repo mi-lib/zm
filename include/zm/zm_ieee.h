@@ -110,4 +110,13 @@ __ZM_EXPORT int zIsNormalDouble(double x);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm {
+inline int isInf(double x){ return zIsInf( x ); }
+inline int isNan(double x){ return zIsNan( x ); }
+inline int isFinite(double x){ return zIsFinite( x ); }
+inline int isNormalDouble(double x){ return zIsNormalDouble( x ); }
+} /* namespace zm */
+#endif /* __cplusplus */
+
 #endif /* __ZM_IEEE_H__ */

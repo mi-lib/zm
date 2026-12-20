@@ -1,12 +1,13 @@
 OBJ=zm_ieee.o zm_misc.o zm_expansion.o \
+	zm_data.o \
+	zm_complex.o zm_complex_pe.o \
 	zm_sf_erf.o zm_sf_gamma.o zm_sf_bessel.o zm_sf_fresnel.o \
 	zm_rand.o zm_stat.o zm_stat_histogram.o \
-	zm_complex.o zm_complex_pe.o \
 	zm_raw_vec.o zm_raw_mat.o \
 	zm_vec.o zm_vec_array.o zm_vec_list.o zm_vec_tree.o zm_vec_ring.o zm_mat.o \
 	zm_cvec.o zm_cmat.o \
 	zm_mat_pivot.o zm_mat_decomp_lu.o zm_mat_decomp_lq.o zm_mat_decomp_schur.o \
-	zm_le.o zm_le_mat_inv.o zm_le_tridiag.o \
+	zm_le.o zm_mat_inv.o zm_le_tridiag.o \
 	zm_mat_eig.o \
 	zm_mat_eq.o zm_le_gen.o \
 	zm_mva.o zm_mva_ransac.o zm_mva_cluster.o zm_mva_gmm.o \
@@ -14,7 +15,7 @@ OBJ=zm_ieee.o zm_misc.o zm_expansion.o \
 	zm_pex.o zm_pex_eq.o zm_fourier.o \
 	zm_ip.o zm_ip_lin.o zm_ip_lagrange.o zm_ip_chebyshev.o zm_ip_spline.o zm_ip_akima.o zm_ip_pex.o zm_ip_clothoid.o zm_ip_trvelprof.o \
 	zm_nurbs.o \
-	zm_data.o zm_data_fft.o \
+	zm_savgol.o zm_fft.o \
 	zm_opt_line.o \
 	zm_opt_lp_stdcnv.o zm_opt_lp_simplex.o zm_opt_lp_pdip.o \
 	zm_opt_lp_megiddodyer.o \
@@ -26,6 +27,6 @@ OBJ=zm_ieee.o zm_misc.o zm_expansion.o \
 	zm_intg.o \
 	zm_graph.o \
 	zm_rrt.o \
-	zm_gng.o \
+	zm_graph_gng.o \
 	zm_parse.o \
 	zm_tensor.o

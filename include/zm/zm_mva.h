@@ -109,6 +109,20 @@ __ZM_EXPORT int zVecListGenRandND(zVecList *vl, int n, zVec mean, zMat cov);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace mva {
+inline bool minMax(const zVecList *list, zVec min, zVec max){ return zVecListMinMax( list, min, max ); }
+inline zVec sum(const zVecList *list, zVec sum){ return zVecListSum( list, sum ); }
+inline zVec mean(const zVecList *list, zVec mean){ return zVecListMean( list, mean ); }
+inline double var(const zVecList *list, zVec mean){ return zVecListVar( list, mean ); }
+inline double meanVar(const zVecList *list, zVec mean){ return zVecListMeanVar( list, mean ); }
+inline zMat cov(const zVecList *list, zVec mean, zMat cov){ return zVecListCov( list, mean, cov ); }
+inline zMat meanCov(const zVecList *list, zVec mean, zMat cov){ return zVecListMeanCov( list, mean, cov ); }
+inline int pca(const zVecList *points, double cr, zVec mean, zVec score, zMat loading){ return zVecListPCA( points, cr, mean, score, loading ); }
+inline int genRandND(zVecList *vl, int n, zVec mean, zMat cov){ return zVecListGenRandND( vl, n, mean, cov ); }
+} } /* namespace zm::mva */
+#endif /* __cplusplus */
+
 #include <zm/zm_mva_ransac.h>
 #include <zm/zm_mva_cluster.h>
 #include <zm/zm_mva_gmm.h>

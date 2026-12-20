@@ -58,4 +58,13 @@ __ZM_EXPORT int zAddExpansionTripleProd(int n, double e[], double a, double b, d
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace expansion {
+inline int grow(int n, const double e[], double b, double h[]){ return zGrowExpansion( n, e, b, h ); }
+inline int scale(int n, const double e[], double b, double h[]){ return zScaleExpansion( n, e, b, h ); }
+inline int addTripleProd(int n, double e[], double a, double b, double c){ return zAddExpansionTripleProd( n, e, a, b, c ); }
+inline int sgn(int n, const double e[]){ return zSgnExpansion( n, e ); }
+} } /* namespace zm::expansion */
+#endif /* __cplusplus */
+
 #endif /* __ZM_EXPANSION_H__ */

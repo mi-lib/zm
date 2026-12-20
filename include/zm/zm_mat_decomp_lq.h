@@ -54,6 +54,26 @@ __ZM_EXPORT void _zMatHouseholderL(zMat m, const double *nu, int n, int r0, int 
 __ZM_EXPORT void _zMatHouseholderR(zMat m, const double *nu, int n, int c0, int r0, int r1);
 __ZM_EXPORT bool _zMatHouseholderRowR(zMat m, int row, int col, double *nu, int r0, int r1);
 
+/*! \brief Householder LQ decomposition (internal use).
+ *
+ * _zMatHouseholderLQ() decomposes a matrix \a m with rows not more than columns in place by Householder
+ * reflections, where the reflectors are stored in \a m and the diagonal components of the lower
+ * triangular factor are stored in \a d. If \a check is the true value, a row of \a m is regarded as
+ * dependent on the preceding ones if the norm of its remaining components is not greater than zTOL times
+ * the maximum norm of the rows. Otherwise, it is regarded so only if the remaining components are
+ * exactly zero.
+ *
+ * _zMatHouseholderApply() applies the reflectors stored by _zMatHouseholderLQ() to a vector \a v,
+ * namely, \a v is replaced by H_{r-1} ... H_0 \a v if \a forward is the true value, or by
+ * H_0 ... H_{r-1} \a v otherwise, where r is the number of rows of \a m.
+ * \return
+ * _zMatHouseholderLQ() returns the false value if a row of \a m is dependent on the preceding ones.
+ * Otherwise, it returns the true value.
+ * _zMatHouseholderApply() returns no value.
+ */
+__ZM_EXPORT bool _zMatHouseholderLQ(zMat m, double d[], bool check);
+__ZM_EXPORT void _zMatHouseholderApply(const zMat m, const double d[], double v[], bool forward);
+
 /*! \brief LQ decomposition of a matrix.
  *
  * zMatDecompLQ() decomposes a matrix \a m into a lower triangular matrix \a l and a row-orthonormal
@@ -170,5 +190,18 @@ __ZM_EXPORT zMat zMatDecompLQ_LDST(zMat m);
 __ZM_EXPORT int zMatDecompQR(const zMat m, zMat q, zMat r, zIndex index);
 
 __END_DECLS
+
+#ifdef __cplusplus
+namespace zm { namespace matrix {
+inline int decompLQ(const zMat m, zMat l, zMat q, zIndex index){ return zMatDecompLQ( m, l, q, index ); }
+inline int decompLQReorth(const zMat m, zMat l, zMat q, zIndex index){ return zMatDecompLQReorth( m, l, q, index ); }
+inline int decompLQAlloc(const zMat m, zMat *l, zMat *q, zIndex *index){ return zMatDecompLQAlloc( m, l, q, index ); }
+inline int decompLQFull(const zMat m, zMat l, zMat q, zIndex index){ return zMatDecompLQFull( m, l, q, index ); }
+inline int decompLQFullAlloc(const zMat m, zMat *l, zMat *q, zIndex *index){ return zMatDecompLQFullAlloc( m, l, q, index ); }
+inline int decompLQNull(const zMat m, zMat l, zMat q, zMat qnull, zIndex index){ return zMatDecompLQNull( m, l, q, qnull, index ); }
+inline zMat decompLQ_LDST(zMat m){ return zMatDecompLQ_LDST( m ); }
+inline int decompQR(const zMat m, zMat q, zMat r, zIndex index){ return zMatDecompQR( m, q, r, index ); }
+} } /* namespace zm::matrix */
+#endif /* __cplusplus */
 
 #endif /* __ZM_MAT_DECOMP_LQ_H__ */

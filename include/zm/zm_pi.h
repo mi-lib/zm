@@ -26,4 +26,11 @@
 /*! \brief convert a value \a x in radian to a degree value. */
 #define zRad2Deg(x) ( (x)*zDEG_PER_RAD )
 
+#ifdef __cplusplus
+namespace zm {
+inline double deg2rad(double x){ return zDeg2Rad( x ); }
+inline double rad2deg(double x){ return zRad2Deg( x ); }
+} /* namespace zm */
+#endif /* __cplusplus */
+
 #endif /* __ZM_PI_H__ */

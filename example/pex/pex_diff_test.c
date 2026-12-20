@@ -6,7 +6,7 @@ int main(void)
 
   p = zPexCreateList( 5, 1.0,-3.0, 7.0, 3.0,-4.0, 2.0 );
 
-  pd = zPexDif( p );
+  pd = zPexDiff( p );
   pi = zPexIntg( p );
 
   printf( "f(x) = " );

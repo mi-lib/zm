@@ -44,14 +44,17 @@
 #include <zm/zm_nle.h>
 #include <zm/zm_ip.h>
 #include <zm/zm_nurbs.h>
+#include <zm/zm_stat.h>
 #include <zm/zm_data.h>
+#include <zm/zm_fft.h>
+#include <zm/zm_savgol.h>
 #include <zm/zm_opt.h>
 #include <zm/zm_ode.h>
 #include <zm/zm_intg.h>
 
 #include <zm/zm_graph.h>
 #include <zm/zm_rrt.h>
-#include <zm/zm_gng.h>
+#include <zm/zm_graph_gng.h>
 #include <zm/zm_parse.h>
 
 #endif /* __ZM_H__ */

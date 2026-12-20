@@ -1,10 +1,10 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_data_fft - data analysis: fast Fourier transformation.
+ * zm_fft - fast Fourier transformation.
  */
 
-#include <zm/zm_data.h>
+#include <zm/zm_fft.h>
 
 /* factorization of the number of samples for FFT. */
 static uint _zFFTRadix(size_t n)

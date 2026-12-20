@@ -43,4 +43,13 @@ __ZM_EXPORT double zMatVecSweepOut(zMat m, zVec v, int r, int c);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace matrix {
+inline int pivoting(zMat m, zIndex index, int r, int c){ return zMatPivoting( m, index, r, c ); }
+inline int pivotingDiag(zMat m, zIndex index, int i){ return zMatPivotingDiag( m, index, i ); }
+inline double matSweepOut(zMat m1, zMat m2, int r, int c){ return zMatMatSweepOut( m1, m2, r, c ); }
+inline double vecSweepOut(zMat m, zVec v, int r, int c){ return zMatVecSweepOut( m, v, r, c ); }
+} } /* namespace zm::matrix */
+#endif /* __cplusplus */
+
 #endif /* __ZM_MAT_PIVOT_H__ */

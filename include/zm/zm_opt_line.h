@@ -27,4 +27,12 @@ __ZM_EXPORT double zOptLineBrent(double (*eval)(double,void*), double a, double 
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace opt {
+inline double lineGoldenSection(double (*eval)(double,void*), double xmin, double xmax, void *util, int iter){ return zOptLineGoldenSection( eval, xmin, xmax, util, iter ); }
+inline double lineTrisection(double (*eval)(double,void*), double xmin, double xmax, void *util, int iter){ return zOptLineTrisection( eval, xmin, xmax, util, iter ); }
+inline double lineBrent(double (*eval)(double,void*), double a, double b, void *util, int iter){ return zOptLineBrent( eval, a, b, util, iter ); }
+} } /* namespace zm::opt */
+#endif /* __cplusplus */
+
 #endif /* __ZM_OPT_LINE_H__ */

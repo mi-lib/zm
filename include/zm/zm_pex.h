@@ -37,7 +37,7 @@
  * The copy constructor is not available, while a temporary result can initialize a polynomial
  * (e.g. zPexStruct p = a * b;).
  * The methods work in the same way with the corresponding functions. In particular, clone(),
- * div(), dif() and intg() return newly allocated polynomials, which have to be freed by zPexFree().
+ * div(), diff() and intg() return newly allocated polynomials, which have to be freed by zPexFree().
  *
  * In C++, the following functions in the namespace zm::pex also return newly allocated polynomials:
  *  - zm::pex::alloc(dim), which is equivalent to zPexAlloc(dim).
@@ -67,11 +67,11 @@ struct zPexStruct : public zVecStruct {
   zPex regulate();
   bool div(const zPex f, zPex *q, zPex *r) const;
   zPex modulo(double a, zPex p) const;
-  zPex dif() const;
+  zPex diff() const;
   zPex intg() const;
   double val(double arg) const;
   zComplex val(const zComplex &arg) const;
-  double difVal(int _dim, double arg) const;
+  double diffVal(int _dim, double arg) const;
   void fprint(FILE *fp=stdout) const;
   int fexpr(FILE *fp, char c) const;
   int fexprX(FILE *fp=stdout) const;
@@ -219,7 +219,7 @@ __ZM_EXPORT zPex zPexModulo(const zPex p1, double a, zPex p2);
 
 /*! \brief differentiate and integrate a polynomial expression.
  *
- * zPexDif() differentiates a polynoimal expression \a p,
+ * zPexDiff() differentiates a polynoimal expression \a p,
  * and returns a pointer to the result, which is newly
  * allocated. The derivative of a polynomial of dimension
  * zero is the zero polynomial of dimension zero.
@@ -230,7 +230,7 @@ __ZM_EXPORT zPex zPexModulo(const zPex p1, double a, zPex p2);
  * \return
  * These functions return a pointer to the result.
  */
-__ZM_EXPORT zPex zPexDif(const zPex p);
+__ZM_EXPORT zPex zPexDiff(const zPex p);
 __ZM_EXPORT zPex zPexIntg(const zPex p);
 
 /*! \brief evaluate a polynomial expression for one argument.
@@ -242,19 +242,19 @@ __ZM_EXPORT zPex zPexIntg(const zPex p);
  * expression \a p, given a complex number argument
  * \a arg. The result is stored in \a c.
  *
- * zPexDifVal() calculates the \a dim th differential
+ * zPexDiffVal() calculates the \a dim th differential
  * value of a polynomial expression \a p, given the
  * argument \a arg.
  * If \a dim is 0, zPexDivVal( \a p, 0, \a x ) returns
  * the same value with zPexVal( \a p, \a x ).
  * \return
- * zPexVal() and zPexDifVal() returns the value
+ * zPexVal() and zPexDiffVal() returns the value
  * calculated.
  * zPexCVal() returns a pointer \a c.
  */
 __ZM_EXPORT double zPexVal(const zPex p, double arg);
 __ZM_EXPORT zComplex *zPexCVal(const zPex p, const zComplex *arg, zComplex *c);
-__ZM_EXPORT double zPexDifVal(const zPex p, int dim, double arg);
+__ZM_EXPORT double zPexDiffVal(const zPex p, int dim, double arg);
 
 /*! \brief scan a polynomial expression from a ZTK processor. */
 __ZM_EXPORT zPex zPexFromZTK(ZTK *ztk);
@@ -426,7 +426,7 @@ inline zPex zPexStruct::setCoeffList(...){
 inline zPex zPexStruct::regulate(){ return zPexRegulate( this ); }
 inline bool zPexStruct::div(const zPex f, zPex *q, zPex *r) const { return zPexDiv( const_cast<zPex>(this), f, q, r ); }
 inline zPex zPexStruct::modulo(double a, zPex p) const { return zPexModulo( const_cast<zPex>(this), a, p ); }
-inline zPex zPexStruct::dif() const { return zPexDif( const_cast<zPex>(this) ); }
+inline zPex zPexStruct::diff() const { return zPexDiff( const_cast<zPex>(this) ); }
 inline zPex zPexStruct::intg() const { return zPexIntg( const_cast<zPex>(this) ); }
 inline double zPexStruct::val(double arg) const { return zPexVal( const_cast<zPex>(this), arg ); }
 inline zComplex zPexStruct::val(const zComplex &arg) const {
@@ -434,7 +434,7 @@ inline zComplex zPexStruct::val(const zComplex &arg) const {
   zPexCVal( const_cast<zPex>(this), &arg, &c );
   return c;
 }
-inline double zPexStruct::difVal(int _dim, double arg) const { return zPexDifVal( const_cast<zPex>(this), _dim, arg ); }
+inline double zPexStruct::diffVal(int _dim, double arg) const { return zPexDiffVal( const_cast<zPex>(this), _dim, arg ); }
 inline void zPexStruct::fprint(FILE *fp) const { zPexFPrint( fp, const_cast<zPex>(this) ); }
 inline int zPexStruct::fexpr(FILE *fp, char c) const { return zPexFExpr( fp, const_cast<zPex>(this), c ); }
 inline int zPexStruct::fexprX(FILE *fp) const { return zPexFExprX( fp, const_cast<zPex>(this) ); }

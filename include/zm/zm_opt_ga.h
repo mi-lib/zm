@@ -179,6 +179,13 @@ __ZM_EXPORT void zOptGAFPrint(FILE *fp, const zOptGA *ga);
 __END_DECLS
 
 #ifdef __cplusplus
+namespace zm { namespace opt {
+inline int solveGA(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, int population, double rate_survival, double rate_mutation, zVec ans, double *eval){ return zOptSolveGA( f, util, min, max, iter, tol, population, rate_survival, rate_mutation, ans, eval ); }
+inline int solveGA(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, zVec ans, double *eval){ return zOptSolveGADefault( f, util, min, max, iter, tol, ans, eval ); }
+} } /* namespace zm::opt */
+#endif /* __cplusplus */
+
+#ifdef __cplusplus
 inline zOptGA::zOptGA(double (* _f)(const zVec,void*), void *util, const zVec _min, const zVec _max, int _population, double _rate_survival, double _rate_mutation) : zOptGA(){
   if( !_f ) throw std::invalid_argument( "zOptGA: no evaluation function" );
   if( !_min || !_max || !zVecSizeEqual( _min, _max ) ) throw std::invalid_argument( "zOptGA: invalid bounds" );

@@ -1,4 +1,4 @@
-#include <zm/zm_gng.h>
+#include <zm/zm_graph_gng.h>
 
 /* check the structure of the network: no isolated units, no self-loops nor duplicate edges,
  * ages of edges not more than the lifetime, and finite reference vectors. */

@@ -1,4 +1,6 @@
 #include <zm/zm_data.h>
+#include <zm/zm_savgol.h>
+#include <zm/zm_fft.h>
 #include <zm/zm_fourier.h>
 
 void assert_sort(void)
@@ -216,13 +218,13 @@ void assert_smooth_sg(void)
     if( fabs( src[i] ) > scale ) scale = fabs( src[i] );
   }
   for( w=4; w<=8; w++ ){ /* both odd and even window sizes */
-    if( !zDataSmoothSG( src, N_SG, w, 3, dest ) ) result = false;
+    if( !zSavGol( src, N_SG, w, 3, dest ) ) result = false;
     for( i=0; i<N_SG; i++ )
       if( fabs( dest[i] - src[i] ) > zTOL * scale ) result = false;
   }
-  zAssert( zDataSmoothSG, result );
+  zAssert( zSavGol, result );
   eprintf( "(the following error messages are expected.)\n" );
-  zAssert( zDataSmoothSG (invalid window), !zDataSmoothSG( src, N_SG, 0, 3, dest ) && !zDataSmoothSG( src, N_SG, N_SG+1, 3, dest ) );
+  zAssert( zSavGol (invalid window), !zSavGol( src, N_SG, 0, 3, dest ) && !zSavGol( src, N_SG, N_SG+1, 3, dest ) );
 }
 
 int main(int argc, char *argv[])

@@ -10,7 +10,7 @@ int main(void)
   for( i=-N; i<=2*N; i++ ){
     x = (double)i / N;
     for( j=0; j<5; j++ ){
-      printf( " %g %g", zSmoothStep( x, j ), zSmoothStepDif( x, j ) );
+      printf( " %g %g", zSmoothStep( x, j ), zSmoothStepDiff( x, j ) );
     }
     printf( "\n" );
   }

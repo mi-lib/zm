@@ -211,4 +211,21 @@ __ZM_EXPORT double zMatRowVolume(const zMat m);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace matrix {
+inline bool eigDQR(const zMat m, zCVec eigval, zCMat eigbase, int iter){ return zMatEigDQR( m, eigval, eigbase, iter ); }
+inline double eigPower(const zMat a, zVec eigvec, int iter){ return zMatEigPower( a, eigvec, iter ); }
+inline double eigPowerInv(const zMat a, zVec eigvec, int iter){ return zMatEigPowerInv( a, eigvec, iter ); }
+inline bool symEigBisec(const zMat m, zVec eigval, zMat eigbase){ return zMatSymEigBisec( m, eigval, eigbase ); }
+inline bool symEigJacobi(const zMat m, zVec eigval, zMat eigbase){ return zMatSymEigJacobi( m, eigval, eigbase ); }
+inline int svd(const zMat m, zMat u, zVec sv, zMat v){ return zMatSVD( m, u, sv, v ); }
+inline double singularValueMax(const zMat m){ return zMatSingularValueMax( m ); }
+inline double singularValueMin(const zMat m){ return zMatSingularValueMin( m ); }
+inline double condNum(const zMat m){ return zMatCondNum( m ); }
+inline double rowVolumeDST(zMat m){ return zMatRowVolumeDST( m ); }
+inline double rowVolume(const zMat m){ return zMatRowVolume( m ); }
+inline bool eig(const zMat m, zCVec eigval, zCMat eigbase, int iter){ return zMatEig( m, eigval, eigbase, iter ); }
+} } /* namespace zm::matrix */
+#endif /* __cplusplus */
+
 #endif /* __ZM_MAT_EIG_H__ */

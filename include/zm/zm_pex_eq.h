@@ -49,4 +49,11 @@ __ZM_EXPORT zCVec zPexDKA(const zPex pex, zCVec ans, double tol, int iter);
 
 __END_DECLS
 
+#ifdef __cplusplus
+namespace zm { namespace pex {
+inline zCVec solveBH(const zPex pex, zCVec ans, double tol, int iter){ return zPexBH( pex, ans, tol, iter ); }
+inline zCVec solveDKA(const zPex pex, zCVec ans, double tol, int iter){ return zPexDKA( pex, ans, tol, iter ); }
+} } /* namespace zm::pex */
+#endif /* __cplusplus */
+
 #endif /* __ZM_PEX_EQ_H__ */
