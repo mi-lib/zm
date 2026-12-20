@@ -1,3 +1,6 @@
+2026.12.20. Fixed _zRRTListAddAndRewireNode to return the false value when it fails to allocate the near-node list. [zm_rrt]
+2026.12.20. Added _zRRTNodeRewire to propagate the total cost of a rewired node to its descendants in RRT*. [zm_rrt]
+2026.12.20. Added child and sibling to zRRTNode for RRT*. [zm_rrt]
 2026.12.20. Modified _zVecElemMax, _zVecElemMin, _zVecElemAbsMax, _zVecElemAbsMin, _zVecElemSum, _zVecElemMean, _zVecElemVar, and zVecValIsIncluded to use zVecBufNC instead of zVecBuf. [zm_vec]
 2026.12.20. Added parse_test and parse_cpp_test. [test]
 2026.12.20. Rewrote example/parse/parse_test.c for zMathParser. [example]

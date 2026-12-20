@@ -23,6 +23,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zRRTNode ){
   double cost_edge;  /*!< edge cost to the parent */
   double cost_total; /*!< total cost */
   zRRTNode *parent;  /*!< pointer to the parent node */
+  zRRTNode *child;   /*!< pointer to the first child node */
+  zRRTNode *sibling; /*!< pointer to the next sibling node */
 };
 
 /*! \struct zRRTList
@@ -92,8 +94,8 @@ __ZM_EXPORT void zRRTDestroy(zRRT *rrt);
 /*! \brief find a path based on the RRT algorithm.
  *
  * The original paper about the algorithm is:
- * Rapidly-exploring random trees: A new tool for path planning. S. M. LaValle. TR 98-11,
- * Computer Science Dept., Iowa State University, October 1998.
+ *  S. M. LaValle, Rapidly-exploring random trees: A new tool for path planning, TR 98-11, Computer Science
+ *  Dept., Iowa State University, October 1998.
  */
 __ZM_EXPORT bool zRRTFindPath(zRRT *rrt, zVec start, int iter, void *util, zVecList *path, double *cost);
 
@@ -108,9 +110,8 @@ __ZM_EXPORT bool zRRTFindPathOpt(zRRT *rrt, zVec start, int iter, void *util, zV
 /*! \brief find a path based on the RRT-connect algorithm.
  *
  * The original paper about the algorithm is:
- * RRT-connect: An efficient approach to single-query path planning. J. J. Kuffner and
- * S. M. LaValle. In Proceedings IEEE International Conference on Robotics and Automation,
- * pp. 995-1001, 2000.
+ *  J. J. Kuffner and S. M. LaValle, RRT-connect: An efficient approach to single-query path planning,
+ *  in Proceedings IEEE International Conference on Robotics and Automation, pp. 995-1001, 2000.
  */
 __ZM_EXPORT bool zRRTFindPathDual(zRRT *rrt, zVec start, zVec goal, int iter, void *util, zVecList *path, double *cost);
 

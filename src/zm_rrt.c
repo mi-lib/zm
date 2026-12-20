@@ -29,7 +29,15 @@ static bool _zRRTListAddNode(zRRTList *list, zVec v, double cost, zRRTNode *pare
   }
   cell->data.v = v;
   cell->data.cost_edge = cost;
-  cell->data.cost_total = ( cell->data.parent = parent ) ? parent->cost_total + cost : cost;
+  cell->data.child = NULL;
+  if( ( cell->data.parent = parent ) ){
+    cell->data.cost_total = parent->cost_total + cost;
+    cell->data.sibling = parent->child;
+    parent->child = &cell->data;
+  } else{
+    cell->data.cost_total = cost;
+    cell->data.sibling = NULL;
+  }
   zListInsertHead( list, cell );
   return true;
 }
@@ -254,6 +262,33 @@ static zRRTNearListCell *_zRRTNearListAdd(zRRTNearList *nearlist, zRRTNode *node
   return nearcp;
 }
 
+/* rewire a node to a new parent, and update the total costs of its descendants. */
+static void _zRRTNodeRewire(zRRTNode *node, zRRTNode *parent, double cost_edge)
+{
+  zRRTNode **np, *n;
+
+  /* detach the node from the current parent */
+  for( np=&node->parent->child; *np!=node; np=&(*np)->sibling );
+  *np = node->sibling;
+  /* attach the node to the new parent */
+  node->parent = parent;
+  node->sibling = parent->child;
+  parent->child = node;
+  node->cost_edge = cost_edge;
+  node->cost_total = parent->cost_total + cost_edge;
+  /* propagate the total cost to the descendants in preorder */
+  for( n=node->child; n; ){
+    n->cost_total = n->parent->cost_total + n->cost_edge;
+    if( n->child ){
+      n = n->child;
+      continue;
+    }
+    while( !n->sibling )
+      if( ( n = n->parent ) == node ) return;
+    n = n->sibling;
+  }
+}
+
 /* add a new node to an RRT and rewire the near-nodes if possible. */
 static bool _zRRTListAddAndRewireNode(zRRT *rrt, zRRTList *list, zVec ve, void *util, zRRTNode *nn, double dn, double r)
 {
@@ -267,8 +302,10 @@ static bool _zRRTListAddAndRewireNode(zRRT *rrt, zRRTList *list, zVec ve, void *
   zListForEach( list, cp ){
     if( ( d = rrt->_distance( cp->data.v, ve, util ) ) < r ){
       if( !_zRRTListCheckNodeRewirable( rrt, ve, cp->data.v, d, util ) ) continue;
-      if( !( nearcp = _zRRTNearListAdd( &nearlist, &cp->data, d ) ) )
+      if( !( nearcp = _zRRTNearListAdd( &nearlist, &cp->data, d ) ) ){
+        ret = false;
         goto TERMINATE;
+      }
       if( ( cost_total = cp->data.cost_total + d ) < cost_total_min ){
         cost_total_min = cost_total;
         mincp = nearcp;
@@ -276,7 +313,10 @@ static bool _zRRTListAddAndRewireNode(zRRT *rrt, zRRTList *list, zVec ve, void *
     }
   }
   if( !mincp ){
-    if( !( mincp = _zRRTNearListAdd( &nearlist, nn, dn ) ) ) goto TERMINATE;
+    if( !( mincp = _zRRTNearListAdd( &nearlist, nn, dn ) ) ){
+      ret = false;
+      goto TERMINATE;
+    }
   }
   if( !_zRRTListAddNode( list, ve, mincp->data.cost, mincp->data.node ) ){
     ret = false;
@@ -285,12 +325,8 @@ static bool _zRRTListAddAndRewireNode(zRRT *rrt, zRRTList *list, zVec ve, void *
   zListPurge( &nearlist, mincp );
   zFree( mincp );
   zListForEach( &nearlist, nearcp ){
-    if( ( cost_total = zListHead(list)->data.cost_total + nearcp->data.cost ) < nearcp->data.node->cost_total ){
-      /* rewire */
-      nearcp->data.node->parent = &zListHead(list)->data;
-      nearcp->data.node->cost_edge = nearcp->data.cost;
-      nearcp->data.node->cost_total = cost_total;
-    }
+    if( zListHead(list)->data.cost_total + nearcp->data.cost < nearcp->data.node->cost_total )
+      _zRRTNodeRewire( nearcp->data.node, &zListHead(list)->data, nearcp->data.cost );
   }
 
  TERMINATE:
