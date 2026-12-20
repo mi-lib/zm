@@ -26,7 +26,6 @@
  - first/second order ordinary differential equation quadratures (Runge-Kutta family, embedded Runge-Kutta
    family, Adams, Gear, backward Euler, Butcher-Kuntzmann family, deferred correction, Leapflog)
  - multivariate analysis (RANSAC, K-means, GMM)
- - nonlinear oscillator
  - graph search (Dijkstra, A*, rapidly-explored random tree, growing neural gas).
  - parser of mathematical expression
  */
@@ -49,7 +48,6 @@
 #include <zm/zm_opt.h>
 #include <zm/zm_ode.h>
 #include <zm/zm_intg.h>
-#include <zm/zm_oscil.h>
 
 #include <zm/zm_graph.h>
 #include <zm/zm_rrt.h>

@@ -148,8 +148,6 @@
 #define ZM_ERR_MVA_NOERRORFUNC             "method not assigned to compute error between samples"
 #define ZM_ERR_MVA_NODISTFUNC              "method not assigned to compute distance between samples"
 
-#define ZM_ERR_OSCIL_INVALID_TERM          "invalid natural term of the oscillator"
-
 #define ZM_ERR_TENSOR_SIZE_MISMATCH        "size mismatch of tensors"
 #define ZM_ERR_TENSOR_INVALID_TYPE         "unsupported type %d of elements"
 #define ZM_ERR_MATH_PARSER_SYNTAX          "syntax error at column %d of a mathematical expression: %s"

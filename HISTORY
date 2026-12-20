@@ -1,3 +1,6 @@
+2026.12.20. Added example/ode/vanderpol_oscil_test.c, kuramoto_oscil_test.c, and matsuoka_oscil_test.c to demonstrate nonlinear oscillators by zODE, and removed example/oscillator. [example]
+2026.12.20. Abolished ZM_ERR_OSCIL_INVALID_TERM. [zm_errmsg]
+2026.12.20. Abolished zm_oscil.h, zm_oscil_vdp.c, and zm_oscil_kura.c. [zm_oscil]
 2026.12.20. Modified example and test programs that used zODE2Assign and zODE2AssignRegular to use zODE2QueryAssign instead. [example, test]
 2026.12.20. Modified example and test programs that used zODEAssign to use zODEQueryAssign instead. [example, test]
 2026.12.20. Modified _zGNGGrow to return false without deleting the original edge if it fails to connect the new unit. [zm_gng]

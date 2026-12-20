@@ -33,7 +33,6 @@ including:
   Leapflog)
 - multiple classification analysis (K-means, GMM)
 - growing neural gas algorithm
-- nonlinear oscillator
 - parser of mathematical expression
 
 ZEDA is required to be installed.
