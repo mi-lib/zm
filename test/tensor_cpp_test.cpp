@@ -209,6 +209,72 @@ void assert_tensor_ring()
   zAssert( C++::zTensorRing (invalid), result_len && result_rank && result_size );
 }
 
+void assert_tensor_methods()
+{
+  int size[] = { 2, 3 }, size1[] = { 3 };
+  double buf[6];
+  zTensorStruct t{ 2, size }, u{ 2, size }, w{ 1, size1 }, ref{ 2, size }, a, b, row, sl, v2{ 2, size }, v3{ 2, size };
+  zVecStruct v;
+  zMatStruct m;
+  zTensor c;
+  FILE *fp;
+  ZTK ztk;
+  zBinFile bf;
+  bool result;
+
+  result = t.setAll( 2 ) == &t && t.sqrSum() == 24 && t.zero() == &t && t.absMax() == 0;
+  result = result && u.randUniform( -1, 1 ) == &u && u.absMax() == zTensorAbsMax( &u ) && u.absMax() <= 1;
+  zAssert( C++::zTensorStruct (zero + setAll + randUniform + sqrSum + absMax), result );
+
+  c = u.clone();
+  result = c && *c == u && c != &u;
+  delete c;
+  result = result && t.copy( u ) == &t && t == u && t.copy( &u ) == &t && !w.copy( u );
+  zAssert( C++::zTensorStruct (clone + copy), result );
+
+  zTensorMulElem( &u, &u, &ref );
+  result = t.copy( u ) && t.mulElem( u ) == &t && t == ref;
+  result = result && t.copy( u ) && t.cat( 2, u ) == &t && t.equal( u * 3 ) && !t.equal( u ) && t.equal( u, 10 );
+  result = result && zIsTiny( u.dot( u ) - u.sqrSum() ) && u.dot( w ) == 0;
+  zAssert( C++::zTensorStruct (mulElem + cat + dot + equal), result );
+
+  result = a.alloc( 2, size ) == &a && zTensorIsAllocated( &a ) && zTensorZero( a.alloc( 1, size1 ) ) == &a && a.rank == 1;
+  result = result && b.assignContiguous( 2, size, buf ) == &b && zTensorIsBorrowed( &b ) && zTensorBufNC( &b ) == buf;
+  zAssert( C++::zTensorStruct (alloc + assignContiguous), result );
+
+  result = row.select( u, 0, 1 ) == &row && row.rank == 1 && row.size[0] == 3 && zTensorElem1NC( &row, 2 ) == zTensorElem2NC( &u, 1, 2 );
+  result = result && sl.slice( &u, 1, 1, 2 ) == &sl && sl.size[1] == 2 && zTensorElem2NC( &sl, 1, 0 ) == zTensorElem2NC( &u, 1, 1 );
+  result = result && row.toVec( &v ) == &v && v[2] == zTensorElem2NC( &u, 1, 2 ) && u.toMat( &m ) == &m && m[1][2] == zTensorElem2NC( &u, 1, 2 );
+  result = result && !sl.toVec( &v ); /* sl is of rank 2 */
+  zAssert( C++::zTensorStruct (select + slice + toVec + toMat), result );
+
+  t.copy( u );
+  result = !t.insert( 0, 2, 1, 5.0 ) && t.reserve( 0, 3 ) && t.insert( 0, 2, 1, 5.0 ) && t.size[0] == 3 && zTensorElem2NC( &t, 2, 1 ) == 5.0;
+  result = result && t._delete( 0, 2, 1 ) && t == u;
+  zAssert( C++::zTensorStruct (insert + reserve + delete), result );
+
+  fp = tmpfile();
+  fprintf( fp, "[tensor]\nvalue: " );
+  u.fprint( fp );
+  rewind( fp );
+  ZTKInit( &ztk );
+  ZTKParseFP( &ztk, fp );
+  fclose( fp );
+  ZTKTagRewind( &ztk );
+  ZTKKeyRewind( &ztk );
+  result = v2.copyFromZTK( &ztk ) == &v2 && v2 == u;
+  ZTKDestroy( &ztk );
+  zBinFileOpenMem( &bf );
+  zBinFileInfoSet( &bf, ZBINFILE_CURRENT_VERSION, Z_ENDIAN_LITTLE, 4, 8 );
+  zBinFileHeaderFWrite( &bf );
+  result = result && u.fwriteZBD( &bf );
+  zBinFileRewind( &bf );
+  zBinFileHeaderFRead( &bf );
+  result = result && v3.copyFReadZBD( &bf ) == &v3 && v3 == u;
+  zBinFileClose( &bf );
+  zAssert( C++::zTensorStruct (fprint + copyFromZTK + fwriteZBD + copyFReadZBD), result );
+}
+
 int main()
 {
   assert_tensor_ctor();
@@ -216,5 +282,6 @@ int main()
   assert_tensor_operator();
   assert_tensor_operator_except();
   assert_tensor_ring();
+  assert_tensor_methods();
   return 0;
 }

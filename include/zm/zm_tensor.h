@@ -50,6 +50,12 @@
  * zm::size_mismatch is thrown if the sizes of t and a do not match.
  * The copy constructor is not available, while a temporary result can initialize a tensor
  * (e.g. zTensorStruct t = a + b;).
+ *
+ * In C++, zTensorStruct also has methods corresponding to the functions below, in which the tensor
+ * itself is the tensor to be updated, e.g. t.zero(), t.select( src, axis, pos ), t.cat( k, src )
+ * (t += k src), t.mulElem( src ) (element-wise product of t and src) and t.dot( src ). The methods
+ * that return a tensor return a pointer to itself (zTensor), or the null pointer if they fail.
+ * clone() returns a newly allocated tensor.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_N_CLASS( _zTensorStruct, double );
@@ -71,6 +77,33 @@ struct zTensorStruct : public _zTensorStruct {
   zTensorStruct &operator-=(const zTensorStruct &t);
   zTensorStruct &operator*=(double k);
   zTensorStruct &operator/=(double k);
+  zTensor init();
+  zTensor alloc(int _rank, const int _size[], const int _capacity[]=NULL);
+  zTensor assign(int _rank, const int _size[], const int _stride[], double *_buf);
+  zTensor assignContiguous(int _rank, const int _size[], double *_buf);
+  zTensor select(const zTensorStruct *src, int axis, int pos);
+  zTensor select(const zTensorStruct &src, int axis, int pos);
+  zTensor slice(const zTensorStruct *src, int axis, int start, int len);
+  zTensor slice(const zTensorStruct &src, int axis, int start, int len);
+  zVec toVec(zVec v) const;
+  zMat toMat(zMat m) const;
+  zTensor zero();
+  zTensor setAll(double val);
+  zTensor randUniform(double min, double max);
+  zTensor copy(const zTensorStruct *src);
+  zTensor copy(const zTensorStruct &src);
+  zTensor clone() const;
+  zTensor mulElem(const zTensorStruct &t);
+  zTensor cat(double k, const zTensorStruct &t);
+  double dot(const zTensorStruct &t) const;
+  double sqrSum() const;
+  double absMax() const;
+  bool equal(const zTensorStruct &t, double tol=zTOL) const;
+  bool insert(int axis, int pos, int n, double val);
+  zTensor copyFromZTK(ZTK *ztk);
+  void fprint(FILE *fp=stdout) const;
+  bool fwriteZBD(zBinFile *bf) const;
+  zTensor copyFReadZBD(zBinFile *bf);
 };
 #else
 ZEDA_DEF_ARRAY_N_CLASS( zTensorStruct, double );
@@ -606,6 +639,33 @@ inline zTensorStruct operator/(zTensorStruct &&t, double k){
 }
 inline bool operator==(const zTensorStruct &t1, const zTensorStruct &t2){ return zTensorMatch( &t1, &t2 ); }
 inline bool operator!=(const zTensorStruct &t1, const zTensorStruct &t2){ return !( t1 == t2 ); }
+inline zTensor zTensorStruct::init(){ zTensorInit( this ); return this; }
+inline zTensor zTensorStruct::alloc(int _rank, const int _size[], const int _capacity[]){ return zArrayNAllocCapacity( this, _rank, _size, _capacity ) ? this : NULL; }
+inline zTensor zTensorStruct::assign(int _rank, const int _size[], const int _stride[], double *_buf){ return zTensorAssign( this, _rank, _size, _stride, _buf ); }
+inline zTensor zTensorStruct::assignContiguous(int _rank, const int _size[], double *_buf){ return zTensorAssignContiguous( this, _rank, _size, _buf ); }
+inline zTensor zTensorStruct::select(const zTensorStruct *src, int axis, int pos){ return zTensorSelect( src, axis, pos, this ); }
+inline zTensor zTensorStruct::select(const zTensorStruct &src, int axis, int pos){ return zTensorSelect( &src, axis, pos, this ); }
+inline zTensor zTensorStruct::slice(const zTensorStruct *src, int axis, int start, int len){ return zTensorSlice( src, axis, start, len, this ); }
+inline zTensor zTensorStruct::slice(const zTensorStruct &src, int axis, int start, int len){ return zTensorSlice( &src, axis, start, len, this ); }
+inline zVec zTensorStruct::toVec(zVec v) const { return zTensorToVec( this, v ); }
+inline zMat zTensorStruct::toMat(zMat m) const { return zTensorToMat( this, m ); }
+inline zTensor zTensorStruct::zero(){ return zTensorZero( this ); }
+inline zTensor zTensorStruct::setAll(double val){ return zTensorSetAll( this, val ); }
+inline zTensor zTensorStruct::randUniform(double min, double max){ return zTensorRandUniform( this, min, max ); }
+inline zTensor zTensorStruct::copy(const zTensorStruct *src){ return zTensorCopy( src, this ); }
+inline zTensor zTensorStruct::copy(const zTensorStruct &src){ return zTensorCopy( &src, this ); }
+inline zTensor zTensorStruct::clone() const { return zTensorClone( this ); }
+inline zTensor zTensorStruct::mulElem(const zTensorStruct &t){ return zTensorMulElem( this, &t, this ); }
+inline zTensor zTensorStruct::cat(double k, const zTensorStruct &t){ return zTensorCatDRC( this, k, &t ); }
+inline double zTensorStruct::dot(const zTensorStruct &t) const { return zTensorDot( this, &t ); }
+inline double zTensorStruct::sqrSum() const { return zTensorSqrSum( this ); }
+inline double zTensorStruct::absMax() const { return zTensorAbsMax( this ); }
+inline bool zTensorStruct::equal(const zTensorStruct &t, double tol) const { return zTensorEqual( this, &t, tol ); }
+inline bool zTensorStruct::insert(int axis, int pos, int n, double val){ return zTensorInsert( this, axis, pos, n, val ); }
+inline zTensor zTensorStruct::copyFromZTK(ZTK *ztk){ return zTensorCopyFromZTK( this, ztk ); }
+inline void zTensorStruct::fprint(FILE *fp) const { zTensorFPrint( fp, this ); }
+inline bool zTensorStruct::fwriteZBD(zBinFile *bf) const { return zTensorFWriteZBD( bf, this ); }
+inline zTensor zTensorStruct::copyFReadZBD(zBinFile *bf){ return zTensorCopyFReadZBD( bf, this ); }
 
 inline zTensorRing::zTensorRing(int len, int rank, const int size[], const int capacity[]) : zTensorRing(){
   int i;

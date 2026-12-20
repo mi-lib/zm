@@ -1,3 +1,6 @@
+2026.12.20. Added assert_tensor_methods to tensor_cpp_test. [test]
+2026.12.20. Added methods toVec, toMa, zero, setAll, randUniform, mulElem, cat, dot, sqrSum, absMax, equal, copyFromZTK, fprint, fwriteZBD, and copyFReadZBD of zTensorStruct for C++. [zm_tensor]
+2026.12.20. Overrode methods init, alloc, assign, assignContiguous, select, slice, copy, clone, and insert of zTensorStruct to return zTensor. [zm_tensor]
 2026.12.20. Modified data_test to include zm_fft.h. [test]
 2026.12.20. Modified zm_stat_histogram.c to include zm_data.h for zDataMinMax. [zm_stat_histogram]
 2026.12.20. Modified zm_vec.h to include zm_data.h instead of zm_stat.h, and zm.h to include zm_stat.h and zm_fft.h. [zm_vec, zm]
