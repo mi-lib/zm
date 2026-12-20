@@ -23,8 +23,8 @@ int main(void)
   zVec x, x_dc;
   double t;
 
-  zODEAssign( &ode, Radau, NULL, NULL );
-  zODEAssign( &ode_dc, Radau, NULL, NULL );
+  zODEQueryAssign( &ode, "Radau" );
+  zODEQueryAssign( &ode_dc, "Radau" );
   zODECreate( &ode, 2, 0, dp );
   zODECreateDC( &ode_dc, 2, 0, dp );
   x = zVecCreateList( 2, 1.0, 0.0 );

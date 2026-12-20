@@ -31,23 +31,23 @@ int main(int argc, char *argv[])
   FILE *fp;
 
   /* explicit Runge-Kutta methods */
-  zODEAssign( &ode[0], Euler,  NULL, NULL ); zODECreate( &ode[0], 2, 0, dp ); /* Euler method */
-  zODEAssign( &ode[1], Heun,   NULL, NULL ); zODECreate( &ode[1], 2, 0, dp ); /* Heun method */
-  zODEAssign( &ode[2], RK4,    NULL, NULL ); zODECreate( &ode[2], 2, 0, dp ); /* classical Runge-Kutta method */
-  zODEAssign( &ode[3], RKG,    NULL, NULL ); zODECreate( &ode[3], 2, 0, dp ); /* Runge-Kutta-Gill method */
+  zODEQueryAssign( &ode[0],  "Euler"  ); zODECreate( &ode[0],  2, 0, dp ); /* Euler method */
+  zODEQueryAssign( &ode[1],  "Heun"   ); zODECreate( &ode[1],  2, 0, dp ); /* Heun method */
+  zODEQueryAssign( &ode[2],  "RK4"    ); zODECreate( &ode[2],  2, 0, dp ); /* classical Runge-Kutta method */
+  zODEQueryAssign( &ode[3],  "RKG"    ); zODECreate( &ode[3],  2, 0, dp ); /* Runge-Kutta-Gill method */
   /* embedded Runge-Kutta methods */
-  zODEAssign( &ode[4], RKF45,  NULL, NULL ); zODECreate( &ode[4], 2, 0, dp ); /* Runge-Kutta_Fehlberg method */
-  zODEAssign( &ode[5], CK45,   NULL, NULL ); zODECreate( &ode[5], 2, 0, dp ); /* Cash-Karp method */
-  zODEAssign( &ode[6], DP45,   NULL, NULL ); zODECreate( &ode[6], 2, 0, dp ); /* Dormand-Prince method */
+  zODEQueryAssign( &ode[4],  "RKF45"  ); zODECreate( &ode[4],  2, 0, dp ); /* Runge-Kutta_Fehlberg method */
+  zODEQueryAssign( &ode[5],  "CK45"   ); zODECreate( &ode[5],  2, 0, dp ); /* Cash-Karp method */
+  zODEQueryAssign( &ode[6],  "DP45"   ); zODECreate( &ode[6],  2, 0, dp ); /* Dormand-Prince method */
   /* predicter-corrector methods */
-  zODEAssign( &ode[7], Adams,  NULL, NULL ); zODECreate( &ode[7], 2, 5, dp ); /* PC on AB/AM formula */
+  zODEQueryAssign( &ode[7],  "Adams"  ); zODECreate( &ode[7],  2, 5, dp ); /* PC on AB/AM formula */
   /* implicit Runge-Kutta methods */
-  zODEAssign( &ode[8], BEuler, NULL, NULL ); zODECreate( &ode[8], 2, 0, dp ); /* backward Euler method */
-  zODEAssign( &ode[9], Gauss,  NULL, NULL ); zODECreate( &ode[9], 2, 0, dp ); /* Gauss method */
-  zODEAssign( &ode[10],Radau,  NULL, NULL ); zODECreate( &ode[10],2, 0, dp ); /* Radau method */
+  zODEQueryAssign( &ode[8],  "BEuler" ); zODECreate( &ode[8],  2, 0, dp ); /* backward Euler method */
+  zODEQueryAssign( &ode[9],  "Gauss"  ); zODECreate( &ode[9],  2, 0, dp ); /* Gauss method */
+  zODEQueryAssign( &ode[10], "Radau"  ); zODECreate( &ode[10], 2, 0, dp ); /* Radau method */
   /* other implicit methods */
-  zODEAssign( &ode[11],Gear,   NULL, NULL ); zODECreate( &ode[11],2, 3, dp ); /* Gear method */
-  zODEAssign( &ode[12],TR,     NULL, NULL ); zODECreate( &ode[12],2, 0, dp ); /* trapezoidal method */
+  zODEQueryAssign( &ode[11], "Gear"   ); zODECreate( &ode[11], 2, 3, dp ); /* Gear method */
+  zODEQueryAssign( &ode[12], "TR"     ); zODECreate( &ode[12], 2, 0, dp ); /* trapezoidal method */
 
   x[0] = zVecCreateList( 2, 1.0, 0.0 );
   for( i=1; i<N_METHOD; i++ )

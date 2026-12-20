@@ -1,3 +1,5 @@
+2026.12.20. Modified example and test programs that used zODE2Assign and zODE2AssignRegular to use zODE2QueryAssign instead. [example, test]
+2026.12.20. Modified example and test programs that used zODEAssign to use zODEQueryAssign instead. [example, test]
 2026.12.20. Modified _zGNGGrow to return false without deleting the original edge if it fails to connect the new unit. [zm_gng]
 2026.12.20. Modified _zGNGRemoveAgedEdge to remove only edges of the closest unit after the closest and the second closest units are connected. [zm_gng]
 2026.12.20. Added _zGNGReduceError, and modified zGNGUpdate to decrease errors of all units at every sample. [zm_gng]

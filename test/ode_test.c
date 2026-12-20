@@ -410,21 +410,20 @@ void assert_ode2_symplectic(void)
   bool drift, result = true;
 
   /* symplectic methods: the energy error is bounded. */
-  zODE2Assign( &ode, Leapfrog, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Leapfrog" );
   oscillator_integrate( &ode, &err1, &err2, NULL );
   if( err2 > 1.1 * err1 ){
     eprintf( "Leapfrog: energy error %g in the first half, %g in the second half\n", err1, err2 );
     result = false;
   }
-  zODE2Assign( &ode, Symplectic, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Symplectic" );
   oscillator_integrate( &ode, &err1, &err2, NULL );
   if( err2 > 1.1 * err1 ){
     eprintf( "Symplectic: energy error %g in the first half, %g in the second half\n", err1, err2 );
     result = false;
   }
   /* a non-symplectic method: the energy monotonically drifts. */
-  zODE2Assign( &ode, Regular, NULL, NULL, NULL, NULL );
-  zODE2AssignRegular( &ode, RK4 );
+  zODE2QueryAssign( &ode, "RK4" );
   oscillator_integrate( &ode, &err1, &err2, &drift );
   if( !drift || err2 < 1.5 * err1 ){
     eprintf( "RK4: energy error %g in the first half, %g in the second half (%s)\n", err1, err2, drift ? "monotonic" : "not monotonic" );
@@ -462,12 +461,11 @@ void assert_ode2_zero_dt(void)
   zODE2 ode;
   bool result = true;
 
-  zODE2Assign( &ode, Regular, NULL, NULL, NULL, NULL );
-  zODE2AssignRegular( &ode, RK4 );
+  zODE2QueryAssign( &ode, "RK4" );
   if( !ode2_zero_dt_check( &ode, "Regular" ) ) result = false;
-  zODE2Assign( &ode, Symplectic, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Symplectic" );
   if( !ode2_zero_dt_check( &ode, "Symplectic" ) ) result = false;
-  zODE2Assign( &ode, Leapfrog, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Leapfrog" );
   if( !ode2_zero_dt_check( &ode, "Leapfrog" ) ) result = false;
   zAssert( zODE2Update (rejection of the zero time step), result );
 }
@@ -642,9 +640,9 @@ void assert_ode_adaptive_scale(void)
 
   /* the tolerance is relative for large states, so that the time step is divided in the same way as
    * for the unit circle. */
-  zODEAssign( &ode, DP45, NULL, NULL );
+  zODEQueryAssign( &ode, "DP45" );
   if( !circle_count_scale_check( &ode, &driver_plain, "DP45" ) ) result = false;
-  zODEAssign( &ode, RK4, NULL, NULL );
+  zODEQueryAssign( &ode, "RK4" );
   if( !circle_count_scale_check( &ode, &driver_dc, "RK4" ) ) result = false;
   zAssert( zODEUpdate (scale invariance of adaptive step size control), result );
 }
@@ -980,11 +978,9 @@ void assert_ode2_gear(void)
   double x_gear, x_beuler;
   bool result = true;
 
-  zODE2Assign( &ode, Regular, NULL, NULL, NULL, NULL );
-  zODE2AssignRegular( &ode, Gear );
+  zODE2QueryAssign( &ode, "Gear" );
   x_gear = ode2_regular_integrate( &ode, 1, dt, n );
-  zODE2Assign( &ode, Regular, NULL, NULL, NULL, NULL );
-  zODE2AssignRegular( &ode, BEuler );
+  zODE2QueryAssign( &ode, "BEuler" );
   x_beuler = ode2_regular_integrate( &ode, 0, dt, n );
   if( !zIsTol( x_gear - x_beuler, 1.0e-8 ) ){
     eprintf( "Gear: x = %.17g (backward Euler: %.17g)\n", x_gear, x_beuler );
@@ -1037,14 +1033,13 @@ void assert_ode2_history(void)
   bool result = true;
 
   for( k=2; k<=4; k++ ){
-    zODE2Assign( &ode, Regular, NULL, NULL, NULL, NULL );
-    zODE2AssignRegular( &ode, Adams );
+    zODE2QueryAssign( &ode, "Adams" );
     p = ode2_history_order( &ode, k, true, &t0 );
     if( p < k - 0.2 || !zIsTiny( t0 - (k-1)*0.0125 ) ){
       eprintf( "Regular Adams (%d steps): order %g, t = %g after the history is created\n", k, p, t0 );
       result = false;
     }
-    zODE2AssignRegular( &ode, Gear );
+    zODE2QueryAssign( &ode, "Gear" );
     p = ode2_history_order( &ode, k, true, &t0 );
     if( p < k - 0.2 || !zIsTiny( t0 - (k-1)*0.0125 ) ){
       eprintf( "Regular Gear (%d steps): order %g, t = %g after the history is created\n", k, p, t0 );
@@ -1052,7 +1047,7 @@ void assert_ode2_history(void)
     }
   }
   /* the velocity at a half step before has to be created with the second-order accuracy. */
-  zODE2Assign( &ode, Leapfrog, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Leapfrog" );
   p = ode2_history_order( &ode, 0, false, &t0 );
   if( p > 1.2 ){
     eprintf( "Leapfrog: order %g with the history initialized\n", p );
@@ -1064,7 +1059,7 @@ void assert_ode2_history(void)
     result = false;
   }
   /* no history */
-  zODE2Assign( &ode, Symplectic, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Symplectic" );
   ode2_history_order( &ode, 0, true, &t0 );
   if( t0 != 0 ){
     eprintf( "Symplectic: t = %g with the history created\n", t0 );
@@ -1093,7 +1088,7 @@ void assert_ode2_leapfrog_time(void)
   int i;
   bool result = true;
 
-  zODE2Assign( &ode, Leapfrog, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode, "Leapfrog" );
   zODE2Create( &ode, 1, 0, linear_acceleration );
   x = zVecCreateList( 1, 0.0 );
   v = zVecCreateList( 1, 0.0 );
@@ -1285,17 +1280,16 @@ void assert_ode_destroy(void)
     zODEDestroyDC( &ode );
   }
   zODE2Init( &ode2 );
-  zODE2Assign( &ode2, Regular, NULL, NULL, NULL, NULL );
-  zODE2AssignRegular( &ode2, RK4 );
+  zODE2QueryAssign( &ode2, "RK4" );
   zODE2Destroy( &ode2 );
   zODE2Create( &ode2, 1, 0, oscillator );
   zODE2Destroy( &ode2 );
   zODE2Destroy( &ode2 );
   zODE2Init( &ode2 );
-  zODE2Assign( &ode2, Symplectic, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode2, "Symplectic" );
   zODE2Destroy( &ode2 );
   zODE2Init( &ode2 );
-  zODE2Assign( &ode2, Leapfrog, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode2, "Leapfrog" );
   zODE2Destroy( &ode2 );
   zAssert( zODEDestroy + zODEDestroyDC + zODE2Destroy (without creation and repeatedly), true );
 }

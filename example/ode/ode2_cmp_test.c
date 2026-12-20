@@ -29,9 +29,9 @@ int main(void)
   int i;
   FILE *fp;
 
-  zODE2Assign( &ode[0], Regular, NULL, NULL, NULL, NULL );  zODE2AssignRegular( &ode[0], RK4 );
-  zODE2Assign( &ode[1], Leapfrog, NULL, NULL, NULL, NULL );
-  zODE2Assign( &ode[2], Symplectic, NULL, NULL, NULL, NULL );
+  zODE2QueryAssign( &ode[0], "RK4" );
+  zODE2QueryAssign( &ode[1], "Leapfrog" );
+  zODE2QueryAssign( &ode[2], "Symplectic" );
   for( i=0; i<N_METHOD; i++ ){
     zODE2Create( &ode[i], 1, 0, ddp );
     x[i] = zVecCreateList( 1, 1.0 );

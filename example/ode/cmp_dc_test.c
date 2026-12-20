@@ -32,15 +32,15 @@ int main(void)
   double t;
   int i;
 
-  zODEAssign( &ode[0], Euler, NULL, NULL );
-  zODEAssign( &ode[1], Heun, NULL, NULL );
-  zODEAssign( &ode[2], RK4, NULL, NULL );
-  zODEAssign( &ode[3], RKG, NULL, NULL );
-  zODEAssign( &ode[4], RKF45, NULL, NULL );
-  zODEAssign( &ode[5], BEuler, NULL, NULL );
-  zODEAssign( &ode[6], Gauss, NULL, NULL );
-  zODEAssign( &ode[7], Radau, NULL, NULL );
-  zODEAssign( &ode[8], TR, NULL, NULL );
+  zODEQueryAssign( &ode[0], "Euler"  );
+  zODEQueryAssign( &ode[1], "Heun"   );
+  zODEQueryAssign( &ode[2], "RK4"    );
+  zODEQueryAssign( &ode[3], "RKG"    );
+  zODEQueryAssign( &ode[4], "RKF45"  );
+  zODEQueryAssign( &ode[5], "BEuler" );
+  zODEQueryAssign( &ode[6], "Gauss"  );
+  zODEQueryAssign( &ode[7], "Radau"  );
+  zODEQueryAssign( &ode[8], "TR"     );
 
   zODECreateDC( &ode[0], 2, 0, dp ); /* Euler method */
   zODECreateDC( &ode[1], 2, 0, dp ); /* Heun method */

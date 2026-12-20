@@ -67,7 +67,7 @@ int main(int argc, char *argv[])
   double u = 0;
   zODE ode;
 
-  zODEAssign( &ode, RK4, NULL, NULL );
+  zODEQueryAssign( &ode, "RK4" );
   zODECreate( &ode, 4, 0, dualpend_eqm );
   x = zVecAlloc( 4 );
   zVecSetElem( x, 0, zDeg2Rad( argc>1 ? atof(argv[1]) : T1 ) );
