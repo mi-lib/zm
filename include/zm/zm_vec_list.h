@@ -10,9 +10,42 @@
 /* NOTE: never include this header file in user programs. */
 
 /*! \struct zVecList
- * \brief vector list class.
+ * \brief list of vectors.
+ *
+ * zVecList is a list of vectors, which owns the vectors. Vectors are inserted by zVecListInsertHead()
+ * and zVecListInsertTail(), and freed with the list by zVecListDestroy().
+ *
+ * In C++, the destructor destroys the list by zVecListDestroy(). A list can be moved, but not copied.
+ * insertHead(v) and insertTail(v) insert a clone of a vector \a v, and fscan() destroys the current
+ * list in advance. A cell taken out by deleteHead(), deleteTail() or purge() has to be freed with
+ * its vector by the caller. The methods that would make cells shared or lost, namely, those which
+ * initialize a list, insert a cell or splice a list without moving the ownership, are not available.
  */
+#ifdef __cplusplus
+ZEDA_DEF_LIST_CLASS( _zVecList, zVecListCell, zVec );
+struct zVecList : public _zVecList {
+  zVecList() {}
+  zVecList(zVecList &&src) noexcept { zListMove( &src, this ); }
+  zVecList(const zVecList &) = delete;
+  zVecList &operator=(const zVecList &) = delete;
+  ~zVecList();
+  zVecListCell *insertHead(zVec v);
+  zVecListCell *insertTail(zVec v);
+  void destroy();
+  double nearestNeighbor(const zVec v, zVec *nn) const;
+  void rdp(double (* metric)(const zVec,const zVec,const zVec,void*), void *util, double tol);
+  zVecList *fscan(FILE *fp=stdin);
+  void fprint(FILE *fp=stdout) const;
+  /* methods that would make cells shared or lost */
+  void init() = delete;
+  void insertHead(zVecListCell *) = delete;
+  void insertTail(zVecListCell *) = delete;
+  void spliceA(_zVecList *) = delete;
+  void spliceZ(_zVecList *) = delete;
+};
+#else
 ZEDA_DEF_LIST_CLASS( zVecList, zVecListCell, zVec );
+#endif /* __cplusplus */
 
 __BEGIN_DECLS
 
@@ -88,8 +121,33 @@ __ZM_EXPORT void zVecListFPrint(FILE *fp, const zVecList *list);
  *
  * zVecAddrList is a list of pointers to vectors, which does not own the vectors. It is a different
  * type from zVecList, which owns vectors.
+ *
+ * In C++, the destructor destroys the list by zVecAddrListDestroy(), which does not free vectors.
+ * A list can be moved, but not copied. insertHead(v) and insertTail(v) insert a pointer to a vector
+ * \a v. A cell taken out by deleteHead(), deleteTail() or purge() has to be freed by the caller. The
+ * methods that would make cells shared or lost are not available in the same way with zVecList.
  */
+#ifdef __cplusplus
+ZEDA_DEF_LIST_CLASS( _zVecAddrList, zVecAddrListCell, zVec );
+struct zVecAddrList : public _zVecAddrList {
+  zVecAddrList() {}
+  zVecAddrList(zVecAddrList &&src) noexcept { zListMove( &src, this ); }
+  zVecAddrList(const zVecAddrList &) = delete;
+  zVecAddrList &operator=(const zVecAddrList &) = delete;
+  ~zVecAddrList();
+  zVecAddrListCell *insertHead(zVec v);
+  zVecAddrListCell *insertTail(zVec v);
+  void destroy();
+  /* methods that would make cells shared or lost */
+  void init() = delete;
+  void insertHead(zVecAddrListCell *) = delete;
+  void insertTail(zVecAddrListCell *) = delete;
+  void spliceA(_zVecAddrList *) = delete;
+  void spliceZ(_zVecAddrList *) = delete;
+};
+#else
 ZEDA_DEF_LIST_CLASS( zVecAddrList, zVecAddrListCell, zVec );
+#endif /* __cplusplus */
 
 /*! \brief insert a pointer to a vector to a list of pointers to vectors.
  *
@@ -109,5 +167,22 @@ __ZM_EXPORT zVecAddrListCell *zVecAddrListInsertTail(zVecAddrList *list, zVec v)
 __ZM_EXPORT void zVecAddrListDestroy(zVecAddrList *list);
 
 __END_DECLS
+
+#ifdef __cplusplus
+inline zVecList::~zVecList(){ zVecListDestroy( this ); }
+inline zVecListCell *zVecList::insertHead(zVec v){ return zVecListInsertHead( this, v ); }
+inline zVecListCell *zVecList::insertTail(zVec v){ return zVecListInsertTail( this, v ); }
+inline void zVecList::destroy(){ zVecListDestroy( this ); }
+inline double zVecList::nearestNeighbor(const zVec v, zVec *nn) const { return zVecListNN( this, v, nn ); }
+inline void zVecList::rdp(double (* metric)(const zVec,const zVec,const zVec,void*), void *util, double tol){ zVecListRDP( this, metric, util, tol ); }
+inline zVecList *zVecList::fscan(FILE *fp){ zVecListDestroy( this ); return zVecListFScan( fp, this ); }
+inline void zVecList::fprint(FILE *fp) const { zVecListFPrint( fp, this ); }
+
+inline zVecAddrList::~zVecAddrList(){ zVecAddrListDestroy( this ); }
+inline zVecAddrListCell *zVecAddrList::insertHead(zVec v){ return zVecAddrListInsertHead( this, v ); }
+inline zVecAddrListCell *zVecAddrList::insertTail(zVec v){ return zVecAddrListInsertTail( this, v ); }
+inline void zVecAddrList::destroy(){ zVecAddrListDestroy( this ); }
+#endif /* __cplusplus */
+
 
 #endif /* __ZM_VEC_LIST_H__ */

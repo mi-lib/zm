@@ -26,7 +26,7 @@ void assert_vec_data(zVec v[])
   {
     zVecData data( &list ), addr;
     zVec nn;
-    result = data.size() == N && !data.add( v[0] ) && data.nn( v[1], &nn ) == 0 && nn == v[1];
+    result = data.size() == N && !data.add( v[0] ) && data.nearestNeighbor( v[1], &nn ) == 0 && nn == v[1];
     result = result && addr.initAddrList() && addr.add( v[2] ) && ( addr.rewind(), addr.peek() == v[2] );
     result = result && addr.assignAddrList( &list ) && addr.size() == N && !addr.ownsVectors();
   } /* nothing is freed by data, and the list cells are freed by addr */
@@ -48,7 +48,7 @@ void assert_vec_data_tree(zVec v[])
   result = data.toTree( &tree ) == &tree && data2.initAddrList() && data2.addTree( &tree ) && data2.size() == N;
   for( i=0; i<N; i++ ){
     tree.nearestNeighbor( v[i], &node );
-    result = result && data2.nn( v[i], &nn ) == 0 && nn == node->v;
+    result = result && data2.nearestNeighbor( v[i], &nn ) == 0 && nn == node->v;
   }
   zAssert( C++::zVecData (toTree + addTree), result );
 }

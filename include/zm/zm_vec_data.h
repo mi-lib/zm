@@ -97,7 +97,7 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   void rewind();
   zVec peek();
   zVec fetch();
-  double nn(const zVec v, zVec *nn);
+  double nearestNeighbor(const zVec v, zVec *nn);
   zVec selectRand();
   zVecTree *toTree(zVecTree *tree);
   zVecData *addTree(const zVecTree *tree);
@@ -255,7 +255,7 @@ inline bool zVecData::add(const zVec v){ return zVecDataAdd( this, v ); }
 inline void zVecData::rewind(){ zVecDataRewind( this ); }
 inline zVec zVecData::peek(){ return zVecDataPeek( this ); }
 inline zVec zVecData::fetch(){ return zVecDataFetch( this ); }
-inline double zVecData::nn(const zVec v, zVec *nn){ return zVecDataNN( this, v, nn ); }
+inline double zVecData::nearestNeighbor(const zVec v, zVec *nn){ return zVecDataNN( this, v, nn ); }
 inline zVec zVecData::selectRand(){ return zVecDataSelectRand( this ); }
 inline zVecTree *zVecData::toTree(zVecTree *tree){ zVecTreeDestroy( tree ); return zVecDataToTree( this, tree ); }
 inline zVecData *zVecData::addTree(const zVecTree *tree){ return zVecTreeToData( tree, this ); }
