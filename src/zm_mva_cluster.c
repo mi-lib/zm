@@ -397,9 +397,11 @@ zVecMultiCluster *zVecMultiClusterAlloc(zVecMultiCluster *mc, int n)
 /* move a multiple cluster to another. */
 bool zVecMultiClusterMove(zVecMultiCluster *src, zVecMultiCluster *dest)
 {
-  if( !zVecClusterMethodCopy( &src->method, &dest->method ) ) return false;
+  if( src == dest ) return true;
+  zVecMultiClusterDestroy( dest );
   zListMove( zVecMultiClusterClusterList(src), zVecMultiClusterClusterList(dest) );
-  zVecClusterMethodDestroy( &src->method );
+  dest->method = src->method; /* takes over the work vectors */
+  zVecClusterMethodInit( &src->method );
   return true;
 }
 
