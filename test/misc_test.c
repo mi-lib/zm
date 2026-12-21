@@ -1,6 +1,7 @@
 #include <zm/zm.h>
 #include <float.h>
 
+#undef zCbrt /* test the function in the library */
 #undef zFMA /* test the function in the library */
 
 void assert_equal(void)

@@ -1,4 +1,5 @@
-2026.12.21. Added zm::cbrt and zm::fma, and their tests to namespace_cpp_test. [zm_misc, test]
+2026.12.22. Modified misc_test to test zCbrt in the library. [test]
+2026.12.22. Modified zCbrt to use cbrt if it is available, namely, in C99 or C++11 and later. [zm_misc]
 2026.12.21. Renamed the C++ method nn of zVecData to nearestNeighbor after zVecTree::nearestNeighbor. [zm_vec_data]
 2026.12.21. Added vec_list_cpp_test. [test]
 2026.12.21. Redefined zVecList and zVecAddrList in C++ as classes derived from _zVecList and _zVecAddrList, and nearestNeighbor, rdp, fscan and fprint for zVecList. [zm_vec_list]

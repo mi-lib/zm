@@ -94,13 +94,18 @@ double zSigmoid(double x)
 }
 
 /* cubic root. */
+#undef zCbrt /* zCbrt might be defined as cbrt in the header */
 double zCbrt(double x)
 {
+#if defined( __cplusplus ) || ( defined( __STDC_VERSION__ ) && __STDC_VERSION__ >= 199901L )
+  return cbrt( x );
+#else
   double w;
 
   if( x == 0 ) return 0;
   w = ( x > 0 ) ? pow( x, 1.0/3.0 ) : -pow( -x, 1.0/3.0 );
   return 0.5 * ( w + 3.0*x / (2.0*w*w + x/w) );
+#endif
 }
 
 /* the power of two 2^(e-1) such that |x| divided by it is in [1,2). */

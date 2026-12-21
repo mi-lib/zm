@@ -144,8 +144,14 @@ __ZM_EXPORT double zCycloidY(double phase);
 /*! \brief sigmoid function. */
 __ZM_EXPORT double zSigmoid(double x);
 
-/*! \brief the cubic root of \a x. */
+/*! \brief the cubic root of \a x.
+ *
+ * If cbrt() is available (C99 or C++11 and later), it is computed by cbrt().
+ */
 __ZM_EXPORT double zCbrt(double x);
+#if defined( __cplusplus ) || ( defined( __STDC_VERSION__ ) && __STDC_VERSION__ >= 199901L )
+#define zCbrt cbrt
+#endif
 
 /*! \brief the power of two not greater than the absolute value of a value.
  *
@@ -280,8 +286,6 @@ inline double line(double x, double x0, double y0, double x1, double y1){ return
 inline double cycloidX(double phase){ return zCycloidX( phase ); }
 inline double cycloidY(double phase){ return zCycloidY( phase ); }
 inline double sigmoid(double x){ return zSigmoid( x ); }
-inline double cbrt(double x){ return zCbrt( x ); }
-inline double fma(double a, double b, double c){ return ::fma( a, b, c ); } /* zFMA is fma in C++ */
 inline double pow2Floor(double x){ return zPow2Floor( x ); }
 inline double add(double a, double b, double *error){ return zAdd( a, b, error ); }
 inline double mul(double a, double b, double *error){ return zMul( a, b, error ); }
