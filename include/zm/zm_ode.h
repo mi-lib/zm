@@ -237,25 +237,18 @@ __ZM_EXPORT zVec _zODECreateHistoryDC(zODE *ode, zODE *starter, void (* push)(zO
  */
 #define ZM_ODE_TOL ( 1.0e-6 )
 
-/*! \brief check if two estimations of the state vector are close enough.
+/*! \brief ratio of the estimated error of the state vector to the tolerance.
  *
- * zODEStepIsTol() checks if two estimations \a x1 and \a x2 of the state vector starting from \a x0 are close
- * enough in the sense of ZM_ODE_TOL, which is used to decide if a trial time step is accepted.
- * _zODEStepIsTol() is the same with zODEStepIsTol() except that the difference between \a x1 and \a x2 is
- * multiplied by \a r.
- *
- * zODEStepErr() returns the ratio of the estimated error r |x1 - x2| to the tolerance, namely,
+ * _zODEStepErr() returns the ratio of the estimated error r |\a x1 - \a x2| of two estimations \a x1 and
+ * \a x2 of the state vector starting from \a x0 to the tolerance (see ZM_ODE_TOL), namely,
  *  max_i r |x1_i - x2_i| / ( ZM_ODE_TOL ( 1 + max{ |x0_i|, |x2_i| } ) ),
  * which is not greater than one if \a x1 and \a x2 are close enough.
+ * \notes
+ * This is for internal implementations of the library. No need to call this function in user's codes.
  * \return
- * zODEStepIsTol() and _zODEStepIsTol() return the true value if \a x1 and \a x2 are close enough, or the
- * false value otherwise.
- *
- * zODEStepErr() returns the ratio of the estimated error to the tolerance.
+ * _zODEStepErr() returns the ratio of the estimated error to the tolerance.
  */
-__ZM_EXPORT double zODEStepErr(const zVec x0, const zVec x1, const zVec x2, double r);
-#define _zODEStepIsTol(x0,x1,x2,r) ( zODEStepErr( x0, x1, x2, r ) <= 1 )
-#define zODEStepIsTol(x0,x1,x2)    _zODEStepIsTol( x0, x1, x2, 1.0 )
+__ZM_EXPORT double _zODEStepErr(const zVec x0, const zVec x1, const zVec x2, double r);
 
 /*! \brief minimum time step for adaptive step size control of ODE quadratures.
  *
@@ -268,8 +261,10 @@ __ZM_EXPORT double zODEStepErr(const zVec x0, const zVec x1, const zVec x2, doub
 /*! \brief parameters to predict the next time step for adaptive step size control of ODE quadratures.
  *
  * In ODE quadratures with an adaptive step size control (deferred correction and embedded Runge-Kutta
- * methods), the next time step is predicted from the current time step h and the ratio err of the estimated error to the tolerance
- * (see zODEStepErr()) as
+ * methods), the next time step is predicted from the current time step h and the ratio of the estimated
+ * error to the tolerance
+ *  err = max_i r |x1_i - x2_i| / ( ZM_ODE_TOL ( 1 + max{ |x0_i|, |x2_i| } ) )
+ * (see ZM_ODE_TOL) as
  *  h min{ ZM_ODE_STEP_RATIO_MAX, max{ ZM_ODE_STEP_RATIO_MIN, ZM_ODE_STEP_SAFETY err^(-1/(q+1)) } },
  * where q is the order of accuracy of the error estimation. ZM_ODE_STEP_RATIO_MAX is replaced by one just
  * after a trial step is rejected.
@@ -284,7 +279,7 @@ __ZM_EXPORT double zODEStepErr(const zVec x0, const zVec x1, const zVec x2, doub
  * the interval \a dt is divided into time steps, each of which is predicted from the last step and stored
  * in \a ode for the next update.
  * \a trial is a function to try a time step h from the time t and the state x, which returns the ratio of
- * the estimated error to the tolerance (see zODEStepErr()) by calling \a trial(\a ode, t, x, h, \a util,
+ * the estimated error to the tolerance (see _zODEStepErr()) by calling \a trial(\a ode, t, x, h, \a util,
  * \a data). It must not modify x.
  * \a accept is a function to put the result of the last trial into x by calling \a accept(\a ode, x,
  * \a util, \a data).

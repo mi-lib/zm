@@ -65,7 +65,7 @@ void zODEAssignFunc(zODE *ode, zVec (* catf)(zVec,double,zVec,zVec,void*), zVec 
 }
 
 /* ratio of the estimated error between two estimations of the state vector to the tolerance. */
-double zODEStepErr(const zVec x0, const zVec x1, const zVec x2, double r)
+double _zODEStepErr(const zVec x0, const zVec x1, const zVec x2, double r)
 {
   int i;
   double e, err = 0;

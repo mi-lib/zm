@@ -88,7 +88,7 @@ static double _zODETrialERK(zODE *ode, double t, zVec x, double dt, void *util, 
     ode->cat( ws->_xc, tb->bc[i]*dt, ws->k[i], ws->_xc, util );
     ode->cat( ws->_xf, tb->bf[i]*dt, ws->k[i], ws->_xf, util );
   }
-  return zODEStepErr( x, ws->_xc, ws->_xf, 1.0 );
+  return _zODEStepErr( x, ws->_xc, ws->_xf, 1.0 );
 }
 
 /* accept the fine estimation of the last trial. */

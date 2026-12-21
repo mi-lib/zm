@@ -1,3 +1,5 @@
+2026.12.21. Abolished zODEStepIsTol and _zODEStepIsTol. [zm_ode]
+2026.12.21. Renamed zODEStepErr to _zODEStepErr. [zm_ode, zm_ode_dc, zm_ode_erk]
 2026.12.21. Modified pex_test, pex_cpp_test, zm_pexp, zm_psolve, pex_modulo_test, pex_diff_test, pex_out_test and pex_io_test to use the renamed functions. [test, app, example]
 2026.12.21. Renamed methods fexpr and fexprX of zPexStruct to exprFPrint and exprXFPrint, respectively. [zm_pex]
 2026.12.21. Renamed zPexSExpr, zPexFExpr, zPexFExprX, zPexExpr, and zPexExprX to zPexExprSPrint, zPexExprFPrint, zPexExprXFPrint, zPexExprPrint, and zPexExprXPrint, respectively. [zm_pex]
