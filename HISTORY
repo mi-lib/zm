@@ -1,3 +1,4 @@
+2026.12.21. Added zm::graph::searchAStar and zm::graph::searchDijkstra, and their tests to graph_cpp_test. [zm_graph, test]
 2026.12.21. Renamed the C++ method nn of zVecData to nearestNeighbor after zVecTree::nearestNeighbor. [zm_vec_data]
 2026.12.21. Added vec_list_cpp_test. [test]
 2026.12.21. Redefined zVecList and zVecAddrList in C++ as classes derived from _zVecList and _zVecAddrList, and nearestNeighbor, rdp, fscan and fprint for zVecList. [zm_vec_list]
