@@ -34,6 +34,7 @@ bool zm_ave_sample(FILE *fp, zVecList *list)
 
 bool zm_ave_mean_cov(zVecList *list)
 {
+  zVecData data;
   zVec max, min, mean;
   zMat cov;
   bool ret = true;
@@ -47,8 +48,9 @@ bool zm_ave_mean_cov(zVecList *list)
     ret = false;
     goto TERMINATE;
   }
-  zVecListMinMax( list, min, max );
-  zVecListMeanCov( list, mean, cov );
+  zVecDataAssignList( &data, list );
+  zVecDataMinMax( &data, min, max );
+  zVecDataMeanCov( &data, mean, cov );
 
   eprintf( "min :" ); zVecValueNLPrint( min );
   eprintf( "max :" ); zVecValueNLPrint( max );

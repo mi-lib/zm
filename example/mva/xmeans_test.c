@@ -33,6 +33,7 @@ int main(int argc, char *argv[])
   zVecMultiCluster mc;
   zVecClusterListCell *vcc;
   zVecList points;
+  zVecData data;
   FILE *fp;
   char filename[BUFSIZ];
   int np, nc, i = 0;
@@ -41,9 +42,10 @@ int main(int argc, char *argv[])
   np = argc > 1 ? atoi( argv[1] ) : NP;
   nc = argc > 2 ? atoi( argv[2] ) : NC;
   gen_vec( &points, np, nc, 0, 0, 10, 10 );
+  zVecDataAssignList( &data, &points );
   zVecMultiClusterInit( &mc, 2 );
   printf( "X-means completed in %d times of iteration.\n",
-    zVecMultiClusterXMeansDensity( &mc, &points ) );
+    zVecMultiClusterXMeansDensity( &mc, &data ) );
 
   zListForEach( zVecMultiClusterClusterList(&mc), vcc ){
     sprintf( filename, "%d", i++ );

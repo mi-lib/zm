@@ -246,6 +246,44 @@ zVecData *zVecDataAssignList(zVecData *data, const zVecList *list)
   return data;
 }
 
+/* make a set of vectors refer to the container of another set. */
+zVecData *zVecDataAssignData(zVecData *data, const zVecData *src)
+{
+  if( src->method == &_zm_vec_data_method_array ||
+      src->method == &_zm_vec_data_method_array_ref )
+    return zVecDataAssignArray( data, src->data.array_ref );
+  if( src->method == &_zm_vec_data_method_list ||
+      src->method == &_zm_vec_data_method_addrlist ||
+      src->method == &_zm_vec_data_method_list_ref )
+    return zVecDataAssignList( data, src->data.list_ref );
+  return zVecDataInit( data ); /* empty set */
+}
+
+/* check if a set of vectors owns vectors. */
+bool zVecDataOwnsVectors(const zVecData *data)
+{
+  return data->method == &_zm_vec_data_method_array || data->method == &_zm_vec_data_method_list;
+}
+
+/* clear a set of vectors that owns its container. */
+bool zVecDataClear(zVecData *data)
+{
+  if( data->method == &_zm_vec_data_method_array )
+    zArraySetSize( data->data.array, 0 );
+  else
+  if( data->method == &_zm_vec_data_method_list )
+    zVecListDestroy( data->data.list );
+  else
+  if( data->method == &_zm_vec_data_method_addrlist )
+    zVecAddrListDestroy( data->data.list );
+  else{
+    ZRUNERROR( ZM_ERR_VEC_DATA_REFERRED );
+    return false;
+  }
+  zVecDataRewind( data );
+  return true;
+}
+
 /* nearest neighbor in a set of vectors. */
 double zVecDataNN(zVecData *data, const zVec v, zVec *nn)
 {

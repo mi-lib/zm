@@ -56,6 +56,7 @@ bool zm_kmeans_init(int argc, char *argv[])
 double kmeans_try_k(zVecMultiCluster *mc, zVecList *sample, int k, int testnum)
 {
   zVecMultiCluster *test_mc;
+  zVecData data;
   double *score = NULL;
   int i, selected;
   double score_min = -HUGE_VAL;
@@ -70,7 +71,7 @@ double kmeans_try_k(zVecMultiCluster *mc, zVecList *sample, int k, int testnum)
   }
   for( i=0; i<testnum; i++ ){
     zVecMultiClusterInit( &test_mc[i], zVecSizeNC(zListTail(sample)->data) );
-    zVecMultiClusterKMeans( &test_mc[i], sample, k );
+    zVecMultiClusterKMeans( &test_mc[i], zVecDataAssignList( &data, sample ), k );
     score[i] = zVecMultiClusterMeanSilhouette( &test_mc[i] );
   }
   score_min = zDataMax( score, testnum, &selected );

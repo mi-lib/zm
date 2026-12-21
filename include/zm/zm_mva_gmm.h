@@ -66,12 +66,12 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGMM ){
   void destroy();
   bool setErrorFunc(int error_size, zVec (* error_fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util);
   bool setDistFunc(double (* dist_fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util);
-  bool setCoreFunc(int core_size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util);
-  bool setLoadedMeanFunc(zVec (* lm_fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util);
+  bool setCoreFunc(int core_size, zVec (* core_fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util);
+  bool setLoadedMeanFunc(zVec (* lm_fp)(const zVecClusterMethod*,zVecData*,const double[],double,void*,zVec), void *util);
   bool setMethodLS(void *util);
-  zGMM *createEM(const zVecList *points);
+  zGMM *createEM(zVecData *points);
   double aic() const;
-  double bic(const zVecAddrList *sample) const;
+  double bic(zVecData *sample) const;
   double pdf(const zVec p) const;
   int classify(const zVec p) const;
   int size() const;
@@ -90,8 +90,8 @@ __ZM_EXPORT zGMM *zGMMInit(zGMM *gmm, int k, int size);
 
 __ZM_EXPORT bool zGMMSetErrorFunc(zGMM *gmm, int error_size, zVec (* error_fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util);
 __ZM_EXPORT bool zGMMSetDistFunc(zGMM *gmm, double (* dist_fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util);
-__ZM_EXPORT bool zGMMSetCoreFunc(zGMM *gmm, int core_size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util);
-__ZM_EXPORT bool zGMMSetLoadedMeanFunc(zGMM *gmm, zVec (* lm_fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util);
+__ZM_EXPORT bool zGMMSetCoreFunc(zGMM *gmm, int core_size, zVec (* core_fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util);
+__ZM_EXPORT bool zGMMSetLoadedMeanFunc(zGMM *gmm, zVec (* lm_fp)(const zVecClusterMethod*,zVecData*,const double[],double,void*,zVec), void *util);
 
 /*! \brief set functions to cluster data based on the linear-sum for Gaussian mixture model. */
 __ZM_EXPORT bool zGMMSetMethodLS(zGMM *gmm, void *util);
@@ -100,7 +100,7 @@ __ZM_EXPORT bool zGMMSetMethodLS(zGMM *gmm, void *util);
 __ZM_EXPORT void zGMMDestroy(zGMM *gmm);
 
 /*! \brief create a Gaussian mixture model based on EM algorithm */
-__ZM_EXPORT zGMM *zGMMCreateEM(zGMM *gmm, const zVecList *points);
+__ZM_EXPORT zGMM *zGMMCreateEM(zGMM *gmm, zVecData *points);
 
 /*! \brief probability density of a Gaussian mixture model.
  *
@@ -120,7 +120,7 @@ __ZM_EXPORT int zGMMClassify(zGMM *gmm, const zVec p);
 __ZM_EXPORT double zGMMAIC(const zGMM *gmm);
 
 /*! \brief Bayesian Information Criterion. */
-__ZM_EXPORT double zGMMBIC(const zGMM *gmm, const zVecAddrList *sample);
+__ZM_EXPORT double zGMMBIC(const zGMM *gmm, zVecData *sample);
 
 __END_DECLS
 
@@ -139,12 +139,12 @@ inline zGMM *zGMM::init(int k, int size){
 inline void zGMM::destroy(){ zGMMDestroy( this ); }
 inline bool zGMM::setErrorFunc(int error_size, zVec (* error_fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util){ return zGMMSetErrorFunc( this, error_size, error_fp, util ); }
 inline bool zGMM::setDistFunc(double (* dist_fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util){ return zGMMSetDistFunc( this, dist_fp, util ); }
-inline bool zGMM::setCoreFunc(int core_size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util){ return zGMMSetCoreFunc( this, core_size, core_fp, util ); }
-inline bool zGMM::setLoadedMeanFunc(zVec (* lm_fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util){ return zGMMSetLoadedMeanFunc( this, lm_fp, util ); }
+inline bool zGMM::setCoreFunc(int core_size, zVec (* core_fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util){ return zGMMSetCoreFunc( this, core_size, core_fp, util ); }
+inline bool zGMM::setLoadedMeanFunc(zVec (* lm_fp)(const zVecClusterMethod*,zVecData*,const double[],double,void*,zVec), void *util){ return zGMMSetLoadedMeanFunc( this, lm_fp, util ); }
 inline bool zGMM::setMethodLS(void *util){ return zGMMSetMethodLS( this, util ); }
-inline zGMM *zGMM::createEM(const zVecList *points){ return zGMMCreateEM( this, points ); }
+inline zGMM *zGMM::createEM(zVecData *points){ return zGMMCreateEM( this, points ); }
 inline double zGMM::aic() const { return zGMMAIC( this ); }
-inline double zGMM::bic(const zVecAddrList *sample) const { return zGMMBIC( this, sample ); }
+inline double zGMM::bic(zVecData *sample) const { return zGMMBIC( this, sample ); }
 inline double zGMM::pdf(const zVec p) const { return zGMMPDF( const_cast<zGMM*>( this ), p ); }
 inline int zGMM::classify(const zVec p) const { return zGMMClassify( const_cast<zGMM*>( this ), p ); }
 inline int zGMM::size() const { return zListSize( &glist ); }

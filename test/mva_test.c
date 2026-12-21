@@ -60,7 +60,7 @@ int pca_num(zVec score, double cr)
 /* points on the coordinate axes, the variances along which are 1/3, 4/3 and 3 in ascending order. */
 void assert_pca_axis(void)
 {
-  zVecList points;
+  zVecData points;
   zVec mean, score, p;
   zMat loading, cov;
   double expected[] = { 3.0, 4.0/3, 1.0/3 };
@@ -69,22 +69,22 @@ void assert_pca_axis(void)
   int i, k, n;
   bool result = true;
 
-  zListInit( &points );
+  zVecDataInitList( &points );
   p = zVecAlloc( 3 );
   for( k=0; k<3; k++ )
     for( i=-1; i<=1; i+=2 ){
       zVecZero( p );
       zVecSetElemNC( p, k, i*(k+1) );
-      zVecListInsertHead( &points, p ); /* a clone of p is inserted */
+      zVecDataAdd( &points, p ); /* a clone of p is inserted */
     }
   zVecFree( p );
   mean = zVecAlloc( 3 );
   score = zVecAlloc( 3 );
   loading = zMatAllocSqr( 3 );
   cov = zMatAllocSqr( 3 );
-  zVecListMeanCov( &points, mean, cov );
+  zVecDataMeanCov( &points, mean, cov );
   for( i=0; i<5; i++ ){
-    if( ( n = zVecListPCA( &points, cr[i], mean, score, loading ) ) != num[i] ){
+    if( ( n = zVecDataPCA( &points, cr[i], mean, score, loading ) ) != num[i] ){
       eprintf( "cr = %g: number of principal components = %d (expected %d)\n", cr[i], n, num[i] );
       result = false;
     }
@@ -101,19 +101,19 @@ void assert_pca_axis(void)
       }
     }
   }
-  zVecListDestroy( &points );
+  zVecDataDestroy( &points );
   zVecFree( mean );
   zVecFree( score );
   zMatFree( loading );
   zMatFree( cov );
-  zAssert( zVecListPCA (points on axes), result );
+  zAssert( zVecDataPCA (points on axes), result );
 }
 
 #define N_TEST 100
 #define N_POINT 200
 void assert_pca_random(void)
 {
-  zVecList points;
+  zVecData points;
   zVec mean, score, p;
   zMat loading, cov;
   int i, j, k, dim, n;
@@ -126,67 +126,256 @@ void assert_pca_random(void)
     score = zVecAlloc( dim );
     loading = zMatAllocSqr( dim );
     cov = zMatAllocSqr( dim );
-    zListInit( &points );
+    zVecDataInitList( &points );
     p = zVecAlloc( dim );
     for( i=0; i<N_POINT; i++ ){ /* components with various scales */
       for( j=0; j<dim; j++ ) zVecSetElemNC( p, j, zRandF(-1,1) * pow( 10, (j*7)%5 - 2 ) );
-      zVecListInsertHead( &points, p ); /* a clone of p is inserted */
+      zVecDataAdd( &points, p ); /* a clone of p is inserted */
     }
     zVecFree( p );
     cr = zRandF( 0, 1 );
-    n = zVecListPCA( &points, cr, mean, score, loading );
-    zVecListMeanCov( &points, mean, cov );
+    n = zVecDataPCA( &points, cr, mean, score, loading );
+    zVecDataMeanCov( &points, mean, cov );
     if( !check_pca( cov, score, loading ) ) result = false;
     if( n != pca_num( score, cr ) ){
       eprintf( "cr = %g: number of principal components = %d (expected %d)\n", cr, n, pca_num( score, cr ) );
       result = false;
     }
-    zVecListDestroy( &points );
+    zVecDataDestroy( &points );
     zVecFree( mean );
     zVecFree( score );
     zMatFree( loading );
     zMatFree( cov );
   }
-  zAssert( zVecListPCA (random), result );
+  zAssert( zVecDataPCA (random), result );
 }
 
 void assert_pca_invalid(void)
 {
-  zVecList points;
+  zVecData points;
   zVec mean, score, p;
   zMat loading;
   bool result = true;
 
-  zListInit( &points );
+  zVecDataInitList( &points );
   mean = zVecAlloc( 2 );
   score = zVecAlloc( 2 );
   loading = zMatAllocSqr( 2 );
-  if( zVecListPCA( &points, 0.9, mean, score, loading ) != -1 ) result = false; /* empty set */
+  if( zVecDataPCA( &points, 0.9, mean, score, loading ) != -1 ) result = false; /* empty set */
   p = zVecCreateList( 3, 1.0, 2.0, 3.0 );
-  zVecListInsertHead( &points, p );
+  zVecDataAdd( &points, p );
   zVecFree( p );
-  if( zVecListPCA( &points, 0.9, mean, score, loading ) != -1 ) result = false; /* size mismatch */
-  zVecListDestroy( &points );
+  if( zVecDataPCA( &points, 0.9, mean, score, loading ) != -1 ) result = false; /* size mismatch */
+  zVecDataDestroy( &points );
   zVecFree( mean );
   zVecFree( score );
   zMatFree( loading );
-  zAssert( zVecListPCA (invalid input), result );
+  zAssert( zVecDataPCA (invalid input), result );
 }
 
 void assert_cluster_method_invalid(void)
 {
   zVecMultiCluster mc;
-  zVecList points;
+  zVecData points;
   bool result;
 
-  zListInit( &points );
+  zVecDataInitList( &points );
   zVecMultiClusterInit( &mc, 2 );
   zEchoOff();
   result = !zVecMultiClusterSetErrorFunc( &mc, 0, NULL, NULL ) && zVecSizeNC(mc.method.error) == 2 && /* kept */
            zVecMultiClusterKMedoids( &mc, &points, 2 ) == -1;
   zEchoOn();
   zVecMultiClusterDestroy( &mc );
+  zVecDataDestroy( &points );
   zAssert( zVecMultiCluster (invalid error function and empty samples), result );
+}
+
+/* statistics of the same samples in an array and a list */
+void assert_stat_array_list(void)
+{
+  zVecData array, list;
+  zVec v, w, min1, max1, min2, max2, mean1, mean2;
+  zMat cov1, cov2;
+  int i;
+  bool result;
+
+  zVecDataInitArray( &array, 3, 50 );
+  zVecDataInitList( &list );
+  v = zVecAlloc( 3 );
+  for( i=0; i<50; i++ ){
+    zVecRandUniform( v, -2, 3 );
+    zVecDataAdd( &array, v );
+    zVecDataAdd( &list, v );
+  }
+  min1 = zVecAlloc( 3 ); max1 = zVecAlloc( 3 ); mean1 = zVecAlloc( 3 );
+  min2 = zVecAlloc( 3 ); max2 = zVecAlloc( 3 ); mean2 = zVecAlloc( 3 );
+  cov1 = zMatAllocSqr( 3 ); cov2 = zMatAllocSqr( 3 );
+  result = zVecDataMinMax( &array, min1, max1 ) && zVecDataMinMax( &list, min2, max2 ) &&
+           zVecEqual( min1, min2, 0 ) && zVecEqual( max1, max2, 0 );
+  result = result && zVecDataMeanCov( &array, mean1, cov1 ) && zVecDataMeanCov( &list, mean2, cov2 ) &&
+           zVecEqual( mean1, mean2, zTOL ) && zMatEqual( cov1, cov2, zTOL );
+  result = result && zIsTiny( zVecDataMeanVar( &array, mean1 ) - zMatTrace( cov1 ) );
+  w = zVecAlloc( 2 );
+  zEchoOff();
+  result = result && !zVecDataSum( &array, w ) && !zVecDataMean( &array, w ) && zVecDataVar( &array, w ) == HUGE_VAL &&
+           !zVecDataMinMax( &array, w, w );
+  zEchoOn();
+  zAssert( zVecDataMinMax + zVecDataMeanCov + zVecDataMeanVar (array and list), result );
+  zVecFreeAtOnce( 8, v, w, min1, max1, mean1, min2, max2, mean2 );
+  zMatFree( cov1 ); zMatFree( cov2 );
+  zVecDataDestroy( &array );
+  zVecDataDestroy( &list );
+}
+
+/* random vectors from normal distribution */
+void assert_rand_nd(void)
+{
+  zVecData data, addr;
+  zVec mean, m;
+  zMat cov, c;
+  const int n = 20000;
+  bool result;
+
+  mean = zVecCreateList( 2, 1.0, -2.0 );
+  cov = zMatCreateList( 2, 2, 2.0, 0.5, 0.5, 1.0 );
+  m = zVecAlloc( 2 );
+  c = zMatAllocSqr( 2 );
+  zVecDataInitList( &data );
+  result = zVecDataGenRandND( &data, n, mean, cov ) == n && zVecDataSize( &data ) == n &&
+           zVecDataMeanCov( &data, m, c ) && zVecEqual( m, mean, 0.05 ) && zMatEqual( c, cov, 0.1 );
+  result = result && zVecDataAddRandND( &data, 10, mean, cov ) == 10 && zVecDataSize( &data ) == n+10;
+  result = result && zVecDataGenRandND( &data, 10, mean, cov ) == 10 && zVecDataSize( &data ) == 10; /* cleared */
+  zVecDataDestroy( &data );
+  zVecDataInitArray( &data, 2, 10 );
+  result = result && zVecDataAddRandND( &data, 15, mean, cov ) == 10 && zVecDataGenRandND( &data, 5, mean, cov ) == 5 &&
+           zVecDataSize( &data ) == 5;
+  zVecDataDestroy( &data );
+  zVecDataInitAddrList( &addr );
+  zEchoOff();
+  result = result && zVecDataAddRandND( &addr, 5, mean, cov ) == 0 && zVecDataGenRandND( &addr, 5, mean, cov ) == 0 &&
+           zVecDataIsEmpty( &addr );
+  zEchoOn();
+  zVecDataDestroy( &addr );
+  zAssert( zVecDataAddRandND + zVecDataGenRandND, result );
+  zVecFreeAtOnce( 2, mean, m );
+  zMatFree( cov );
+  zMatFree( c );
+}
+
+/* RANSAC for a line y = a x + b, where q = (a, b) */
+static double ransac_error(const zVec q, const zVec s, void *util)
+{
+  return zVecElemNC(q,0)*zVecElemNC(s,0) + zVecElemNC(q,1) - zVecElemNC(s,1);
+}
+
+static zVec ransac_fit(zVec q, zVecData *data, void *util)
+{
+  zMat m;
+  zVec b, phi, s;
+
+  m = zMatAllocSqr( 2 );
+  b = zVecAlloc( 2 );
+  phi = zVecAlloc( 2 );
+  zVecDataRewind( data );
+  while( ( s = zVecDataFetch( data ) ) ){
+    zVecSetElemList( phi, zVecElemNC(s,0), 1.0 );
+    zMatAddDyadNC( m, phi, phi );
+    zVecCatNCDRC( b, zVecElemNC(s,1), phi );
+  }
+  zLESolveGauss( m, b, q );
+  zMatFree( m );
+  zVecFree( b );
+  zVecFree( phi );
+  return q;
+}
+
+#define N_RANSAC 100
+void assert_ransac(void)
+{
+  zVecData sample, inlier, inlier_copy;
+  zVec q, v, s, addr[N_RANSAC];
+  double x;
+  int i, n_in = 0;
+  bool result = true, result_inlier = true;
+
+  zVecDataInitList( &sample );
+  v = zVecAlloc( 2 );
+  for( i=0; i<N_RANSAC; i++ ){
+    x = zRandF( -5, 5 );
+    if( i % 10 < 3 ) /* outliers */
+      zVecSetElemList( v, x, 2*x + 1 + ( i % 2 ? 1 : -1 ) * zRandF( 5, 20 ) );
+    else{
+      zVecSetElemList( v, x, 2*x + 1 + zRandF( -0.05, 0.05 ) );
+      n_in++;
+    }
+    zVecDataAdd( &sample, v );
+  }
+  zVecDataRewind( &sample );
+  for( i=0; ( s = zVecDataFetch( &sample ) ); i++ ) addr[i] = s;
+  q = zVecAlloc( 2 );
+  zVecDataInitAddrList( &inlier );
+  zVecDataInitList( &inlier_copy );
+  if( !zRANSACSaveInlier( q, &sample, ransac_fit, ransac_error, NULL, 4, 100, 0.2, &inlier ) ||
+      !zIsTol( zVecElemNC(q,0) - 2, 0.05 ) || !zIsTol( zVecElemNC(q,1) - 1, 0.05 ) ) result = false;
+  /* the samples are kept */
+  zVecDataRewind( &sample );
+  for( i=0; ( s = zVecDataFetch( &sample ) ); i++ )
+    if( i >= N_RANSAC || s != addr[i] ) result = false;
+  if( i != N_RANSAC ) result = false;
+  /* inliers refer to the samples */
+  if( zVecDataSize( &inlier ) != n_in ) result_inlier = false;
+  zVecDataRewind( &inlier );
+  while( ( s = zVecDataFetch( &inlier ) ) ){
+    for( i=0; i<N_RANSAC; i++ ) if( s == addr[i] ) break;
+    if( i == N_RANSAC || fabs( ransac_error( q, s, NULL ) ) >= 0.4 ) result_inlier = false;
+  }
+  zVecZero( q );
+  if( !zRANSAC( q, &sample, ransac_fit, ransac_error, NULL, 4, 100, 0.2 ) ||
+      !zIsTol( zVecElemNC(q,0) - 2, 0.05 ) || !zIsTol( zVecElemNC(q,1) - 1, 0.05 ) ) result = false;
+  if( !zRANSACSaveInlier( q, &sample, ransac_fit, ransac_error, NULL, 4, 100, 0.2, &inlier_copy ) ||
+      zVecDataSize( &inlier_copy ) != n_in ) result_inlier = false;
+  zEchoOff();
+  if( zRANSAC( q, &sample, ransac_fit, ransac_error, NULL, N_RANSAC+1, 10, 0.2 ) ) result = false; /* too many selected samples */
+  zEchoOn();
+  zAssert( zRANSAC + zRANSACSaveInlier (samples are kept), result );
+  zAssert( zRANSACSaveInlier (inliers), result_inlier );
+  zVecDataDestroy( &inlier );
+  zVecDataDestroy( &inlier_copy );
+  zVecDataDestroy( &sample );
+  zVecFreeAtOnce( 2, q, v );
+}
+
+/* X-means with test functions that always keep or always divide clusters */
+static bool xmeans_keep(const zVecClusterMethod *method, const zVecCluster *c, const zVecCluster *c1, const zVecCluster *c2){ return true; }
+static bool xmeans_divide(const zVecClusterMethod *method, const zVecCluster *c, const zVecCluster *c1, const zVecCluster *c2){ return false; }
+
+void assert_xmeans(void)
+{
+  zVecMultiCluster mc;
+  zVecClusterListCell *cc;
+  zVecData points;
+  zVec v;
+  int i, n;
+  bool result;
+
+  zVecDataInitArray( &points, 2, 200 );
+  v = zVecAlloc( 2 );
+  for( i=0; i<200; i++ ){
+    zVecRandUniform( v, -1, 1 );
+    zVecDataAdd( &points, v );
+  }
+  zVecFree( v );
+  zVecMultiClusterInit( &mc, 2 );
+  result = zVecMultiClusterXMeans( &mc, &points, xmeans_keep ) == 0 && zListSize(zVecMultiClusterClusterList(&mc)) == 1 &&
+           zListSize(zVecClusterSampleList(&zListHead(zVecMultiClusterClusterList(&mc))->data)) == 200;
+  result = result && zVecMultiClusterXMeans( &mc, &points, xmeans_divide ) >= 0 && zListSize(zVecMultiClusterClusterList(&mc)) > 1;
+  n = 0;
+  zListForEach( zVecMultiClusterClusterList(&mc), cc )
+    n += zListSize(zVecClusterSampleList(&cc->data));
+  result = result && n == 200;
+  zVecMultiClusterDestroy( &mc );
+  zVecDataDestroy( &points );
+  zAssert( zVecMultiClusterXMeans, result );
 }
 
 int main(int argc, char *argv[])
@@ -196,5 +385,9 @@ int main(int argc, char *argv[])
   assert_pca_random();
   assert_pca_invalid();
   assert_cluster_method_invalid();
+  assert_stat_array_list();
+  assert_rand_nd();
+  assert_ransac();
+  assert_xmeans();
   return EXIT_SUCCESS;
 }

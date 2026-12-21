@@ -25,7 +25,8 @@ void gen_vec(zVecList *vl, int n, double xc, double yc, double r1, double r2, do
 
 int main(int argc, char *argv[])
 {
-  zVecList src, dest;
+  zVecList src;
+  zVecData data, dest;
   zVec p, mean;
   zMat cov;
   int n;
@@ -41,15 +42,16 @@ int main(int argc, char *argv[])
   p = zVecAlloc( DIM );
   mean = zVecAlloc( DIM );
   cov = zMatAllocSqr( DIM );
-  zVecListMeanCov( &src, mean, cov );
+  zVecDataMeanCov( zVecDataAssignList( &data, &src ), mean, cov );
 
-  zVecListGenRandND( &dest, N, mean, cov );
+  zVecDataInitList( &dest );
+  zVecDataGenRandND( &dest, N, mean, cov );
   fp = fopen( "d", "w" );
-  zVecListFPrint( fp, &dest );
+  zVecDataFPrint( fp, &dest );
   fclose( fp );
 
   zVecListDestroy( &src );
-  zVecListDestroy( &dest );
+  zVecDataDestroy( &dest );
   zVecFree( p );
   zVecFree( mean );
   zMatFree( cov );

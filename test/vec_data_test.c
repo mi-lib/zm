@@ -121,6 +121,58 @@ void assert_vec_data_empty(zVec v[])
   zAssert( zVecDataInit (empty set + null container + repeated destroy), result );
 }
 
+void assert_vec_data_clear(zVec v[])
+{
+  zVecData data, view, ref;
+  zVecList list;
+  zVec p;
+  int i, n;
+  bool result;
+
+  zVecDataInitArray( &data, 3, N );
+  for( i=0; i<N; i++ ) zVecDataAdd( &data, v[i] );
+  result = zVecDataOwnsVectors( &data ) && zVecDataClear( &data ) && zVecDataIsEmpty( &data ) && zVecDataCapacity( &data ) == N;
+  result = result && zVecDataAdd( &data, v[1] ) && check_order( &data, v+1, 1, false );
+  zVecDataDestroy( &data );
+  zVecDataInitList( &data );
+  for( i=0; i<N; i++ ) zVecDataAdd( &data, v[i] );
+  result = result && zVecDataOwnsVectors( &data ) && zVecDataClear( &data ) && zVecDataIsEmpty( &data ) && zVecDataAdd( &data, v[2] ) && check_order( &data, v+2, 1, false );
+  zVecDataDestroy( &data );
+  zVecDataInitAddrList( &data );
+  zVecDataAdd( &data, v[0] );
+  zListInit( &list );
+  zVecDataAssignList( &ref, &list );
+  zEchoOff();
+  result = result && !zVecDataOwnsVectors( &ref ) && !zVecDataClear( &ref );
+  zEchoOn();
+  result = result && !zVecDataOwnsVectors( &data ) && zVecDataClear( &data ) && zVecDataIsEmpty( &data ) &&
+           zVecDataAdd( &data, v[4] ) && check_order( &data, v+4, 1, true ); /* v[0] is not freed */
+  zVecDataDestroy( &data );
+  zAssert( zVecDataClear + zVecDataOwnsVectors, result );
+
+  /* a view with an independent cursor */
+  result = true;
+  zVecDataInitList( &data );
+  for( i=0; i<N; i++ ) zVecDataAdd( &data, v[i] );
+  zVecDataRewind( &data );
+  zVecDataFetch( &data );
+  p = zVecDataPeek( &data ); /* the second vector */
+  result = zVecDataAssignData( &view, &data ) && zVecDataSize( &view ) == N && !zVecDataAdd( &view, v[0] );
+  for( n=0; zVecDataFetch( &view ); n++ );
+  result = result && n == N && zVecDataPeek( &data ) == p; /* the cursor of data is kept */
+  zVecDataDestroy( &view ); /* nothing is freed */
+  result = result && check_order( &data, v, N, false );
+  zVecDataDestroy( &data );
+  zVecDataInitArray( &data, 3, N );
+  zVecDataAdd( &data, v[3] );
+  result = result && zVecDataAssignData( &view, &data ) && zVecDataSize( &view ) == 1 && check_order( &view, v+3, 1, false );
+  zVecDataDestroy( &view );
+  zVecDataDestroy( &data );
+  zVecDataInit( &data );
+  result = result && zVecDataAssignData( &view, &data ) && zVecDataIsEmpty( &view );
+  zAssert( zVecDataAssignData, result );
+}
+
 void assert_vec_data_tree(void)
 {
   zVecData data, data2, empty;
@@ -196,6 +248,7 @@ int main(void)
   assert_vec_data_owned( v );
   assert_vec_data_ref( v );
   assert_vec_data_empty( v );
+  assert_vec_data_clear( v );
   assert_vec_data_tree();
   for( i=0; i<N; i++ ) zVecFree( v[i] );
   return 0;

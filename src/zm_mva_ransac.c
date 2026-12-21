@@ -6,89 +6,117 @@
 
 #include <zm/zm_mva.h>
 
-/* randomly select test data from original data set. */
-static bool _zRANSACSelectRandom(zVecList *sample, zVecList *selected, int n)
+/* make an array of pointers to samples. */
+static zVec *_zRANSACSampleAddr(zVecData *sample)
 {
-  zVecListCell *sp;
-  int i;
+  zVec *addr, v;
+  int i = 0;
 
-  if( n > zListSize(sample) ){
-    ZRUNERROR( ZM_ERR_INVALID_NUMSAMP, n, zListSize(sample) );
-    return false;
+  if( !( addr = zAlloc( zVec, zVecDataSize(sample) ) ) ) return NULL;
+  zVecDataRewind( sample );
+  while( ( v = zVecDataFetch( sample ) ) ) addr[i++] = v;
+  return addr;
+}
+
+/* randomly select n samples, which are moved to the head of an array of pointers to samples. */
+static void _zRANSACSelectRandom(zVec *addr, int size, int n)
+{
+  zVec tmp;
+  int i, j;
+
+  for( i=0; i<n; i++ ){
+    j = zRandI( i, size-1 );
+    tmp = addr[i]; addr[i] = addr[j]; addr[j] = tmp;
   }
-  zListInit( selected );
-  while( zListSize(selected) < n ){
-    i = zRandI( 0, zListSize(sample)-1 );
-    zListItem( sample, i, &sp );
-    zListPurge( sample, sp );
-    zListInsertHead( selected, sp );
-  }
-  return true;
 }
 
 /* count number of inliers with respect to a guess. */
-static int _zRANSACCountInlier(zVec q, const zVecList *sample, double (* error_fp)(const zVec,const zVec,void*), void *util, double th)
+static int _zRANSACCountInlier(zVec q, zVec *addr, int size, double (* error_fp)(const zVec,const zVec,void*), void *util, double th)
 {
-  zVecListCell *sp;
-  int count = 0;
+  int i, count = 0;
 
-  zListForEach( sample, sp ){
-    if( fabs( error_fp( q, sp->data, util ) ) < th ) count++;
-  }
+  for( i=0; i<size; i++ )
+    if( fabs( error_fp( q, addr[i], util ) ) < th ) count++;
   return count;
 }
 
-/* resample test data for model refinement from original data set. */
-static int _zRANSACSelectInlier(zVecList *inlier, zVec q, zVecList *sample, double (* error_fp)(const zVec,const zVec,void*), void *util, double th)
+/* select inliers, which are moved to the head of an array of pointers to samples. */
+static int _zRANSACSelectInlier(zVec q, zVec *addr, int size, double (* error_fp)(const zVec,const zVec,void*), void *util, double th)
 {
-  zVecListCell *sp, *sp_prev;
+  zVec tmp;
+  int i, count = 0;
 
-  zListInit( inlier );
-  zListForEach( sample, sp ){
-    if( fabs( error_fp( q, sp->data, util ) ) < th ){
-      sp_prev = zListCellPrev( sp );
-      zListPurge( sample, sp );
-      zListInsertHead( inlier, sp );
-      sp = sp_prev;
+  for( i=0; i<size; i++ )
+    if( fabs( error_fp( q, addr[i], util ) ) < th ){
+      tmp = addr[count]; addr[count++] = addr[i]; addr[i] = tmp;
     }
-  }
-  return zListSize(inlier);
+  return count;
 }
 
-/* apply RANSAC and save inliers out of the original samples. */
-zVec zRANSACSaveInlier(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th, zVecList *inlier)
+/* fit a model to the first n samples of an array of pointers to samples. */
+static zVec _zRANSACFit(zVec q, zVec *addr, int n, zVec (* fit_fp)(zVec,zVecData*,void*), void *util)
 {
-  zVec qt;
-  int count, count_prev = 0;
+  zVecArray array;
+  zVecData selected;
 
-  if( !( qt = zVecAlloc( zVecSizeNC(q) ) ) ) return NULL;
+  zArrayInit( &array );
+  zArrayAssign( &array, n, addr );
+  zVecDataAssignArray( &selected, &array );
+  return fit_fp( q, &selected, util );
+}
+
+/* RANSAC, where inliers are added to a set if it is not the null pointer. */
+static zVec _zRANSAC(zVec q, zVecData *sample, zVec (* fit_fp)(zVec,zVecData*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th, zVecData *inlier)
+{
+  zVec qt, *addr;
+  int size, i, count, count_prev = 0;
+
+  if( ( size = zVecDataSize(sample) ) < ns ){
+    ZRUNERROR( ZM_ERR_INVALID_NUMSAMP, ns, size );
+    return NULL;
+  }
   if( ns < zVecSizeNC(q) )
     ZRUNWARN( ZM_WARN_INSUFFICIENT_SAMPLES, ns, zVecSizeNC(q) );
+  qt = zVecAlloc( zVecSizeNC(q) );
+  addr = _zRANSACSampleAddr( sample );
+  if( !qt || !addr ){
+    q = NULL;
+    goto TERMINATE;
+  }
   /* find a candidate of the most likely model */
   while( --nt >= 0 ){
-    if( !_zRANSACSelectRandom( sample, inlier, ns ) ) break;
-    fit_fp( qt, inlier, util );
-    zListSpliceAndMoveZ( sample, inlier );
-    if( ( count = _zRANSACCountInlier( qt, sample, error_fp, util, th ) ) > count_prev ){
+    _zRANSACSelectRandom( addr, size, ns );
+    _zRANSACFit( qt, addr, ns, fit_fp, util );
+    if( ( count = _zRANSACCountInlier( qt, addr, size, error_fp, util, th ) ) > count_prev ){
       count_prev = count;
       zVecCopyNC( qt, q );
     }
   }
-  zVecFree( qt );
   /* refine the model with the doubled threshold */
-  _zRANSACSelectInlier( inlier, q, sample, error_fp, util, th*2 );
-  fit_fp( q, inlier, util );
+  count = _zRANSACSelectInlier( q, addr, size, error_fp, util, th*2 );
+  _zRANSACFit( q, addr, count, fit_fp, util );
+  if( inlier )
+    for( i=0; i<count; i++ )
+      if( !zVecDataAdd( inlier, addr[i] ) ){
+        q = NULL;
+        break;
+      }
+ TERMINATE:
+  zVecFree( qt );
+  zFree( addr );
   return q;
 }
 
-/* apply RANSAC. */
-zVec zRANSAC(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th)
+/* apply RANSAC and save inliers. */
+zVec zRANSACSaveInlier(zVec q, zVecData *sample, zVec (* fit_fp)(zVec,zVecData*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th, zVecData *inlier)
 {
-  zVecList inlier;
+  return _zRANSAC( q, sample, fit_fp, error_fp, util, ns, nt, th, inlier );
+}
 
-  q = zRANSACSaveInlier( q, sample, fit_fp, error_fp, util, ns, nt, th, &inlier );
-  zListSpliceAndMoveZ( sample, &inlier );
-  return q;
+/* apply RANSAC. */
+zVec zRANSAC(zVec q, zVecData *sample, zVec (* fit_fp)(zVec,zVecData*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, int ns, int nt, double th)
+{
+  return _zRANSAC( q, sample, fit_fp, error_fp, util, ns, nt, th, NULL );
 }
 
 #define ZM_RANSAC_SAMPLE_MIN_RATE 5
@@ -97,13 +125,13 @@ zVec zRANSAC(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void
 #define ZM_RANSAC_THRESHOLD_RATE  0.1
 
 /* compute selection number from the size of parameters and the number of samples. */
-static int _zRANSACAutoSelectionNumber(const zVec q, const zVecList *sample, double rate)
+static int _zRANSACAutoSelectionNumber(const zVec q, zVecData *sample, double rate)
 {
-  return zMin( zVecSizeNC(q)*ZM_RANSAC_SAMPLE_MIN_RATE, zListSize(sample)*(1-rate)*ZM_RANSAC_SAMPLE_MAX_RATE );
+  return zMin( zVecSizeNC(q)*ZM_RANSAC_SAMPLE_MIN_RATE, zVecDataSize(sample)*(1-rate)*ZM_RANSAC_SAMPLE_MAX_RATE );
 }
 
 /* RANSAC with an automatic setting of parameters */
-zVec zRANSACAuto(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, double rate, double nl)
+zVec zRANSACAuto(zVec q, zVecData *sample, zVec (* fit_fp)(zVec,zVecData*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, double rate, double nl)
 {
   int ns;
 
@@ -113,7 +141,7 @@ zVec zRANSACAuto(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,
 }
 
 /* RANSAC with an automatic setting of parameters */
-zVec zRANSACSaveInlierAuto(zVec q, zVecList *sample, zVec (* fit_fp)(zVec,const zVecList*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, double rate, double nl, zVecList *inlier)
+zVec zRANSACSaveInlierAuto(zVec q, zVecData *sample, zVec (* fit_fp)(zVec,zVecData*,void*), double (* error_fp)(const zVec,const zVec,void*), void *util, double rate, double nl, zVecData *inlier)
 {
   int ns;
 

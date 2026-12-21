@@ -19,11 +19,11 @@ double error_case(const zVec q, const zVec sample, void *util)
   return zVecInnerProd( q, sample ) - 1;
 }
 
-zVec fit_case(zVec q, const zVecList *list, void *util)
+zVec fit_case(zVec q, zVecData *data, void *util)
 {
   zMat m;
   zVec p;
-  zVecListCell *sp;
+  zVec sp;
 
   m = zMatAllocSqr( zVecSizeNC(q) );
   p = zVecAlloc( zVecSizeNC(q) );
@@ -31,9 +31,10 @@ zVec fit_case(zVec q, const zVecList *list, void *util)
     q = NULL;
     goto TERMINATE;
   }
-  zListForEach( list, sp ){
-    zMatAddDyadNC( m, sp->data, sp->data );
-    zVecAddDRC( p, sp->data );
+  zVecDataRewind( data );
+  while( ( sp = zVecDataFetch( data ) ) ){
+    zMatAddDyadNC( m, sp, sp );
+    zVecAddDRC( p, sp );
   }
   zLESolveGauss( m, p, q );
 
@@ -67,11 +68,11 @@ double error_case(const zVec q, const zVec sample, void *util)
          zVecElemNC(q,2) - zVecElemNC(sample,1);
 }
 
-zVec fit_case(zVec q, const zVecList *list, void *util)
+zVec fit_case(zVec q, zVecData *data, void *util)
 {
   zMat m;
   zVec p, pi;
-  zVecListCell *sp;
+  zVec sp;
 
   m = zMatAllocSqr( zVecSizeNC(q) );
   p = zVecAlloc( zVecSizeNC(q) );
@@ -80,10 +81,11 @@ zVec fit_case(zVec q, const zVecList *list, void *util)
     q = NULL;
     goto TERMINATE;
   }
-  zListForEach( list, sp ){
-    zVecSetElemList( pi, zSqr(zVecElemNC(sp->data,0)), zVecElemNC(sp->data,0), 1.0 );
+  zVecDataRewind( data );
+  while( ( sp = zVecDataFetch( data ) ) ){
+    zVecSetElemList( pi, zSqr(zVecElemNC(sp,0)), zVecElemNC(sp,0), 1.0 );
     zMatAddDyadNC( m, pi, pi );
-    zVecCatDRC( p, zVecElemNC(sp->data,1), pi );
+    zVecCatDRC( p, zVecElemNC(sp,1), pi );
   }
   zLESolveGauss( m, p, q );
 
@@ -101,25 +103,26 @@ void print_case(const zVec q)
 
 #endif
 
-void sample_list(zVecList *sample, int n, double r, double nl)
+void sample_list(zVecData *sample, int n, double r, double nl)
 {
   zVec v;
   double x, y;
   int i;
   FILE *fp;
 
-  zListInit( sample );
+  zVecDataInitList( sample );
+  v = zVecAlloc( 2 );
   fp = fopen( "s", "w" );
   for( i=0; i<n; i++ ){
-    v = zVecAlloc( 2 );
     y = y_test( ( x = zRandF( -10, 10 ) ) ) + zRandF(-nl,nl);
     /* an outlier model with a probability of r */
     if( zRandF(0,1) < r ) y += zRandF(-50,50);
     zVecSetElemList( v, x, y );
     zVecValueNLFPrint( fp, v );
-    zVecListInsertHead( sample, v );
+    zVecDataAdd( sample, v ); /* a copy of v is added */
   }
   fclose( fp );
+  zVecFree( v );
 }
 
 #define N  100
@@ -131,7 +134,7 @@ void sample_list(zVecList *sample, int n, double r, double nl)
 
 int main(int argc, char *argv[])
 {
-  zVecList sample;
+  zVecData sample;
   zVec q;
 
   zRandInit();
@@ -144,6 +147,6 @@ int main(int argc, char *argv[])
 #endif
   print_case( q );
   zVecFree( q );
-  zVecListDestroy( &sample );
+  zVecDataDestroy( &sample );
   return 0;
 }

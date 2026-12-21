@@ -66,17 +66,19 @@ int main(int argc, char *argv[])
 {
   zGMM gmm;
   zVecList points;
+  zVecData data;
   int np, nc;
 
   zRandInit();
   np = argc > 1 ? atoi( argv[1] ) : NP;
   nc = argc > 2 ? atoi( argv[2] ) : NC;
   gen_vec( &points, np, nc, 0, 0, 0, 10, 10, 10 );
+  zVecDataAssignList( &data, &points );
   vec_output( &points );
 
   zGMMInit( &gmm, nc, 3 );
   zGMMSetMethodLS( &gmm, NULL );
-  zGMMCreateEM( &gmm, &points );
+  zGMMCreateEM( &gmm, &data );
   gmm_output( &gmm );
   zGMMDestroy( &gmm );
   zVecListDestroy( &points );

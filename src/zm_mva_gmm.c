@@ -60,17 +60,18 @@ void zGMMUnitFree(zGMMUnit *gu)
 }
 
 /* estimate a unit Gaussian model from a cluster of points. */
-static void _zGMMUnitEstim(zGMMUnit *gu, const zVecList *points, const zVecClusterMethod *method)
+static void _zGMMUnitEstim(zGMMUnit *gu, zVecData *points, const zVecClusterMethod *method)
 {
-  zVecListCell *pc;
+  zVec p;
 
   method->core_fp( method, points, method->core_util, gu->core );
   zMatZero( gu->cov );
-  zListForEach( points, pc ){
-    method->error_fp( method, pc->data, gu->core, method->error_util, method->error );
+  zVecDataRewind( points );
+  while( ( p = zVecDataFetch( points ) ) ){
+    method->error_fp( method, p, gu->core, method->error_util, method->error );
     zMatAddDyadNC( gu->cov, method->error, method->error );
   }
-  zMatDivNCDRC( gu->cov, zListSize(points) );
+  zMatDivNCDRC( gu->cov, zVecDataSize(points) );
   if( zIsTiny( gu->_cov_det = zMatDet( gu->cov ) ) )
     zMatZero( gu->_cov_inv );
   else
@@ -88,14 +89,15 @@ static double _zGMMUnitPDF(zGMMUnit *gu, const zVec p, const zVecClusterMethod *
 }
 
 /* a loaded covariance matrix of a Gaussian mixture model. */
-static zMat _zGMMUnitLoadedCov(zGMMUnit *gu, const zVecList *points, const double load[], double nk, const zVecClusterMethod *method)
+static zMat _zGMMUnitLoadedCov(zGMMUnit *gu, zVecData *points, const double load[], double nk, const zVecClusterMethod *method)
 {
-  zVecListCell *pc;
+  zVec p;
   int i = 0;
 
   zMatZero( gu->cov );
-  zListForEach( points, pc ){
-    method->error_fp( method, pc->data, gu->core, method->error_util, method->error );
+  zVecDataRewind( points );
+  while( ( p = zVecDataFetch( points ) ) ){
+    method->error_fp( method, p, gu->core, method->error_util, method->error );
     zVecMulNC( method->error, load[i], method->_lerr );
     zMatAddDyadNC( gu->cov, method->_lerr, method->error );
     i++;
@@ -173,14 +175,14 @@ bool zGMMSetDistFunc(zGMM *gmm, double (* dist_fp)(const zVecClusterMethod*,cons
 }
 
 /* set core function for Gaussian mixture model. */
-bool zGMMSetCoreFunc(zGMM *gmm, int core_size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util)
+bool zGMMSetCoreFunc(zGMM *gmm, int core_size, zVec (* core_fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util)
 {
   if( !zVecClusterMethodSetCoreFunc( &gmm->method, core_size, core_fp, util ) ) return false;
   return _zGMMCoreAlloc( gmm, core_size ) ? true : false;
 }
 
 /* set loaded mean function for Gaussian mixture model. */
-bool zGMMSetLoadedMeanFunc(zGMM *gmm, zVec (* lm_fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util)
+bool zGMMSetLoadedMeanFunc(zGMM *gmm, zVec (* lm_fp)(const zVecClusterMethod*,zVecData*,const double[],double,void*,zVec), void *util)
 {
   return zVecClusterMethodSetLoadedMeanFunc( &gmm->method, lm_fp, util ) ? true : false;
 }
@@ -221,19 +223,20 @@ static void _zGMMFPrint(FILE *fp, const zGMM *gmm)
 #endif /* DEBUG */
 
 /* expectation phase of EM algorithm to estimate a Gaussian mixture model. */
-static bool _zGMMCreateEMExpect(zGMM *gmm, const zVecList *points, zMat pdf, zMat load, zVec load_det, zVec nk)
+static bool _zGMMCreateEMExpect(zGMM *gmm, zVecData *points, zMat pdf, zMat load, zVec load_det, zVec nk)
 {
   int i, j;
   zGMMListCell *gc;
-  zVecListCell *pc;
+  zVec v;
   double p, gamma, eps = 0;
 
   zVecZero( load_det );
   i = 0;
-  zListForEach( points, pc ){
+  zVecDataRewind( points );
+  while( ( v = zVecDataFetch( points ) ) ){
     j = 0;
     zListForEach( &gmm->glist, gc ){
-      p = _zGMMUnitPDF( &gc->data, pc->data, &gmm->method );
+      p = _zGMMUnitPDF( &gc->data, v, &gmm->method );
       zMatElemNC(pdf,j,i) = p;
       zVecElemNC(load_det,i) += gc->data.weight * p;
       j++;
@@ -241,8 +244,7 @@ static bool _zGMMCreateEMExpect(zGMM *gmm, const zVecList *points, zMat pdf, zMa
     i++;
   }
   zVecZero( nk );
-  i = 0;
-  zListForEach( points, pc ){
+  for( i=0; i<zVecDataSize(points); i++ ){
     j = 0;
     zListForEach( &gmm->glist, gc ){
       gamma = gc->data.weight * zMatElemNC(pdf,j,i) / zVecElemNC(load_det,i);
@@ -251,7 +253,6 @@ static bool _zGMMCreateEMExpect(zGMM *gmm, const zVecList *points, zMat pdf, zMa
       zVecElemNC(nk,j) += gamma;
       j++;
     }
-    i++;
   }
   return zIsTiny( eps ) ? true : false;
 }
@@ -270,7 +271,7 @@ static bool _zGMMLogLikelihood(zGMM *gmm, const zVec load_det)
 }
 
 /* maximization phase of EM algorithm to estimate a Gaussian mixture model. */
-static void _zGMMCreateEMMaximize(const zGMM *gmm, const zVecList *points, const zMat load, const zVec nk)
+static void _zGMMCreateEMMaximize(const zGMM *gmm, zVecData *points, const zMat load, const zVec nk)
 {
   zGMMListCell *gc;
   int j;
@@ -279,15 +280,16 @@ static void _zGMMCreateEMMaximize(const zGMM *gmm, const zVecList *points, const
   zListForEach( &gmm->glist, gc ){
     zGMMLoadedMeanF( gmm, points, zMatRowBuf(load,j), zVecElemNC(nk,j), gc->data.core );
     _zGMMUnitLoadedCov( &gc->data, points, zMatRowBuf(load,j), zVecElemNC(nk,j), &gmm->method );
-    gc->data.weight = zVecElemNC(nk,j) / zListSize(points);
+    gc->data.weight = zVecElemNC(nk,j) / zVecDataSize(points);
     j++;
   }
 }
 
 /* create a Gaussian mixture model based on EM algorithm. */
-zGMM *zGMMCreateEM(zGMM *gmm, const zVecList *points)
+zGMM *zGMMCreateEM(zGMM *gmm, zVecData *points)
 {
   zVecMultiCluster mc;
+  zVecData cluster;
   zVecClusterListCell *cc;
   zGMMListCell *gc;
   zMat pdf, load;
@@ -299,9 +301,9 @@ zGMM *zGMMCreateEM(zGMM *gmm, const zVecList *points)
     return NULL;
 
   k = zListSize( &gmm->glist );
-  load = zMatAlloc( k, zListSize(points) );
-  pdf  = zMatAlloc( k, zListSize(points) );
-  load_det = zVecAlloc( zListSize(points) );
+  load = zMatAlloc( k, zVecDataSize(points) );
+  pdf  = zMatAlloc( k, zVecDataSize(points) );
+  load_det = zVecAlloc( zVecDataSize(points) );
   nk = zVecAlloc( k );
   if( !load || !pdf || !load_det || !nk ){
     ZALLOCERROR();
@@ -312,7 +314,8 @@ zGMM *zGMMCreateEM(zGMM *gmm, const zVecList *points)
   zVecMultiClusterKMeans( &mc, points, k );
   gc = zListTail( &gmm->glist );
   zListForEach( zVecMultiClusterClusterList(&mc), cc ){
-    _zGMMUnitEstim( &gc->data, zVecClusterSampleList(&cc->data), &gmm->method );
+    zVecDataAssignList( &cluster, zVecClusterSampleList(&cc->data) );
+    _zGMMUnitEstim( &gc->data, &cluster, &gmm->method );
     gc->data.weight = 1.0 / zListSize(zVecMultiClusterClusterList(&mc));
     gc = zListCellNext(gc);
   }
@@ -369,7 +372,7 @@ double zGMMAIC(const zGMM *gmm)
 }
 
 /* Bayesian Information Criterion. */
-double zGMMBIC(const zGMM *gmm, const zVecAddrList *sample)
+double zGMMBIC(const zGMM *gmm, zVecData *sample)
 {
-  return gmm->method.core_size * zListSize(&gmm->glist) * log( zListSize(sample) ) -2 * gmm->log_likelihood;
+  return gmm->method.core_size * zListSize(&gmm->glist) * log( zVecDataSize(sample) ) -2 * gmm->log_likelihood;
 }

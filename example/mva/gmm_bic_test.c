@@ -71,20 +71,22 @@ int main(int argc, char *argv[])
 {
   zGMM gmm;
   zVecList points;
+  zVecData data;
   int np, nc, k, i;
 
   zRandInit();
   np = argc > 1 ? atoi( argv[1] ) : NP;
   nc = argc > 2 ? atoi( argv[2] ) : NC;
   gen_vec( &points, np, nc, 0, 0, 10, 10 );
+  zVecDataAssignList( &data, &points );
   vec_output( &points );
 
   for( i=0; i<6; i++ ){
     k = nc + i - 2;
     zGMMInit( &gmm, k, 2 );
-    zGMMCreateEM( &gmm, &points );
+    zGMMCreateEM( &gmm, &data );
     gmm_output( &gmm );
-    printf( "%d: BIC = %g, AIC = %g\n", k, zGMMBIC( &gmm, &points ), zGMMAIC( &gmm ) );
+    printf( "%d: BIC = %g, AIC = %g\n", k, zGMMBIC( &gmm, &data ), zGMMAIC( &gmm ) );
     zGMMDestroy( &gmm );
   }
   zVecListDestroy( &points );

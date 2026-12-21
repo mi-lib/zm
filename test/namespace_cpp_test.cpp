@@ -363,19 +363,19 @@ void assert_pex()
 
 void assert_mva()
 {
-  zVecList list;
+  zVecData list;
   zVec mean1, mean2;
   bool result;
 
-  zListInit( &list );
+  list.initList();
   mean1 = zVecCreateList( 2, 1.0, 2.0 );
-  zVecListInsertHead( &list, mean1 );
+  list.add( mean1 );
   zVecSetElemList( mean1, 3.0, -2.0 );
-  zVecListInsertHead( &list, mean1 );
+  list.add( mean1 );
   mean2 = zVecAlloc( 2 );
-  result = zm::mva::meanVar( &list, mean1 ) == zVecListMeanVar( &list, mean2 ) && zVecEqual( mean1, mean2, zTOL );
+  result = zm::mva::meanVar( &list, mean1 ) == zVecDataMeanVar( &list, mean2 ) && zVecEqual( mean1, mean2, zTOL );
   result = result && zVecElem(mean1,0) == 2 && zVecElem(mean1,1) == 0;
-  result = result && zm::mva::var( &list, mean1 ) == zVecListVar( &list, mean2 );
+  result = result && zm::mva::var( &list, mean1 ) == zVecDataVar( &list, mean2 );
   /* overload resolution of the versions with and without inliers (not evaluated) */
   (void)sizeof( zm::mva::ransac( mean1, &list, NULL, NULL, NULL, 2, 10, 0.1 ) );
   (void)sizeof( zm::mva::ransac( mean1, &list, NULL, NULL, NULL, 2, 10, 0.1, &list ) );
@@ -383,7 +383,6 @@ void assert_mva()
   (void)sizeof( zm::mva::ransacAuto( mean1, &list, NULL, NULL, NULL, 0.99, 0.5, &list ) );
   zAssert( C++::zm::mva, result );
   zVecFreeAtOnce( 2, mean1, mean2 );
-  zVecListDestroy( &list );
 }
 
 int main()

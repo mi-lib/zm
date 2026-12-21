@@ -40,14 +40,16 @@ int main(int argc, char *argv[])
 {
   zVecMultiCluster mc;
   zVecList points;
+  zVecData data;
   int np, nc;
 
   zRandInit();
   nc = argc > 1 ? atoi( argv[1] ) : NC;
   np = argc > 2 ? atoi( argv[2] ) : NP;
   gen_vec( &points, np, nc, 0, 0, 10, 10 );
+  zVecDataAssignList( &data, &points );
   zVecMultiClusterInit( &mc, 2 );
-  printf( "K-medoids completed in %d times of iteration.\n", zVecMultiClusterKMedoids( &mc, &points, nc ) );
+  printf( "K-medoids completed in %d times of iteration.\n", zVecMultiClusterKMedoids( &mc, &data, nc ) );
   zVecMultiClusterValuePrintFile( &mc, "" );
   zVecMultiClusterDestroy( &mc );
   zVecListDestroy( &points );

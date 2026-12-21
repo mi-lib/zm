@@ -27,6 +27,7 @@ void gen_vec(zVecList *vl, int n, double xc, double yc, double r1, double r2, do
 int main(int argc, char *argv[])
 {
   zVecList points;
+  zVecData data;
   zVecListCell *pc;
   zVec p, mean, score;
   zMat loading;
@@ -38,6 +39,7 @@ int main(int argc, char *argv[])
   n = argc > 1 ? atoi( argv[1] ) : N;
   cr = argc > 2 ? atof( argv[2] ) : CR;
   gen_vec( &points, n, 10, 10, 10, 5, zDeg2Rad(30) );
+  zVecDataAssignList( &data, &points );
   fp = fopen( "s", "w" );
   zVecListFPrint( fp, &points );
   fclose( fp );
@@ -47,7 +49,7 @@ int main(int argc, char *argv[])
   score = zVecAlloc( DIM );
   loading = zMatAllocSqr( DIM );
   printf( "executing PCA. the number of PC = %d\n",
-    zVecListPCA( &points, cr, mean, score, loading ) );
+    zVecDataPCA( &data, cr, mean, score, loading ) );
 
   fp = fopen( "a", "w" );
   zListForEach( &points, pc ){

@@ -60,6 +60,8 @@
 #define ZM_ERR_VEC_NULL                    "null vector assigned"
 #define ZM_ERR_VEC_DATA_NULL               "null container assigned to a set of vectors"
 #define ZM_ERR_VEC_DATA_EMPTY              "empty set of vectors"
+#define ZM_ERR_VEC_DATA_NOT_OWNER          "set of vectors that does not own vectors"
+#define ZM_ERR_VEC_DATA_REFERRED           "set of vectors that refers to a container"
 #define ZM_ERR_VEC_SIZEMISMATCH            "size mismatch of vectors"
 #define ZM_ERR_MAT_SIZEMISMATCH            "size mismatch of matrices"
 #define ZM_ERR_MAT_SIZEMISMATCH_VEC        "size mismatch of matrix and vector"

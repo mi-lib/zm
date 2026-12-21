@@ -1,21 +1,21 @@
 #include <zm/zm_mva.h>
 
-static void gen_points(zVecList *points, int n)
+static void gen_points(zVecData *points, int n)
 {
   zVec v;
 
-  zListInit( points );
+  points->initList();
   v = zVecAlloc( 2 );
   for(int i=0; i<n; i++ ){
     zVecSetElemList( v, zRandF(-0.5,0.5) + ( i % 2 ? 5 : 0 ), zRandF(-0.5,0.5) );
-    zVecListInsertHead( points, v );
+    zVecDataAdd( points, v );
   }
   zVecFree( v );
 }
 
 void assert_gmm()
 {
-  zVecList points;
+  zVecData points;
   zGMMListCell *gc;
   bool result = true, result_k = false, result_size = false;
 
@@ -36,24 +36,23 @@ void assert_gmm()
   gmm.destroy();
   zGMM empty;
   zAssert( C++::zGMM (init + destroy), result && zListIsEmpty( &gmm.glist ) && zListIsEmpty( &empty.glist ) );
-  result = empty.size() == 0 && empty.pdf( zListHead(&points)->data ) == 0 && empty.classify( zListHead(&points)->data ) == -1;
+  result = empty.size() == 0 && ( points.rewind(), empty.pdf( points.peek() ) == 0 && empty.classify( points.peek() ) == -1 );
   zAssert( C++::zGMM (pdf + classify of an empty model), result );
   try{ zGMM g{ 0, 2 }; } catch( std::invalid_argument & ){ result_k = true; }
   try{ zGMM g{ 2, 0 }; } catch( std::invalid_argument & ){ result_size = true; }
   zAssert( C++::zGMM (invalid), result_k && result_size );
-  zVecListDestroy( &points );
 }
 
 /* three separated blobs of n samples each around (0,0), (5,0) and (0,5). */
-static void gen_blobs(zVecList *points, int n)
+static void gen_blobs(zVecData *points, int n)
 {
   zVec v;
 
-  zListInit( points );
+  points->initList();
   v = zVecAlloc( 2 );
   for(int i=0; i<3*n; i++ ){
     zVecSetElemList( v, zRandF(-0.5,0.5) + ( i % 3 == 1 ? 5 : 0 ), zRandF(-0.5,0.5) + ( i % 3 == 2 ? 5 : 0 ) );
-    zVecListInsertHead( points, v );
+    zVecDataAdd( points, v );
   }
   zVecFree( v );
 }
@@ -84,7 +83,8 @@ static bool check_blobs(const zVecMultiCluster &mc, int n, bool medoid)
         if( zVecEqual( vc->data, cc->data.core, 0 ) ) found = true;
       if( !found ) result = false;
     } else{
-      zVecListMean( &cc->data.vlist, mean );
+      zVecData data( &cc->data.vlist );
+      zm::mva::mean( &data, mean );
       if( !zVecEqual( mean, cc->data.core, zTOL ) ) result = false;
     }
   }
@@ -94,7 +94,7 @@ static bool check_blobs(const zVecMultiCluster &mc, int n, bool medoid)
 
 void assert_multi_cluster()
 {
-  zVecList points;
+  zVecData points;
   zVecClusterListCell *cc;
   const int n = 60;
   bool result, result_size = false;
@@ -125,7 +125,6 @@ void assert_multi_cluster()
   zAssert( C++::zVecMultiCluster (destroy + init), result );
   try{ zVecMultiCluster m{ 0 }; } catch( std::invalid_argument & ){ result_size = true; }
   zAssert( C++::zVecMultiCluster (invalid), result_size );
-  zVecListDestroy( &points );
 }
 
 int main()

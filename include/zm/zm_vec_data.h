@@ -80,10 +80,13 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   zVecData *initAddrList();
   zVecData *assignArray(const zVecArray *array);
   zVecData *assignList(const zVecList *list);
+  zVecData *assignData(const zVecData *src);
   void destroy();
   int size();
   int capacity();
   bool isEmpty();
+  bool ownsVectors();
+  bool clear();
   bool add(const zVec v);
   void rewind();
   zVec peek();
@@ -106,6 +109,9 @@ __BEGIN_DECLS
  * zVecDataInitAddrList() creates \a data as a list of pointers to vectors.
  * zVecDataAssignArray() and zVecDataAssignList() make \a data refer to an array \a array and a list
  * \a list of vectors, respectively.
+ * zVecDataAssignData() makes \a data refer to the array or the list of another set \a src. It is
+ * useful to visit vectors of \a src with a cursor independent of that of \a src. \a data has to be
+ * used while \a src is not destroyed.
  * See zVecData for the ownership of vectors.
  * \return
  * These functions return a pointer \a data, if they succeed. If they fail, the null pointer is
@@ -117,6 +123,7 @@ __ZM_EXPORT zVecData *zVecDataInitList(zVecData *data);
 __ZM_EXPORT zVecData *zVecDataInitAddrList(zVecData *data);
 __ZM_EXPORT zVecData *zVecDataAssignArray(zVecData *data, const zVecArray *array);
 __ZM_EXPORT zVecData *zVecDataAssignList(zVecData *data, const zVecList *list);
+__ZM_EXPORT zVecData *zVecDataAssignData(zVecData *data, const zVecData *src);
 
 /*! \brief basic operations on a set of vectors.
  *
@@ -143,6 +150,24 @@ __ZM_EXPORT zVecData *zVecDataAssignList(zVecData *data, const zVecList *list);
 #define zVecDataRewind(data)   (data)->method->rewind( data )
 #define zVecDataPeek(data)     (data)->method->peek( data )
 #define zVecDataFetch(data)    (data)->method->fetch( data )
+
+/*! \brief check if a set of vectors owns vectors, and clear it.
+ *
+ * zVecDataOwnsVectors() checks if a set of vectors \a data owns vectors, namely, if it is created by
+ * zVecDataInitArray() or zVecDataInitList(). zVecDataAdd() adds a copy of a vector to such a set.
+ *
+ * zVecDataClear() removes all vectors from \a data created by zVecDataInitArray(), zVecDataInitList()
+ * or zVecDataInitAddrList(). Vectors in an array are kept for reuse, and those in a list are freed. A
+ * list of addresses frees its cells, but not the vectors referred to. It does not clear a set made by
+ * zVecDataAssignArray(), zVecDataAssignList() or zVecDataAssignData(), since the container is not
+ * owned by the set.
+ * \return
+ * zVecDataOwnsVectors() returns the true value if \a data owns vectors, or the false value otherwise.
+ * zVecDataClear() returns the true value if it succeeds. If \a data refers to a container, it returns
+ * the false value.
+ */
+__ZM_EXPORT bool zVecDataOwnsVectors(const zVecData *data);
+__ZM_EXPORT bool zVecDataClear(zVecData *data);
 
 /*! \brief nearest neighbor in a set of vectors.
  *
@@ -197,10 +222,13 @@ inline zVecData *zVecData::initList(){ zVecDataDestroy( this ); return zVecDataI
 inline zVecData *zVecData::initAddrList(){ zVecDataDestroy( this ); return zVecDataInitAddrList( this ); }
 inline zVecData *zVecData::assignArray(const zVecArray *array){ zVecDataDestroy( this ); return zVecDataAssignArray( this, array ); }
 inline zVecData *zVecData::assignList(const zVecList *list){ zVecDataDestroy( this ); return zVecDataAssignList( this, list ); }
+inline zVecData *zVecData::assignData(const zVecData *src){ zVecDataDestroy( this ); return zVecDataAssignData( this, src ); }
 inline void zVecData::destroy(){ zVecDataDestroy( this ); }
 inline int zVecData::size(){ return zVecDataSize( this ); }
 inline int zVecData::capacity(){ return zVecDataCapacity( this ); }
 inline bool zVecData::isEmpty(){ return zVecDataIsEmpty( this ); }
+inline bool zVecData::ownsVectors(){ return zVecDataOwnsVectors( this ); }
+inline bool zVecData::clear(){ return zVecDataClear( this ); }
 inline bool zVecData::add(const zVec v){ return zVecDataAdd( this, v ); }
 inline void zVecData::rewind(){ zVecDataRewind( this ); }
 inline zVec zVecData::peek(){ return zVecDataPeek( this ); }

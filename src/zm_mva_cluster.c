@@ -75,51 +75,53 @@ static double _zVecClusterDistDefault(const zVecClusterMethod *method, const zVe
 }
 
 /* a default function to find core (typically, mean) for clustering. */
-static zVec _zVecClusterCoreDefault(const zVecClusterMethod *method, const zVecAddrList *pl, void *dummy, zVec core)
+static zVec _zVecClusterCoreDefault(const zVecClusterMethod *method, zVecData *pl, void *dummy, zVec core)
 {
-  return zVecListMean( pl, core );
+  return zVecDataMean( pl, core );
 }
 
 /* a function to find medoid as the core for clustering. */
-static double _zVecClusterDistSum(const zVecClusterMethod *method, const zVecAddrList *pl, zVec v)
+static double _zVecClusterDistSum(const zVecClusterMethod *method, zVecData *pl, zVec v)
 {
-  zVecAddrListCell *pp;
+  zVecData data;
+  zVec p;
   double sum = 0;
 
-  zListForEach( pl, pp )
-    sum += zVecClusterMethodDistF( method, pp->data, v );
+  zVecDataAssignData( &data, pl ); /* to visit vectors with a cursor independent of that of pl */
+  zVecDataRewind( &data );
+  while( ( p = zVecDataFetch( &data ) ) )
+    sum += zVecClusterMethodDistF( method, p, v );
   return sum;
 }
-static double _zVecClusterDistAve(const zVecClusterMethod *method, const zVecAddrList *pl, zVec v)
+static zVec _zVecClusterCoreMedoid(const zVecClusterMethod *method, zVecData *pl, void *dummy, zVec core)
 {
-  return _zVecClusterDistSum( method, pl, v ) / zListSize(pl);
-}
-static zVec _zVecClusterCoreMedoid(const zVecClusterMethod *method, const zVecAddrList *pl, void *dummy, zVec core)
-{
-  zVecAddrListCell *cp, *mp;
+  zVec p, mp;
   double d, dmin = HUGE_VAL;
 
-  mp = zListTail( pl );
-  zListForEach( pl, cp ){
-    if( ( d = _zVecClusterDistSum( method, pl, cp->data ) ) < dmin ){
+  zVecDataRewind( pl );
+  if( !( mp = zVecDataPeek( pl ) ) ){
+    ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
+    return NULL;
+  }
+  while( ( p = zVecDataFetch( pl ) ) ){
+    if( ( d = _zVecClusterDistSum( method, pl, p ) ) < dmin ){
       dmin = d;
-      mp = cp;
+      mp = p;
     }
   }
-  return zVecCopy( mp->data, core );
+  return zVecCopy( mp, core );
 }
 
 /* a default loaded mean computation function for clustering. */
-static zVec _zVecClusterLoadedMeanDefault(const zVecClusterMethod *method, const zVecAddrList *pl, const double load[], double n, void *dummy, zVec mean)
+static zVec _zVecClusterLoadedMeanDefault(const zVecClusterMethod *method, zVecData *pl, const double load[], double n, void *dummy, zVec mean)
 {
-  zVecListCell *vc;
+  zVec p;
   int i = 0;
 
   zVecZero( mean );
-  zListForEach( pl, vc ){
-    zVecCatDRC( mean, load[i], vc->data );
-    i++;
-  }
+  zVecDataRewind( pl );
+  while( ( p = zVecDataFetch( pl ) ) )
+    zVecCatDRC( mean, load[i++], p );
   return zVecDivDRC( mean, n );
 }
 
@@ -137,26 +139,30 @@ zVec zVecClusterErrorLS(const zVecClusterMethod *method, const zVec p, const zVe
 }
 
 /* a function to find core of linear-sum for clustering. */
-zVec zVecClusterCoreLS(const zVecClusterMethod *method, const zVecAddrList *pl, void *dummy, zVec core)
+zVec zVecClusterCoreLS(const zVecClusterMethod *method, zVecData *pl, void *dummy, zVec core)
 {
-  zVecAddrListCell *vc;
+  zVec p;
   zMat c;
   zVec b;
   double xm;
 
-  c = zMatAllocSqr( zVecSizeNC(zListTail(pl)->data) );
-  b = zVecAlloc( zVecSizeNC(zListTail(pl)->data) );
+  zVecDataRewind( pl );
+  if( !( p = zVecDataPeek( pl ) ) ){
+    ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
+    return NULL;
+  }
+  c = zMatAllocSqr( zVecSizeNC(p) );
+  b = zVecAlloc( zVecSizeNC(p) );
   if( !c || !b ){
-    ZALLOCERROR();
     core = NULL;
     goto TERMINATE;
   }
-  zListForEach( pl, vc ){
-    xm = zVecElem(vc->data,zVecSizeNC(vc->data)-1);
-    zVecSetElem( vc->data, zVecSizeNC(vc->data)-1, 1 );
-    zMatAddDyadNC( c, vc->data, vc->data );
-    zVecCatNCDRC( b, xm, vc->data );
-    zVecSetElem( vc->data, zVecSizeNC(vc->data)-1, xm );
+  while( ( p = zVecDataFetch( pl ) ) ){
+    xm = zVecElem(p,zVecSizeNC(p)-1);
+    zVecSetElem( p, zVecSizeNC(p)-1, 1 );
+    zMatAddDyadNC( c, p, p );
+    zVecCatNCDRC( b, xm, p );
+    zVecSetElem( p, zVecSizeNC(p)-1, xm );
   }
   zLESolveGauss( c, b, core );
  TERMINATE:
@@ -166,29 +172,33 @@ zVec zVecClusterCoreLS(const zVecClusterMethod *method, const zVecAddrList *pl, 
 }
 
 /* a loaded-mean function of linear-sum for clustering. */
-zVec zVecClusterLoadedMeanLS(const zVecClusterMethod *method, const zVecAddrList *pl, const double load[], double n, void *dummy, zVec mean)
+zVec zVecClusterLoadedMeanLS(const zVecClusterMethod *method, zVecData *pl, const double load[], double n, void *dummy, zVec mean)
 {
-  zVecAddrListCell *vc;
+  zVec p;
   zMat c;
   zVec b, g;
   double xm;
   int i = 0;
 
-  c = zMatAllocSqr( zVecSizeNC(zListTail(pl)->data) );
-  b = zVecAlloc( zVecSizeNC(zListTail(pl)->data) );
-  g = zVecAlloc( zVecSizeNC(zListTail(pl)->data) );
+  zVecDataRewind( pl );
+  if( !( p = zVecDataPeek( pl ) ) ){
+    ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
+    return NULL;
+  }
+  c = zMatAllocSqr( zVecSizeNC(p) );
+  b = zVecAlloc( zVecSizeNC(p) );
+  g = zVecAlloc( zVecSizeNC(p) );
   if( !c || !b || !g ){
-    ZALLOCERROR();
     mean = NULL;
     goto TERMINATE;
   }
-  zListForEach( pl, vc ){
-    xm = zVecElem(vc->data,zVecSizeNC(vc->data)-1);
-    zVecSetElem( vc->data, zVecSizeNC(vc->data)-1, 1 );
-    zVecMulNC( vc->data, load[i], g );
-    zMatAddDyadNC( c, g, vc->data );
-    zVecCatNCDRC( b, load[i]*xm, vc->data );
-    zVecSetElem( vc->data, zVecSizeNC(vc->data)-1, xm );
+  while( ( p = zVecDataFetch( pl ) ) ){
+    xm = zVecElem(p,zVecSizeNC(p)-1);
+    zVecSetElem( p, zVecSizeNC(p)-1, 1 );
+    zVecMulNC( p, load[i], g );
+    zMatAddDyadNC( c, g, p );
+    zVecCatNCDRC( b, load[i]*xm, p );
+    zVecSetElem( p, zVecSizeNC(p)-1, xm );
     i++;
   }
   zLESolveGauss( c, b, mean );
@@ -220,7 +230,7 @@ void zVecClusterMethodInit(zVecClusterMethod *method)
 }
 
 /* set a function to find core of a cluster. */
-zVecClusterMethod *zVecClusterMethodSetCoreFunc(zVecClusterMethod *method, int core_size, zVec (* fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec), void *util)
+zVecClusterMethod *zVecClusterMethodSetCoreFunc(zVecClusterMethod *method, int core_size, zVec (* fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util)
 {
   if( core_size <= 0 ){
     ZRUNERROR( ZM_ERR_MVA_INVALID_SIZE, core_size );
@@ -254,7 +264,7 @@ zVecClusterMethod *zVecClusterMethodSetDistFunc(zVecClusterMethod *method, doubl
 }
 
 /* set a function to compute the loaded mean of samples (for GMM). */
-zVecClusterMethod *zVecClusterMethodSetLoadedMeanFunc(zVecClusterMethod *method, zVec (* fp)(const zVecClusterMethod*,const zVecAddrList*,const double[],double,void*,zVec), void *util)
+zVecClusterMethod *zVecClusterMethodSetLoadedMeanFunc(zVecClusterMethod *method, zVec (* fp)(const zVecClusterMethod*,zVecData*,const double[],double,void*,zVec), void *util)
 {
   if( !method->core_fp ){
     ZRUNERROR( ZM_ERR_MVA_NOCOREFUNC );
@@ -276,7 +286,7 @@ zVecClusterMethod *zVecClusterMethodSetLoadedMeanFunc(zVecClusterMethod *method,
 
 /* set methods for clustering, where the core of a cluster is found by a given function, and
  * the error and distance between samples are the difference and the Euclidean distance. */
-static zVecClusterMethod *_zVecClusterMethodSetSampleCore(zVecClusterMethod *method, int size, zVec (* core_fp)(const zVecClusterMethod*,const zVecAddrList*,void*,zVec))
+static zVecClusterMethod *_zVecClusterMethodSetSampleCore(zVecClusterMethod *method, int size, zVec (* core_fp)(const zVecClusterMethod*,zVecData*,void*,zVec))
 {
   return zVecClusterMethodSetCoreFunc( method, size, core_fp, NULL ) &&
          zVecClusterMethodSetErrorFunc( method, size, NULL, NULL ) &&
@@ -504,113 +514,134 @@ static double _zVecMultiClusterVar(const zVecMultiCluster *mc, zVecCluster *c)
   return ( c->var /= zListSize(zVecClusterSampleList(c)) );
 }
 
-/* assign all points to core points of clusters. */
-static bool _zVecMultiClusterKMeansInitCluster(zVecMultiCluster *mc, const zVecAddrList *points)
+/* find the core of a cluster. */
+static zVec _zVecMultiClusterCore(zVecMultiCluster *mc, zVecCluster *c)
 {
-  zVecListCell *pp;
+  zVecData data;
+
+  zVecDataAssignList( &data, zVecClusterSampleList(c) );
+  return zVecMultiClusterCoreF( mc, &data, c->core );
+}
+
+/* assign all points to core points of clusters. */
+static bool _zVecMultiClusterKMeansInitCluster(zVecMultiCluster *mc, zVecData *points)
+{
+  zVec p;
   double d, dmin;
   zVecClusterListCell *cp, *ccp;
 
-  zListForEach( points, pp ){
+  zVecDataRewind( points );
+  while( ( p = zVecDataFetch( points ) ) ){
     dmin = HUGE_VAL;
     ccp = NULL;
     zListForEach( zVecMultiClusterClusterList(mc), cp ){
-      if( pp->data == zListTail(zVecClusterSampleList(&cp->data))->data ) goto CONTINUE;
-      if( ( d = zVecMultiClusterDistF( mc, pp->data, zListTail(zVecClusterSampleList(&cp->data))->data ) ) < dmin ){
+      if( p == zListTail(zVecClusterSampleList(&cp->data))->data ) goto CONTINUE;
+      if( ( d = zVecMultiClusterDistF( mc, p, zListTail(zVecClusterSampleList(&cp->data))->data ) ) < dmin ){
         dmin = d;
         ccp = cp;
       }
     }
-    if( !zVecAddrListInsertHead( zVecClusterSampleList(&ccp->data), pp->data ) ) return false;
+    if( !zVecAddrListInsertHead( zVecClusterSampleList(&ccp->data), p ) ) return false;
     CONTINUE: ;
   }
   return true;
 }
 
 /* arrange initial candidates of clusters for K-means based on KKZ method. */
-static bool _zVecMultiClusterKMeansInitKKZ(zVecMultiCluster *mc, const zVecAddrList *points)
+static bool _zVecMultiClusterKMeansInitKKZ(zVecMultiCluster *mc, zVecData *points)
 {
-  zVecListCell *pp, *pp_max = NULL;
+  zVec p, p_max = NULL;
   zVecClusterListCell *cp, *ccp;
   zVec mean;
   double d, dmax, dmin;
 
-  if( zListIsEmpty( points ) ){
+  zVecDataRewind( points );
+  if( !( p = zVecDataPeek( points ) ) ){
     ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
     return false;
   }
-  mean = zVecAlloc( zVecSizeNC( zListHead(points)->data ) );
-  zVecListMean( points, mean );
+  if( !( mean = zVecAlloc( zVecSizeNC(p) ) ) ) return false;
+  if( !zVecDataMean( points, mean ) ){
+    zVecFree( mean );
+    return false;
+  }
   /* first core point */
   dmax = 0;
-  zListForEach( points, pp ){
-    if( ( d = zVecMultiClusterDistF( mc, pp->data, mean ) ) > dmax ){
+  zVecDataRewind( points );
+  while( ( p = zVecDataFetch( points ) ) ){
+    if( ( d = zVecMultiClusterDistF( mc, p, mean ) ) > dmax ){
       dmax = d;
-      pp_max = pp;
+      p_max = p;
     }
   }
-  cp = zListTail( zVecMultiClusterClusterList(mc) );
-  if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), pp_max->data ) ) return false;
   zVecFree( mean );
+  if( !p_max ) p_max = p; /* all points coincide with the mean */
+  cp = zListTail( zVecMultiClusterClusterList(mc) );
+  if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), p_max ) ) return false;
   /* second - k-th mean point */
   for( cp=zListCellNext(cp); cp!=zListRoot(zVecMultiClusterClusterList(mc)); cp=zListCellNext(cp) ){
     dmax = 0;
-    pp_max = NULL;
-    zListForEach( points, pp ){
+    p_max = NULL;
+    zVecDataRewind( points );
+    while( ( p = zVecDataFetch( points ) ) ){
       dmin = HUGE_VAL;
       for( ccp=zListTail(zVecMultiClusterClusterList(mc)); ccp!=cp; ccp=zListCellNext(ccp) )
-        if( ( d = zVecMultiClusterDistF( mc, pp->data, zListTail(zVecClusterSampleList(&ccp->data))->data ) ) < dmin )
+        if( ( d = zVecMultiClusterDistF( mc, p, zListTail(zVecClusterSampleList(&ccp->data))->data ) ) < dmin )
           dmin = d;
       if( dmin > dmax ){
         dmax = dmin;
-        pp_max = pp;
+        p_max = p;
       }
     }
-    if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), pp_max->data ) ) return false;
+    if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), p_max ) ) return false;
   }
   return _zVecMultiClusterKMeansInitCluster( mc, points );
 }
 
 /* arrange initial candidates of clusters for K-means based on K-means++ method. */
-static bool _zVecMultiClusterKMeansInitPP(zVecMultiCluster *mc, const zVecAddrList *points)
+static bool _zVecMultiClusterKMeansInitPP(zVecMultiCluster *mc, zVecData *points)
 {
-  zVecListCell *pp;
+  zVec p, q = NULL;
   zVecClusterListCell *cp, *ccp;
   zVec score;
-  double d, dmin, p, rate;
+  double d, dmin, r, rate;
   int i;
   bool ret = false;
 
-  if( zListIsEmpty( points ) ){
+  if( zVecDataIsEmpty( points ) ){
     ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
     return false;
   }
-  if( !( score = zVecAlloc( zListSize(points)) ) ) return false;
+  if( !( score = zVecAlloc( zVecDataSize(points) ) ) ) return false;
   /* first core point */
-  i = zRandI( 0, zListSize(points)-1 );
-  zListItem( points, i, &pp );
+  i = zRandI( 0, zVecDataSize(points)-1 );
+  zVecDataRewind( points );
+  do{
+    p = zVecDataFetch( points );
+  } while( --i >= 0 );
   cp = zListTail( zVecMultiClusterClusterList(mc) );
-  if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), pp->data ) ) goto TERMINATE;
+  if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), p ) ) goto TERMINATE;
   /* second - k-th core point */
   for( cp=zListCellNext(cp); cp!=zListRoot(zVecMultiClusterClusterList(mc)); cp=zListCellNext(cp) ){
     i = 0;
-    zListForEach( points, pp ){
+    zVecDataRewind( points );
+    while( ( p = zVecDataFetch( points ) ) ){
       for( dmin=HUGE_VAL, ccp=zListTail(zVecMultiClusterClusterList(mc)); ccp!=cp; ccp=zListCellNext(ccp) ){
-        if( ( d = zVecMultiClusterDistF( mc, pp->data, zListTail(zVecClusterSampleList(&ccp->data))->data ) ) < dmin )
+        if( ( d = zVecMultiClusterDistF( mc, p, zListTail(zVecClusterSampleList(&ccp->data))->data ) ) < dmin )
           dmin = d;
       }
       zVecSetElemNC( score, i++, zSqr(dmin) );
     }
     zVecDivDRC( score, zVecElemSum( score ));
     /* roulette */
-    p = zRandF( 0, 1 );
+    r = zRandF( 0, 1 );
     rate = 0;
-    i = 0;
-    zListForEach( points, pp ){
-      if( ( rate += zVecElemNC(score,i) ) >= p ) break;
-      i++;
+    zVecDataRewind( points );
+    for( i=0; ( p = zVecDataFetch( points ) ); i++ ){
+      q = p; /* the last point is chosen if the sum does not reach r due to round-off error */
+      if( ( rate += zVecElemNC(score,i) ) >= r ) break;
     }
-    if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), pp->data ) ) goto TERMINATE;
+    if( !zVecAddrListInsertTail( zVecClusterSampleList(&cp->data), q ) ) goto TERMINATE;
   }
   ret = _zVecMultiClusterKMeansInitCluster( mc, points );
  TERMINATE:
@@ -631,7 +662,7 @@ static int _zVecMultiClusterKMeansRecluster(zVecMultiCluster *mc)
   for( i=0; i<iter; i++ ){
     /* compute core of clusters */
     zListForEach( zVecMultiClusterClusterList(mc), cc1 ){
-      zVecMultiClusterCoreF( mc, zVecClusterSampleList(&cc1->data), cc1->data.core );
+      _zVecMultiClusterCore( mc, &cc1->data );
       _zVecMultiClusterVar( mc, &cc1->data );
     }
     ismoved = false;
@@ -663,7 +694,7 @@ static int _zVecMultiClusterKMeansRecluster(zVecMultiCluster *mc)
 }
 
 /* clustering of vectors by K-means with KKZ initialization. */
-int zVecMultiClusterKMeansKKZ(zVecMultiCluster *mc, const zVecAddrList *points, int k)
+int zVecMultiClusterKMeansKKZ(zVecMultiCluster *mc, zVecData *points, int k)
 {
   if( !zVecMultiClusterAlloc( mc, k ) ) return -1;
   if( !_zVecMultiClusterKMeansInitKKZ( mc, points ) ) return -1;
@@ -671,7 +702,7 @@ int zVecMultiClusterKMeansKKZ(zVecMultiCluster *mc, const zVecAddrList *points, 
 }
 
 /* clustering of vectors by K-means++. */
-int zVecMultiClusterKMeans(zVecMultiCluster *mc, const zVecAddrList *points, int k)
+int zVecMultiClusterKMeans(zVecMultiCluster *mc, zVecData *points, int k)
 {
   if( !zVecMultiClusterAlloc( mc, k ) ) return -1;
   if( !_zVecMultiClusterKMeansInitPP( mc, points ) ) return -1;
@@ -679,19 +710,33 @@ int zVecMultiClusterKMeans(zVecMultiCluster *mc, const zVecAddrList *points, int
 }
 
 /* clustering of vectors by K-medoids. */
-int zVecMultiClusterKMedoids(zVecMultiCluster *mc, const zVecAddrList *points, int k)
+int zVecMultiClusterKMedoids(zVecMultiCluster *mc, zVecData *points, int k)
 {
-  if( zListIsEmpty( points ) ){
+  zVec p;
+
+  zVecDataRewind( points );
+  if( !( p = zVecDataPeek( points ) ) ){
     ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
     return -1;
   }
-  if( !zVecMultiClusterSetMedoid( mc, zVecSizeNC(zListTail(points)->data) ) ) return -1;
+  if( !zVecMultiClusterSetMedoid( mc, zVecSizeNC(p) ) ) return -1;
   return zVecMultiClusterKMeans( mc, points, k );
 }
 
 /* ********************************************************** */
 /* silhouette analysis
  * ********************************************************** */
+
+/* average distance between a vector and those in a list. */
+static double _zVecClusterListDistAve(const zVecClusterMethod *method, const zVecAddrList *pl, zVec v)
+{
+  zVecAddrListCell *pp;
+  double sum = 0;
+
+  zListForEach( pl, pp )
+    sum += zVecClusterMethodDistF( method, pp->data, v );
+  return sum / zListSize(pl);
+}
 
 /* compute the mean silhouette of a set of clusters. */
 double zVecMultiClusterMeanSilhouette(zVecMultiCluster *mc)
@@ -709,11 +754,11 @@ double zVecMultiClusterMeanSilhouette(zVecMultiCluster *mc)
     }
     i = 0;
     zListForEach( zVecClusterSampleList(&cp->data), pp ){
-      a = _zVecClusterDistAve( &mc->method, zVecClusterSampleList(&cp->data), pp->data ); /* intra-cluster distance */
+      a = _zVecClusterListDistAve( &mc->method, zVecClusterSampleList(&cp->data), pp->data ); /* intra-cluster distance */
       b = HUGE_VAL;
       zListForEach( zVecMultiClusterClusterList(mc), ccp ){
         if( ccp == cp ) continue;
-        if( ( b_tmp = _zVecClusterDistAve( &mc->method, zVecClusterSampleList(&ccp->data), pp->data ) ) < b )
+        if( ( b_tmp = _zVecClusterListDistAve( &mc->method, zVecClusterSampleList(&ccp->data), pp->data ) ) < b )
           b = b_tmp; /* inter-cluster distance */
       }
       score += cp->data._sil[i++] = ( b - a ) / zMax( a, b ); /* silhouette of the sample */
@@ -783,15 +828,16 @@ static void _zVecMultiClusterMerge(zVecMultiCluster *mc, zVecClusterListCell *vc
 }
 
 /* initialize clusters for X-means. */
-static bool _zVecMultiClusterXMeansInit(zVecMultiCluster *mc, const zVecAddrList *points)
+static bool _zVecMultiClusterXMeansInit(zVecMultiCluster *mc, zVecData *points)
 {
   zVecClusterListCell *vc;
-  zVecListCell *pc;
+  zVec p;
 
   vc = zListHead(zVecMultiClusterClusterList(mc));
-  zListForEach( points, pc )
-    if( !zVecAddrListInsertHead( zVecClusterSampleList(&vc->data), pc->data ) ) return false;
-  zVecMultiClusterCoreF( mc, zVecClusterSampleList(&vc->data), vc->data.core );
+  zVecDataRewind( points );
+  while( ( p = zVecDataFetch( points ) ) )
+    if( !zVecAddrListInsertHead( zVecClusterSampleList(&vc->data), p ) ) return false;
+  _zVecMultiClusterCore( mc, &vc->data );
   _zVecMultiClusterVar( mc, &vc->data );
   return true;
 }
@@ -867,6 +913,7 @@ static bool _zVecMultiClusterXMeansTest(const zVecMultiCluster *mc, const zVecCl
 static int _zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecClusterListCell *cc, bool (* testfunc)(const zVecClusterMethod*,const zVecCluster*,const zVecCluster*,const zVecCluster*))
 {
   zVecMultiCluster submc;
+  zVecData data;
   int iter, iter1, iter2;
 
   /* ignore a too small cluster */
@@ -874,7 +921,8 @@ static int _zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecClusterListCell *cc
   if( !zVecMultiClusterInit( &submc, mc->method.core_size ) ||
       !zVecMultiClusterMethodCopy( mc, &submc ) ) return 0;
 
-  iter = zVecMultiClusterKMeans( &submc, zVecClusterSampleList(&cc->data), 2 );
+  zVecDataAssignList( &data, zVecClusterSampleList(&cc->data) );
+  iter = zVecMultiClusterKMeans( &submc, &data, 2 );
   if( _zVecMultiClusterXMeansTest( mc, &cc->data, &submc, testfunc ) ){
     zVecMultiClusterDestroy( &submc );
     return 0;
@@ -886,7 +934,7 @@ static int _zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecClusterListCell *cc
 }
 
 /* cluster vectors by X-means method. */
-int zVecMultiClusterXMeans(zVecMultiCluster *mc, const zVecAddrList *points, bool (* testfunc)(const zVecClusterMethod*,const zVecCluster*,const zVecCluster*,const zVecCluster*))
+int zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecData *points, bool (* testfunc)(const zVecClusterMethod*,const zVecCluster*,const zVecCluster*,const zVecCluster*))
 {
   if( !zVecMultiClusterAlloc( mc, 1 ) ) return -1;
   if( !_zVecMultiClusterXMeansInit( mc, points ) ) return -1;
@@ -894,13 +942,13 @@ int zVecMultiClusterXMeans(zVecMultiCluster *mc, const zVecAddrList *points, boo
 }
 
 /* cluster vectors by X-means method based on hyperdensity. */
-int zVecMultiClusterXMeansDensity(zVecMultiCluster *mc, const zVecAddrList *points)
+int zVecMultiClusterXMeansDensity(zVecMultiCluster *mc, zVecData *points)
 {
   return zVecMultiClusterXMeans( mc, points, _zVecMultiClusterXMeansCheckDensity );
 }
 
 /* cluster vectors by X-means method based on BIC. */
-int zVecMultiClusterXMeansBIC(zVecMultiCluster *mc, const zVecAddrList *points)
+int zVecMultiClusterXMeansBIC(zVecMultiCluster *mc, zVecData *points)
 {
   return zVecMultiClusterXMeans( mc, points, _zVecMultiClusterXMeansCheckBIC );
 }

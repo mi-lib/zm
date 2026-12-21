@@ -67,17 +67,19 @@ int main(int argc, char *argv[])
 {
   zVecMultiCluster mc;
   zVecList points;
+  zVecData data;
   int np, nc;
 
   zRandInit();
   nc = argc > 1 ? atoi( argv[1] ) : NC;
   np = argc > 2 ? atoi( argv[2] ) : NP;
   gen_vec( &points, np, nc, 0, 0, 0, 10, 10, 10 );
+  zVecDataAssignList( &data, &points );
   vec_output( &points );
 
   zVecMultiClusterInit( &mc, 3 );
   zVecMultiClusterSetLS( &mc, NULL );
-  printf( "K-means completed in %d times of iteration.\n", zVecMultiClusterKMeans( &mc, &points, nc ) );
+  printf( "K-means completed in %d times of iteration.\n", zVecMultiClusterKMeans( &mc, &data, nc ) );
   plane_output( &mc );
 
   zVecMultiClusterDestroy( &mc );

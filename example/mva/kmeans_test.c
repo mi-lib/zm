@@ -31,6 +31,7 @@ int main(int argc, char *argv[])
 {
   zVecMultiCluster mc;
   zVecList points;
+  zVecData data;
   int np, nc;
   double score;
 
@@ -38,8 +39,9 @@ int main(int argc, char *argv[])
   nc = argc > 1 ? atoi( argv[1] ) : NC;
   np = argc > 2 ? atoi( argv[2] ) : NP;
   gen_vec( &points, np, nc, 0, 0, 10, 10 );
+  zVecDataAssignList( &data, &points );
   zVecMultiClusterInit( &mc, 2 );
-  printf( "K-means completed in %d times of iteration.\n", zVecMultiClusterKMeans( &mc, &points, nc ) );
+  printf( "K-means completed in %d times of iteration.\n", zVecMultiClusterKMeans( &mc, &data, nc ) );
   zVecMultiClusterValuePrintFile( &mc, "" );
   score = zVecMultiClusterMeanSilhouette( &mc );
   zVecMultiClusterSilhouettePrintFile( &mc, "s" );

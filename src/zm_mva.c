@@ -7,108 +7,113 @@
 #include <zm/zm_mva.h>
 #include <zm/zm_rand.h>
 
-/* minimum and maximum of all vectors in a list. */
-bool zVecListMinMax(const zVecList *list, zVec min, zVec max)
+/* the first vector of a set, which is checked if its size matches that of a vector. */
+static zVec _zVecDataFirst(zVecData *data, int size)
 {
-  zVecListCell *vc;
+  zVec v;
+
+  zVecDataRewind( data );
+  if( !( v = zVecDataPeek( data ) ) ){
+    ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
+    return NULL;
+  }
+  if( zVecSizeNC(v) != size ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return NULL;
+  }
+  return v;
+}
+
+/* minimum and maximum of all vectors in a set. */
+bool zVecDataMinMax(zVecData *data, zVec min, zVec max)
+{
+  zVec v;
   int i;
 
-  if( !zVecSizeEqual( zListHead(list)->data, min ) ||
-      !zVecSizeEqual( zListHead(list)->data, max ) ){
+  if( !zVecSizeEqual( min, max ) ){
     ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
     return false;
   }
+  if( !_zVecDataFirst( data, zVecSizeNC(min) ) ) return false;
   zVecSetAll( min, HUGE_VAL );
   zVecSetAll( max,-HUGE_VAL );
-  zListForEach( list, vc ){
+  while( ( v = zVecDataFetch( data ) ) ){
     for( i=0; i<zVecSizeNC(min); i++ ){
-      if( zVecElemNC(min,i) > zVecElemNC(vc->data,i) )
-        zVecSetElemNC( min, i, zVecElemNC(vc->data,i) );
-      if( zVecElemNC(max,i) < zVecElemNC(vc->data,i) )
-        zVecSetElemNC( max, i, zVecElemNC(vc->data,i) );
+      if( zVecElemNC(min,i) > zVecElemNC(v,i) )
+        zVecSetElemNC( min, i, zVecElemNC(v,i) );
+      if( zVecElemNC(max,i) < zVecElemNC(v,i) )
+        zVecSetElemNC( max, i, zVecElemNC(v,i) );
     }
   }
   return true;
 }
 
-/* sum up all vectors in a list. */
-zVec zVecListSum(const zVecList *list, zVec sum)
+/* sum up all vectors in a set. */
+zVec zVecDataSum(zVecData *data, zVec sum)
 {
-  zVecListCell *vc;
+  zVec v;
 
   zVecZero( sum );
-  zListForEach( list, vc )
-    zVecAddDRC( sum, vc->data );
+  zVecDataRewind( data );
+  while( ( v = zVecDataFetch( data ) ) )
+    if( !zVecAddDRC( sum, v ) ) return NULL;
   return sum;
 }
 
-/* mean of all vectors in a list. */
-zVec zVecListMean(const zVecList *list, zVec mean)
+/* mean of all vectors in a set. */
+zVec zVecDataMean(zVecData *data, zVec mean)
 {
-  zVecListSum( list, mean );
-  return zVecDivDRC( mean, zListSize(list) );
+  if( !_zVecDataFirst( data, zVecSizeNC(mean) ) ) return NULL;
+  zVecDataSum( data, mean );
+  return zVecDivDRC( mean, zVecDataSize(data) );
 }
 
-/* variance of all vectors in a list. */
-double zVecListVar(const zVecList *list, zVec mean)
-{
-  zVecListCell *vc;
-  double var = 0;
-
-  if( !zVecSizeEqual( mean, zListHead(list)->data ) ){
-    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH_VEC );
-    return HUGE_VAL;
-  }
-  zListForEach( list, vc )
-    var += zVecSqrDist( vc->data, mean );
-  return var / zListSize(list);
-}
-
-/* mean and variance of all vectors in a list. */
-double zVecListMeanVar(const zVecList *list, zVec mean)
-{
-  zVecListMean( list, mean );
-  return zVecListVar( list, mean );
-}
-
-/* variance-covariance matrix of all vectors in a list. */
-zMat zVecListCov(const zVecList *list, zVec mean, zMat cov)
+/* variance of all vectors in a set. */
+double zVecDataVar(zVecData *data, zVec mean)
 {
   zVec v;
-  zVecListCell *vc;
-  int s;
+  double var = 0;
 
-  s = zVecSizeNC( zListHead(list)->data );
-  if( zVecSizeNC(mean) != s ){
-    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH_VEC );
-    return NULL;
-  }
-  if( !zMatIsSqr(cov) || zMatRowSizeNC(cov) != s ){
+  if( !_zVecDataFirst( data, zVecSizeNC(mean) ) ) return HUGE_VAL;
+  while( ( v = zVecDataFetch( data ) ) )
+    var += zVecSqrDist( v, mean );
+  return var / zVecDataSize(data);
+}
+
+/* mean and variance of all vectors in a set. */
+double zVecDataMeanVar(zVecData *data, zVec mean)
+{
+  return zVecDataMean( data, mean ) ? zVecDataVar( data, mean ) : HUGE_VAL;
+}
+
+/* variance-covariance matrix of all vectors in a set. */
+zMat zVecDataCov(zVecData *data, zVec mean, zMat cov)
+{
+  zVec v, e;
+
+  if( !_zVecDataFirst( data, zVecSizeNC(mean) ) ) return NULL;
+  if( !zMatIsSqr(cov) || zMatRowSizeNC(cov) != zVecSizeNC(mean) ){
     ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
     return NULL;
   }
-  if( ( v = zVecAlloc( s ) ) == NULL ){
-    ZALLOCERROR();
-    return NULL;
-  }
+  if( !( e = zVecAlloc( zVecSizeNC(mean) ) ) ) return NULL;
   zMatZero( cov );
-  zListForEach( list, vc ){
-    zVecSub( vc->data, mean, v );
-    zMatAddDyadNC( cov, v, v );
+  while( ( v = zVecDataFetch( data ) ) ){
+    zVecSubNC( v, mean, e );
+    zMatAddDyadNC( cov, e, e );
   }
-  zVecFree( v );
-  return zMatDivDRC( cov, zListSize(list) );
+  zVecFree( e );
+  return zMatDivDRC( cov, zVecDataSize(data) );
 }
 
-/* mean and variance-covariance matrix of all vectors in a list. */
-zMat zVecListMeanCov(const zVecList *list, zVec mean, zMat cov)
+/* mean and variance-covariance matrix of all vectors in a set. */
+zMat zVecDataMeanCov(zVecData *data, zVec mean, zMat cov)
 {
-  zVecListMean( list, mean );
-  return zVecListCov( list, mean, cov );
+  return zVecDataMean( data, mean ) ? zVecDataCov( data, mean, cov ) : NULL;
 }
 
 /* sort scores in descending order with the corresponding columns of the loading matrix. */
-static void _zVecListPCASort(zVec score, zMat loading)
+static void _zVecDataPCASort(zVec score, zMat loading)
 {
   int i, im;
 
@@ -121,27 +126,24 @@ static void _zVecListPCASort(zVec score, zMat loading)
 }
 
 /* principal component analysis. */
-int zVecListPCA(const zVecList *points, double cr, zVec mean, zVec score, zMat loading)
+int zVecDataPCA(zVecData *points, double cr, zVec mean, zVec score, zMat loading)
 {
   zMat cov;
   int s, n;
   double score_th, score_sum;
 
-  if( zListIsEmpty( points ) ){
-    ZRUNERROR( ZM_ERR_MVA_EMPTYSET );
-    return -1;
-  }
-  s = zVecSize( zListHead(points)->data );
+  if( !_zVecDataFirst( points, zVecSizeNC(mean) ) ) return -1;
+  s = zVecSizeNC( mean );
   if( !( cov = zMatAllocSqr(s) ) ){
     n = -1;
     goto TERMINATE;
   }
-  if( !zVecListMeanCov( points, mean, cov ) ||
+  if( !zVecDataMeanCov( points, mean, cov ) ||
       !zMatSymEigJacobi( cov, score, loading ) ){
     n = -1;
     goto TERMINATE;
   }
-  _zVecListPCASort( score, loading );
+  _zVecDataPCASort( score, loading );
   /* the number of principal components, the cumulative contribution ratio of which reaches cr */
   score_th = cr * zVecElemSum( score );
   for( score_sum=0, n=0; n<s && score_sum<score_th; n++ )
@@ -152,14 +154,18 @@ int zVecListPCA(const zVecList *points, double cr, zVec mean, zVec score, zMat l
   return n;
 }
 
-/* generate vectors generate vectors from normal distribution. */
-int zVecListGenRandND(zVecList *vl, int n, zVec mean, zMat cov)
+/* add vectors generated from normal distribution to a set. */
+int zVecDataAddRandND(zVecData *data, int n, zVec mean, zMat cov)
 {
   int i = 0, j;
   zVec v, vo;
   zMat b = NULL;
   zIndex idx = NULL;
 
+  if( !zVecDataOwnsVectors( data ) ){
+    ZRUNERROR( ZM_ERR_VEC_DATA_NOT_OWNER );
+    return 0;
+  }
   if( !zMatIsSqr( cov ) ){
     ZRUNERROR( ZM_ERR_MAT_NOTSQR );
     return 0;
@@ -170,19 +176,15 @@ int zVecListGenRandND(zVecList *vl, int n, zVec mean, zMat cov)
   }
   vo = zVecAlloc( zVecSizeNC(mean) );
   v = zVecAlloc( zVecSizeNC(mean) );
-  if( !vo || !v ){
-    ZALLOCERROR();
-    goto TERMINATE;
-  }
+  if( !vo || !v ) goto TERMINATE;
   /* a degenerated covariance (even the rank of zero) is allowed. */
   if( zMatDecompCholeskyAlloc( cov, &b, &idx ) < 0 ) goto TERMINATE;
-  zListInit( vl );
   for( i=0; i<n; i++ ){
     for( j=0; j<zVecSizeNC(vo); j++ )
       zVecSetElemNC( vo, j, zRandND0( NULL ) );
     zMulMatVecNC( b, vo, v );
     zVecAddNCDRC( v, mean );
-    if( !zVecListInsertHead( vl, v ) ) break;
+    if( !zVecDataAdd( data, v ) ) break;
   }
  TERMINATE:
   zVecFree( vo );
@@ -190,4 +192,14 @@ int zVecListGenRandND(zVecList *vl, int n, zVec mean, zMat cov)
   zMatFree( b );
   zIndexFree( idx );
   return i;
+}
+
+/* generate a set of vectors from normal distribution. */
+int zVecDataGenRandND(zVecData *data, int n, zVec mean, zMat cov)
+{
+  if( !zVecDataOwnsVectors( data ) ){
+    ZRUNERROR( ZM_ERR_VEC_DATA_NOT_OWNER );
+    return 0;
+  }
+  return zVecDataClear( data ) ? zVecDataAddRandND( data, n, mean, cov ) : 0;
 }
