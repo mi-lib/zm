@@ -116,6 +116,34 @@ void assert_multi_cluster()
   zAssert( C++::zVecMultiCluster (meanSilhouette + evenness + maxSilhouette), result );
   result = mc.xmeansBIC( &points ) >= 0 && total_size( mc ) == 3*n;
   zAssert( C++::zVecMultiCluster (xmeansBIC), result );
+  result = mc.kmeansKKZ( &points, 3 ) >= 0;
+  {
+    FILE *vfp[3], *cfp[3];
+    double x;
+    int i, num;
+    for( i=0; i<3; i++ ){ vfp[i] = tmpfile(); cfp[i] = tmpfile(); }
+    mc.valueFPrint( vfp );
+    mc.coreFPrint( cfp );
+    i = 0;
+    zListForEach( &mc.clist, cc ){
+      rewind( vfp[i] );
+      for( num=0; fscanf( vfp[i], "%lf", &x ) == 1; num++ );
+      rewind( cfp[i] );
+      result = result && num == 2*cc->data.size() && fscanf( cfp[i], "%lf", &x ) == 1 && zIsTol( x - zVecElemNC(cc->data.core,0), 1e-6 );
+      i++;
+    }
+    for( i=0; i<3; i++ ){ fclose( vfp[i] ); fclose( cfp[i] ); }
+  }
+  zAssert( C++::zVecMultiCluster (valueFPrint + coreFPrint), result );
+  eprintf( "(the following error message is expected.)\n" );
+  {
+    zVecMultiCluster mc3{ std::move( mc ) }, mc4{ 2 };
+    result = mc.size() == 0 && mc.kmeans( &points, 3 ) == -1 && mc3.size() == 3 && total_size( mc3 ) == 3*n; /* methods are moved */
+    result = result && mc4.kmeans( &points, 2 ) >= 0 && mc4.move( mc3 ) && mc3.size() == 0 && mc4.size() == 3 && total_size( mc4 ) == 3*n;
+    result = result && mc4.move( &mc4 ) && mc4.size() == 3 && mc4.kmeansKKZ( &points, 3 ) >= 0 && check_blobs( mc4, n, false );
+    result = result && mc.move( mc4 ) && mc.size() == 3 && mc4.size() == 0;
+  }
+  zAssert( C++::zVecMultiCluster (move), result );
   mc.destroy();
   mc.destroy();
   zVecMultiCluster mc2;
