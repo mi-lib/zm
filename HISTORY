@@ -1,3 +1,4 @@
+2026.12.21. Added methods _delete, reserve, shrink, fscan, and static methods fromZTK and freadZBD to zTensorStruct in C++, and their tests to tensor_cpp_test. [zm_tensor, test]
 2026.12.21. Renamed the C++ method nn of zVecData to nearestNeighbor after zVecTree::nearestNeighbor. [zm_vec_data]
 2026.12.21. Added vec_list_cpp_test. [test]
 2026.12.21. Redefined zVecList and zVecAddrList in C++ as classes derived from _zVecList and _zVecAddrList, and nearestNeighbor, rdp, fscan and fprint for zVecList. [zm_vec_list]

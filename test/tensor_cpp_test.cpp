@@ -213,10 +213,10 @@ void assert_tensor_methods()
 {
   int size[] = { 2, 3 }, size1[] = { 3 };
   double buf[6];
-  zTensorStruct t{ 2, size }, u{ 2, size }, w{ 1, size1 }, ref{ 2, size }, a, b, row, sl, v2{ 2, size }, v3{ 2, size };
+  zTensorStruct t{ 2, size }, u{ 2, size }, w{ 1, size1 }, ref{ 2, size }, a, b, row, sl, v2{ 2, size }, v3{ 2, size }, s{ 1, size1 };
   zVecStruct v;
   zMatStruct m;
-  zTensor c;
+  zTensor c, c2;
   FILE *fp;
   ZTK ztk;
   zBinFile bf;
@@ -250,8 +250,9 @@ void assert_tensor_methods()
 
   t.copy( u );
   result = !t.insert( 0, 2, 1, 5.0 ) && t.reserve( 0, 3 ) && t.insert( 0, 2, 1, 5.0 ) && t.size[0] == 3 && zTensorElem2NC( &t, 2, 1 ) == 5.0;
-  result = result && t._delete( 0, 2, 1 ) && t == u;
-  zAssert( C++::zTensorStruct (insert + reserve + delete), result );
+  result = result && t._delete( 0, 2, 1 ) && t == u && !t._delete( 0, 2, 1 );
+  result = result && t.shrink() && t.capacity[0] == 2 && t == u;
+  zAssert( C++::zTensorStruct (insert + reserve + delete + shrink), result );
 
   fp = tmpfile();
   fprintf( fp, "[tensor]\nvalue: " );
@@ -263,6 +264,10 @@ void assert_tensor_methods()
   ZTKTagRewind( &ztk );
   ZTKKeyRewind( &ztk );
   result = v2.copyFromZTK( &ztk ) == &v2 && v2 == u;
+  ZTKKeyRewind( &ztk );
+  c = zTensorStruct::fromZTK( &ztk );
+  result = result && c && *c == u;
+  delete c;
   ZTKDestroy( &ztk );
   zBinFileOpenMem( &bf );
   zBinFileInfoSet( &bf, ZBINFILE_CURRENT_VERSION, Z_ENDIAN_LITTLE, 4, 8 );
@@ -271,8 +276,21 @@ void assert_tensor_methods()
   zBinFileRewind( &bf );
   zBinFileHeaderFRead( &bf );
   result = result && v3.copyFReadZBD( &bf ) == &v3 && v3 == u;
+  zBinFileRewind( &bf );
+  zBinFileHeaderFRead( &bf );
+  c2 = zTensorStruct::freadZBD( &bf );
+  result = result && c2 && *c2 == u;
+  delete c2;
   zBinFileClose( &bf );
-  zAssert( C++::zTensorStruct (fprint + copyFromZTK + fwriteZBD + copyFReadZBD), result );
+  zAssert( C++::zTensorStruct (fprint + copyFromZTK + fromZTK + fwriteZBD + copyFReadZBD + freadZBD), result );
+
+  fp = tmpfile();
+  u.fprint( fp );
+  fprintf( fp, "x" ); /* invalid */
+  rewind( fp );
+  result = s.fscan( fp ) == &s && s == u && s.rank == 2 && !s.fscan( fp ) && s == u;
+  fclose( fp );
+  zAssert( C++::zTensorStruct (fscan), result );
 }
 
 int main()
