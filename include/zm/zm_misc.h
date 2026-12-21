@@ -280,6 +280,8 @@ inline double line(double x, double x0, double y0, double x1, double y1){ return
 inline double cycloidX(double phase){ return zCycloidX( phase ); }
 inline double cycloidY(double phase){ return zCycloidY( phase ); }
 inline double sigmoid(double x){ return zSigmoid( x ); }
+inline double cbrt(double x){ return zCbrt( x ); }
+inline double fma(double a, double b, double c){ return ::fma( a, b, c ); } /* zFMA is fma in C++ */
 inline double pow2Floor(double x){ return zPow2Floor( x ); }
 inline double add(double a, double b, double *error){ return zAdd( a, b, error ); }
 inline double mul(double a, double b, double *error){ return zMul( a, b, error ); }

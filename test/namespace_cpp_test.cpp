@@ -9,6 +9,7 @@ void assert_zm()
   result = s1 == s2 && c1 == c2;
   result = result && zm::sgn( -2.0 ) == -1 && zm::sqr( 3.0 ) == 9 && zm::cube( 2.0 ) == 8 && zm::powN( 2.0, 10 ) == 1024;
   result = result && zm::phaseNormalize( 3*zPI ) == zPhaseNormalize( 3*zPI ) && zm::sigmoid( 0.4 ) == zSigmoid( 0.4 );
+  result = result && zm::cbrt( -8.0 ) == zCbrt( -8.0 ) && zm::cbrt( 27.0 ) == 3 && zm::fma( 0.1, 0.2, 0.3 ) == zFMA( 0.1, 0.2, 0.3 ) && zm::fma( 2.0, 3.0, 1.0 ) == 7;
   result = result && zm::add( 1.0, 1e-20, &e1 ) == zAdd( 1.0, 1e-20, &e2 ) && e1 == e2;
   result = result && zm::smoothStep( 0.3, 2 ) == zSmoothStep( 0.3, 2 );
   /* aliases of macros */
