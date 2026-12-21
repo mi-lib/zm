@@ -31,7 +31,7 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
   if( fp != stdin ) fclose( fp );
-  if( !( pex = zPexExp( fact ) ) ){
+  if( !( pex = zPexExpand( fact ) ) ){
     ZALLOCERROR();
     return EXIT_FAILURE;
   }
@@ -39,7 +39,7 @@ int main(int argc, char *argv[])
   printf( "Factor(s):\n" );
   zVecPrint( fact );
   printf( "Expr:\n" );
-  zPexExprX( pex );
+  zPexExprXPrint( pex );
   zVecFree( fact );
   zPexFree( pex );
   return EXIT_SUCCESS;

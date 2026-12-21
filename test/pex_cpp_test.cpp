@@ -141,14 +141,34 @@ void assert_method()
   zAssert( C++::zPexStruct (regulate), result );
   fp = tmpfile();
   p.fprint( fp );
-  p.fexprX( fp );
-  p.fexpr( fp, 's' );
+  p.exprXFPrint( fp );
+  p.exprFPrint( fp, 's' );
   rewind( fp );
   result = fgets( buf, BUFSIZ, fp ) && strcmp( buf, "3 ( 1 -3 3 -1 )\n" ) == 0 &&
            fgets( buf, BUFSIZ, fp ) && strcmp( buf, " - x^3 + 3 x^2 - 3 x + 1 \n" ) == 0 &&
            fgets( buf, BUFSIZ, fp ) && strcmp( buf, " - s^3 + 3 s^2 - 3 s + 1 \n" ) == 0;
   fclose( fp );
-  zAssert( C++::zPexStruct (fprint + fexpr), result );
+  zAssert( C++::zPexStruct (fprint + exprFPrint), result );
+  pc = zm::pex::createList( 1, -3, 3.0, -1 );
+  result = pc && zPexDim(pc) == 3 && *pc == p;
+  zPexFree( pc );
+  q = zPexStruct( 3 );
+  result = result && q.setCoeffList( 1, -3, 3, -1 ) == &q && q == p;
+  zEchoOff();
+  result = result && !q.setCoeffList( 1, 2 ) && q == p;
+  zEchoOn();
+  q[0] += zTOL * 0.5;
+  result = result && q != p && q.equal( p ) && !q.equal( p, zTOL * 0.1 );
+  zAssert( C++::zPexStruct (setCoeffList + equal + zm::pex::createList), result );
+  result = p.exprSPrint( buf, BUFSIZ, 'x' ) == buf && strcmp( buf, " - x^3 + 3 x^2 - 3 x + 1 " ) == 0;
+  fp = tmpfile();
+  p.fprint( fp );
+  rewind( fp );
+  pc = zm::pex::fscan( fp );
+  fclose( fp );
+  result = result && pc && *pc == p;
+  zPexFree( pc );
+  zAssert( C++::zPexStruct (exprSPrint + zm::pex::fscan), result );
 }
 
 int main()

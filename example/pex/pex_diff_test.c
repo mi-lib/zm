@@ -10,11 +10,11 @@ int main(void)
   pi = zPexIntg( p );
 
   printf( "f(x) = " );
-  zPexExprX( p );
+  zPexExprXPrint( p );
   printf( "f'(x) = " );
-  zPexExprX( pd );
+  zPexExprXPrint( pd );
   printf( "F(x) = " );
-  zPexExprX( pi );
+  zPexExprXPrint( pi );
 
   zPexFree( p );
   zPexFree( pd );

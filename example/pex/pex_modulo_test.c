@@ -14,7 +14,7 @@ int main(void)
   zVecLinSpace( p1, 1, N+1 );
   p2 = zPexAlloc( N );
   zPexModulo( p1, a, p2 );
-  zPexExprX( p1 );
+  zPexExprXPrint( p1 );
   printf( "modulo: x%c%f\n", a>0?'+':'-', fabs(a) );
   zVecPrint( p2 );
 

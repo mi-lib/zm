@@ -10,7 +10,7 @@ int main(void)
   p = zPexFScan( fp );
   fclose( fp );
 
-  zPexExprX( p );
+  zPexExprXPrint( p );
   zPexPrint( p );
   zPexFree( p );
   return 0;

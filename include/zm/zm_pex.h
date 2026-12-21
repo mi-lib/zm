@@ -38,12 +38,18 @@
  * (e.g. zPexStruct p = a * b;).
  * The methods work in the same way with the corresponding functions. In particular, clone(),
  * div(), diff() and intg() return newly allocated polynomials, which have to be freed by zPexFree().
+ * setCoeffList() takes the coefficients of any arithmetic type in ascending order, and returns
+ * the null pointer if the number of them is not the dimension plus one.
  *
  * In C++, the following functions in the namespace zm::pex also return newly allocated polynomials:
  *  - zm::pex::alloc(dim), which is equivalent to zPexAlloc(dim).
  *  - zm::pex::cloneArray(array, dim), which is equivalent to zPexCloneArray(array, dim).
- *  - zm::pex::expand(factor), which is equivalent to zPexExp(factor) for a real vector factor, and
- *    to zPexCExp(factor) for a complex vector factor.
+ *  - zm::pex::createList(a0, a1, ..., an), which creates a polynomial a0 + a1 x + ... + an x^n
+ *    from values of any arithmetic type (cf. zPexCreateList()).
+ *  - zm::pex::fromZTK(ztk), zm::pex::fscan(fp) and zm::pex::scan(), which are equivalent to
+ *    zPexFromZTK(ztk), zPexFScan(fp) and zPexScan(), respectively.
+ *  - zm::pex::expand(factor), which is equivalent to zPexExpand(factor) for a real vector factor, and
+ *    to zPexCExpand(factor) for a complex vector factor.
  */
 #ifdef __cplusplus
 struct zPexStruct;
@@ -63,7 +69,7 @@ struct zPexStruct : public zVecStruct {
   zPex copy(const zPex src);
   zPex copyArray(int _dim, const double array[]);
   zPex clone() const;
-  zPex setCoeffList(...);
+  template<typename... Args> zPex setCoeffList(Args... args);
   zPex regulate();
   bool div(const zPex f, zPex *q, zPex *r) const;
   zPex modulo(double a, zPex p) const;
@@ -72,9 +78,11 @@ struct zPexStruct : public zVecStruct {
   double val(double arg) const;
   zComplex val(const zComplex &arg) const;
   double diffVal(int _dim, double arg) const;
+  bool equal(const zPexStruct &p, double tol=zTOL) const;
   void fprint(FILE *fp=stdout) const;
-  int fexpr(FILE *fp, char c) const;
-  int fexprX(FILE *fp=stdout) const;
+  char *exprSPrint(char *str, int size, char c) const;
+  int exprFPrint(FILE *fp, char c) const;
+  int exprXFPrint(FILE *fp=stdout) const;
   zPex _takeOver(zPex p);
 };
 #else
@@ -179,22 +187,22 @@ __ZM_EXPORT bool zPexDiv(const zPex p, const zPex f, zPex *q, zPex *r);
 
 /*! \brief expand factors into a polynomial expression.
  *
- * zPexExp() and zPexCExp() expand a factorial style into a polynomial
+ * zPexExpand() and zPexCExpand() expand a factorial style into a polynomial
  * expression. Suppose \a factor is [a1 a2 ... aN], the corresponding
  * factorial style is (x-a1)(x-a2)...(x-aN).
  *
- * zPexExp() accepts real-number factors given by a real vector, while
- * zPexCExp() does complex-number factors by a complex vector.
+ * zPexExpand() accepts real-number factors given by a real vector, while
+ * zPexCExpand() does complex-number factors by a complex vector.
  *
  * The result is newly allocated for both functions.
  * \note
- * The factors given to zPexCExp() have to include only real numbers
+ * The factors given to zPexCExpand() have to include only real numbers
  * and paired co-conjugate imaginary numbers.
  * \return
- * zPexExp() and zPexCExp() return a pointer to the result.
+ * zPexExpand() and zPexCExpand() return a pointer to the result.
  */
-__ZM_EXPORT zPex zPexExp(const zVec factor);
-__ZM_EXPORT zPex zPexCExp(const zCVec factor);
+__ZM_EXPORT zPex zPexExpand(const zVec factor);
+__ZM_EXPORT zPex zPexCExpand(const zCVec factor);
 
 /*! \brief compute modulo of a primary expression.
  *
@@ -283,24 +291,26 @@ __ZM_EXPORT void zPexFPrint(FILE *fp, const zPex p);
 
 /*! \brief expression of a polynomial expression.
  *
- * zPexSExpr() prints a polynomial expression \a p in decending
+ * zPexExprSPrint() prints a polynomial expression \a p in decending
  * absolute value order in the expression form to an array of
  * charactors \a str. \a size is the maximum number of charactors
  * \a str can store.
  * \a c is a letter that represents the base variable.
  *
- * zPexFExpr() prints a polynomial expression \a p in the same
- * format with zPexSExpr() to the current position of a file a fp.
- * zPexExpr() prints \a p to the standerd output.
+ * zPexExprFPrint() prints a polynomial expression \a p in the same
+ * format with zPexExprSPrint() to the current position of a file a fp.
+ * zPexExprPrint() prints \a p to the standerd output.
+ * zPexExprXFPrint() and zPexExprXPrint() are the same with zPexExprFPrint() and
+ * zPexExprPrint(), respectively, with x as the base variable.
  * \return
- * zPexSExpr() returns a pointer \a str.
- * zPexFExpr() and zPexExpr() return the number of output charactors.
+ * zPexExprSPrint() returns a pointer \a str.
+ * zPexExprFPrint() and zPexExprPrint() return the number of output charactors.
  */
-__ZM_EXPORT char *zPexSExpr(char *str, int size, const zPex p, char c);
-__ZM_EXPORT int zPexFExpr(FILE *fp, const zPex p, char c);
-#define zPexExpr(p,c)   zPexFExpr( stdout, (p), (c) )
-#define zPexFExprX(f,p) zPexFExpr( (f), (p), 'x' )
-#define zPexExprX(p)    zPexExpr( p, 'x' )
+__ZM_EXPORT char *zPexExprSPrint(char *str, int size, const zPex p, char c);
+__ZM_EXPORT int zPexExprFPrint(FILE *fp, const zPex p, char c);
+#define zPexExprPrint(p,c)   zPexExprFPrint( stdout, (p), (c) )
+#define zPexExprXFPrint(f,p) zPexExprFPrint( (f), (p), 'x' )
+#define zPexExprXPrint(p)    zPexExprPrint( p, 'x' )
 
 __END_DECLS
 
@@ -417,13 +427,7 @@ inline int zPexStruct::dim() const { return zPexDim( this ); }
 inline zPex zPexStruct::copy(const zPex src){ return zPexCopy( src, this ); }
 inline zPex zPexStruct::copyArray(int _dim, const double array[]){ return zPexCopyArray( array, _dim, this ); }
 inline zPex zPexStruct::clone() const { return zPexClone( const_cast<zPex>(this) ); }
-inline zPex zPexStruct::setCoeffList(...){
-  va_list args;
-  va_start( args, this );
-  zVecSetElemVList( this, args );
-  va_end( args );
-  return this;
-}
+template<typename... Args> inline zPex zPexStruct::setCoeffList(Args... args){ return zm::vec::setElemList( this, args... ) ? this : NULL; }
 inline zPex zPexStruct::regulate(){ return zPexRegulate( this ); }
 inline bool zPexStruct::div(const zPex f, zPex *q, zPex *r) const { return zPexDiv( const_cast<zPex>(this), f, q, r ); }
 inline zPex zPexStruct::modulo(double a, zPex p) const { return zPexModulo( const_cast<zPex>(this), a, p ); }
@@ -436,16 +440,22 @@ inline zComplex zPexStruct::val(const zComplex &arg) const {
   return c;
 }
 inline double zPexStruct::diffVal(int _dim, double arg) const { return zPexDiffVal( const_cast<zPex>(this), _dim, arg ); }
+inline bool zPexStruct::equal(const zPexStruct &p, double tol) const { return zPexEqual( const_cast<zPex>(this), const_cast<zPex>(&p), tol ); }
 inline void zPexStruct::fprint(FILE *fp) const { zPexFPrint( fp, const_cast<zPex>(this) ); }
-inline int zPexStruct::fexpr(FILE *fp, char c) const { return zPexFExpr( fp, const_cast<zPex>(this), c ); }
-inline int zPexStruct::fexprX(FILE *fp) const { return zPexFExprX( fp, const_cast<zPex>(this) ); }
+inline char *zPexStruct::exprSPrint(char *str, int size, char c) const { return zPexExprSPrint( str, size, const_cast<zPex>(this), c ); }
+inline int zPexStruct::exprFPrint(FILE *fp, char c) const { return zPexExprFPrint( fp, const_cast<zPex>(this), c ); }
+inline int zPexStruct::exprXFPrint(FILE *fp) const { return zPexExprXFPrint( fp, const_cast<zPex>(this) ); }
 
 /* C++ aliases */
 namespace zm { namespace pex {
 inline zPex alloc(int dim){ return zPexAlloc( dim ); }
 inline zPex cloneArray(const double array[], int dim){ return zPexCloneArray( array, dim ); }
-inline zPex expand(const zVec factor){ return zPexExp( factor ); }
-inline zPex expand(const zCVec factor){ return zPexCExp( factor ); }
+template<typename... Args> inline zPex createList(Args... args){ return static_cast<zPex>( zm::vec::createList( args... ) ); }
+inline zPex fromZTK(ZTK *ztk){ return zPexFromZTK( ztk ); }
+inline zPex fscan(FILE *fp){ return zPexFScan( fp ); }
+inline zPex scan(){ return zPexScan(); }
+inline zPex expand(const zVec factor){ return zPexExpand( factor ); }
+inline zPex expand(const zCVec factor){ return zPexCExpand( factor ); }
 } } /* namespace zm::pex */
 #endif /* __cplusplus */
 

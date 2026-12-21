@@ -32,7 +32,7 @@ int main(int argc, char *argv[])
   dim = zPexDim( pex );
   if( !( ans = zCVecAlloc( dim ) ) ) return EXIT_FAILURE;
   printf( "Equation:\n" );
-  zPexExprX( pex );
+  zPexExprXPrint( pex );
   printf( "= 0\n" );
   zPexDKA( pex, ans, zTOL, 0 );
   printf( "Answer(s):\n" );

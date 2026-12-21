@@ -202,13 +202,13 @@ void assert_pex_expr_zero(void)
   char buf[BUFSIZ];
 
   p = zPexCreateList( 2, 0.0, 0.0, 0.0 );
-  zPexSExpr( buf, BUFSIZ, p, 'x' );
+  zPexExprSPrint( buf, BUFSIZ, p, 'x' );
   zPexFree( p );
-  zAssert( zPexSExpr (zero polynomial), strcmp( buf, "0" ) == 0 );
+  zAssert( zPexExprSPrint (zero polynomial), strcmp( buf, "0" ) == 0 );
   p = zPexCreateList( 2, 1.0, -1.0, 3.0 );
-  zPexSExpr( buf, BUFSIZ, p, 'x' );
+  zPexExprSPrint( buf, BUFSIZ, p, 'x' );
   zPexFree( p );
-  zAssert( zPexSExpr (constant term), strcmp( buf, "3 x^2 - x + 1 " ) == 0 );
+  zAssert( zPexExprSPrint (constant term), strcmp( buf, "3 x^2 - x + 1 " ) == 0 );
 }
 
 /* check if the residuals of a polynomial at the roots are not greater than tol times the scales of
@@ -494,7 +494,7 @@ void assert_exp(void)
   ans = zCVecAlloc( NUM );
   for( i=0; i<NUM; i++ )
     zVecElemNC(fact,i) = zRandF(-10,10);
-  p = zPexExp( fact );
+  p = zPexExpand( fact );
   zPexDKA( p, ans, 0, 0 );
   for( i=0; i<NUM; i++ ){
     if( !zComplexIsReal( zCVecElemNC(ans,i), TOL ) ) ret = false;
@@ -503,7 +503,7 @@ void assert_exp(void)
   zPexFree( p );
   zVecFree( fact );
   zCVecFree( ans );
-  zAssert( zPexExp, ret );
+  zAssert( zPexExpand, ret );
 }
 
 #define NUM_REAL 3
@@ -524,7 +524,7 @@ void assert_cexp(void)
     zComplexCreate( zCVecElemNC(fact,2*i+NUM_REAL), zRandF(-10,10), zRandF(-10,10) );
     zComplexConj( zCVecElemNC(fact,2*i+NUM_REAL), zCVecElemNC(fact,2*i+NUM_REAL+1) );
   }
-  p = zPexCExp( fact );
+  p = zPexCExpand( fact );
 
   ans = zCVecAlloc( zCVecSizeNC(fact) );
   zPexDKA( p, ans, 0, 0 );
@@ -536,7 +536,7 @@ void assert_cexp(void)
   zPexFree( p );
   zCVecFree( fact );
   zCVecFree( ans );
-  zAssert( zPexCExp, ret );
+  zAssert( zPexCExpand, ret );
 }
 
 int main(void)

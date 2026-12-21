@@ -162,7 +162,7 @@ bool zPexDiv(const zPex p, const zPex f, zPex *q, zPex *r)
 
 /* expand factors into polynomial expression.
  * (internal function to modify \a factor) */
-static zPex _zPexExp(zVec factor)
+static zPex _zPexExpand(zVec factor)
 {
   zPex p1, p2, p = NULL;
   int size, hsize;
@@ -176,10 +176,10 @@ static zPex _zPexExp(zVec factor)
   }
   hsize = size / 2;
   zVecSetSizeNC( factor, hsize );
-  p1 = _zPexExp( factor );
+  p1 = _zPexExpand( factor );
   zVecSetSizeNC( factor, size-hsize );
   memmove( zVecBufNC(factor), zVecBufNC(factor)+hsize, sizeof(double)*zVecSizeNC(factor) ); /* overlapped if size is odd */
-  p2 = _zPexExp( factor );
+  p2 = _zPexExpand( factor );
   if( !p1 || !p2 ) goto TERMINATE;
   p = zPexMul( p1, p2 );
 
@@ -190,13 +190,13 @@ static zPex _zPexExp(zVec factor)
 }
 
 /* expand factors into a polynomial expression. */
-zPex zPexExp(const zVec factor)
+zPex zPexExpand(const zVec factor)
 {
   zVec f;
   zPex result;
 
   if( !( f = zVecClone( factor ) ) ) return NULL;
-  result = _zPexExp( f );
+  result = _zPexExpand( f );
   zVecFree( f );
   return result;
 }
@@ -204,7 +204,7 @@ zPex zPexExp(const zVec factor)
 /* expand imaginary factors into polynomial expression.
  * conjugate complex numbers are supposed to be paired as adjacencies.
  */
-static zPex _zPexExpIm(zCVec ifactor)
+static zPex _zPexExpandIm(zCVec ifactor)
 {
   zPex p1, p2, p = NULL;
   int size, hsize, hhsize;
@@ -219,10 +219,10 @@ static zPex _zPexExpIm(zCVec ifactor)
   }
   hhsize = hsize / 2;
   zVecSetSizeNC( ifactor, ( hsize = hhsize * 2 ) );
-  p1 = _zPexExpIm( ifactor );
+  p1 = _zPexExpandIm( ifactor );
   zVecSetSizeNC( ifactor, size-hsize );
   memmove( (void *)zCVecBufNC(ifactor), (const void *)( zCVecBufNC(ifactor)+hsize ), sizeof(zComplex)*zCVecSizeNC(ifactor) ); /* overlapped if size-hsize > hsize */
-  p2 = _zPexExpIm( ifactor );
+  p2 = _zPexExpandIm( ifactor );
   if( !p1 || !p2 ) goto TERMINATE;
   p = zPexMul( p1, p2 );
 
@@ -233,15 +233,15 @@ static zPex _zPexExpIm(zCVec ifactor)
 }
 
 /* expand complex factors into a polynomial expression. */
-zPex zPexCExp(const zCVec factor)
+zPex zPexCExpand(const zCVec factor)
 {
   zVec rfactor;
   zCVec ifactor;
   zPex pr, pc, p = NULL;
 
   if( !zCVecToReImVec( factor, &rfactor, &ifactor, zTOL ) ) return NULL;
-  pr = rfactor ? _zPexExp( rfactor ) : NULL;
-  pc = ifactor ? _zPexExpIm( ifactor ) : NULL;
+  pr = rfactor ? _zPexExpand( rfactor ) : NULL;
+  pc = ifactor ? _zPexExpandIm( ifactor ) : NULL;
   if( ( rfactor && !pr ) || ( ifactor && !pc ) )
     p = NULL;
   else if( pr && pc )
@@ -391,7 +391,7 @@ void zPexFPrint(FILE *fp, const zPex p)
 } while(0)
 
 /* express a polynomial expression to a string. */
-char *zPexSExpr(char *str, int size, const zPex p, char c)
+char *zPexExprSPrint(char *str, int size, const zPex p, char c)
 {
   int i, dim, len;
   char buf[BUFSIZ];
@@ -428,10 +428,10 @@ char *zPexSExpr(char *str, int size, const zPex p, char c)
 }
 
 /* express a polynomial expression to the current position of a file. */
-int zPexFExpr(FILE *fp, const zPex p, char c)
+int zPexExprFPrint(FILE *fp, const zPex p, char c)
 {
   char buf[BUFSIZ];
 
-  zPexSExpr( buf, BUFSIZ, p, c );
+  zPexExprSPrint( buf, BUFSIZ, p, c );
   return fprintf( fp, "%s\n", buf );
 }
