@@ -1,4 +1,4 @@
-#include <zm/zm_le.h>
+#include <zm/zm_le_gen.h>
 
 void test(zMat a, zVec b, zVec w, zVec d, zVec x, zVec y)
 {

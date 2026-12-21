@@ -65,9 +65,10 @@ void assert_vec_data_owned(zVec v[])
 
 void assert_vec_data_ref(zVec v[])
 {
-  zVecData data;
+  zVecData data, view;
   zVecArray array;
-  zVecList list, addrlist;
+  zVecList list;
+  zVecAddrList addrlist;
   zVec nn;
   int i;
   bool result;
@@ -91,10 +92,18 @@ void assert_vec_data_ref(zVec v[])
   result = zVecDataAssignList( &data, &list ) && zVecDataCapacity( &data ) == INT_MAX && !zVecDataAdd( &data, v[0] ) &&
            check_order( &data, v, N, false );
   zVecDataDestroy( &data );
-  result = result && zListSize(&list) == N && zVecDataAssignList( &data, &addrlist ) && check_order( &data, v, N, true ) &&
-           zIsTiny( zVecDataNN( &data, v[4], &nn ) ) && nn == v[4];
-  zVecDataDestroy( &data );
   zAssert( zVecDataAssignList, result );
+  result = zListSize(&list) == N && zVecDataAssignAddrList( &data, &addrlist ) && check_order( &data, v, N, true ) &&
+           zIsTiny( zVecDataNN( &data, v[4], &nn ) ) && nn == v[4] && !zVecDataAdd( &data, v[0] ) &&
+           !zVecDataOwnsVectors( &data );
+  zEchoOff();
+  result = result && !zVecDataClear( &data );
+  zEchoOn();
+  result = result && zVecDataSelectRand( &data ) && zVecDataAssignData( &view, &data ) && check_order( &view, v, N, true );
+  zVecDataDestroy( &view );
+  zVecDataDestroy( &data );
+  result = result && zListSize(&addrlist) == N;
+  zAssert( zVecDataAssignAddrList, result );
   zVecListDestroy( &list );
   zVecAddrListDestroy( &addrlist );
 }

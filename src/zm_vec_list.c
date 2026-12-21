@@ -6,8 +6,8 @@
 
 #include <zm/zm_vec.h>
 
-/* create a vector list cell. */
-static zVecListCell *_zVecListCellCreate(zVec v, bool flag)
+/* create a vector list cell with a clone of a vector. */
+static zVecListCell *_zVecListCellCreate(zVec v)
 {
   zVecListCell *cell;
 
@@ -15,33 +15,10 @@ static zVecListCell *_zVecListCellCreate(zVec v, bool flag)
     ZALLOCERROR();
     return NULL;
   }
-  if( flag ){
-    if( !( cell->data = zVecClone( v ) ) ){
-      zFree( cell );
-      return NULL;
-    }
-  } else
-    cell->data = v;
-  return cell;
-}
-
-/* insert a vector list cell at the head of a list. */
-static zVecListCell *_zVecListInsertHead(zVecList *list, zVec v, bool flag)
-{
-  zVecListCell *cell;
-
-  if( ( cell = _zVecListCellCreate( v, flag ) ) )
-    zListInsertHead( list, cell );
-  return cell;
-}
-
-/* insert a vector list cell at the tail of a list. */
-static zVecListCell *_zVecListInsertTail(zVecList *list, zVec v, bool flag)
-{
-  zVecListCell *cell;
-
-  if( ( cell = _zVecListCellCreate( v, flag ) ) )
-    zListInsertTail( list, cell );
+  if( !( cell->data = zVecClone( v ) ) ){
+    zFree( cell );
+    return NULL;
+  }
   return cell;
 }
 
@@ -52,13 +29,21 @@ static zVecListCell *_zVecListInsertTail(zVecList *list, zVec v, bool flag)
 /* insert a vector list cell at the head of a list. */
 zVecListCell *zVecListInsertHead(zVecList *list, zVec v)
 {
-  return _zVecListInsertHead( list, v, true );
+  zVecListCell *cell;
+
+  if( ( cell = _zVecListCellCreate( v ) ) )
+    zListInsertHead( list, cell );
+  return cell;
 }
 
 /* insert a vector list cell at the tail of a list. */
 zVecListCell *zVecListInsertTail(zVecList *list, zVec v)
 {
-  return _zVecListInsertTail( list, v, true );
+  zVecListCell *cell;
+
+  if( ( cell = _zVecListCellCreate( v ) ) )
+    zListInsertTail( list, cell );
+  return cell;
 }
 
 /* destroy a vector list. */
@@ -129,13 +114,18 @@ void zVecListRDP(zVecList *list, double (* metric)(const zVec,const zVec,const z
 /* scan vectors from a file and creates a list of them. */
 zVecList *zVecListFScan(FILE *fp, zVecList *list)
 {
+  zVecListCell *cell;
   zVec v;
 
   zListInit( list );
   while( ( v = zVecValueFScan( fp ) ) )
-    if( !_zVecListInsertHead( list, v, false ) ){ /* not cloned, but v itself is inserted */
+    if( !( cell = zAlloc( zVecListCell, 1 ) ) ){
+      ZALLOCERROR();
       zVecFree( v );
       break;
+    } else{
+      cell->data = v; /* not cloned, but v itself is inserted */
+      zListInsertHead( list, cell );
     }
   if( zListIsEmpty( list ) )
     ZRUNWARN( ZM_WARN_VECLIST_EMPTY );
@@ -152,23 +142,44 @@ void zVecListFPrint(FILE *fp, const zVecList *list)
 }
 
 /* ********************************************************** */
-/* vector address list class.
+/* list of pointers to vectors.
  * ********************************************************** */
 
-/* insert a pointer to a vector to a list at the head. */
-zVecListCell *zVecAddrListInsertHead(zVecAddrList *list, zVec v)
+/* create a cell of a list of pointers to vectors. */
+static zVecAddrListCell *_zVecAddrListCellCreate(zVec v)
 {
-  return _zVecListInsertHead( list, v, false );
+  zVecAddrListCell *cell;
+
+  if( !( cell = zAlloc( zVecAddrListCell, 1 ) ) ){
+    ZALLOCERROR();
+    return NULL;
+  }
+  cell->data = v;
+  return cell;
+}
+
+/* insert a pointer to a vector to a list at the head. */
+zVecAddrListCell *zVecAddrListInsertHead(zVecAddrList *list, zVec v)
+{
+  zVecAddrListCell *cell;
+
+  if( ( cell = _zVecAddrListCellCreate( v ) ) )
+    zListInsertHead( list, cell );
+  return cell;
 }
 
 /* insert a pointer to a vector to a list at the tail. */
-zVecListCell *zVecAddrListInsertTail(zVecAddrList *list, zVec v)
+zVecAddrListCell *zVecAddrListInsertTail(zVecAddrList *list, zVec v)
 {
-  return _zVecListInsertTail( list, v, false );
+  zVecAddrListCell *cell;
+
+  if( ( cell = _zVecAddrListCellCreate( v ) ) )
+    zListInsertTail( list, cell );
+  return cell;
 }
 
-/* destroy a vector list. */
-void zVecAddrListDestroy(zVecList *list)
+/* destroy a list of pointers to vectors. */
+void zVecAddrListDestroy(zVecAddrList *list)
 {
   zVecAddrListCell *cell;
 

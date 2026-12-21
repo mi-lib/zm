@@ -1,5 +1,5 @@
 CC=gcc
-CFLAGS=-ansi -Wall -O3 -funroll-loops -std=c99 -g `zm-config --cflags`
+CFLAGS=-std=c99 -Wall -O3 -funroll-loops -g `zm-config --cflags`
 LINK=`zm-config -l`
 # -std=c99 is for gamma function test.
 

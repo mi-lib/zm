@@ -314,7 +314,7 @@ zGMM *zGMMCreateEM(zGMM *gmm, zVecData *points)
   zVecMultiClusterKMeans( &mc, points, k );
   gc = zListTail( &gmm->glist );
   zListForEach( zVecMultiClusterClusterList(&mc), cc ){
-    zVecDataAssignList( &cluster, zVecClusterSampleList(&cc->data) );
+    zVecDataAssignAddrList( &cluster, zVecClusterSampleList(&cc->data) );
     _zGMMUnitEstim( &gc->data, &cluster, &gmm->method );
     gc->data.weight = 1.0 / zListSize(zVecMultiClusterClusterList(&mc));
     gc = zListCellNext(gc);

@@ -39,18 +39,19 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zVecDataMethod ){
  *  - zVecDataInitList() creates a list, to which zVecDataAdd() adds a clone of a vector.
  *  - zVecDataInitAddrList() creates a list, to which zVecDataAdd() adds a pointer to a vector,
  *    namely, the vector itself is not copied.
- * zVecDataAssignArray() and zVecDataAssignList() make a set that refers to an existing array and list
- * of vectors, respectively. A list made by zVecAddrListInsertHead()/zVecAddrListInsertTail() is also
- * assigned by zVecDataAssignList(). Vectors cannot be added to the set.
+ * zVecDataAssignArray(), zVecDataAssignList() and zVecDataAssignAddrList() make a set that refers to
+ * an existing array of vectors, list of vectors and list of pointers to vectors, respectively. Vectors
+ * cannot be added to the set.
  *
  * zVecDataDestroy() destroys a set of vectors. It frees the container and the vectors owned by the
  * set, while it does not free those referred to by the set. Namely, a set created by
- * zVecDataInitAddrList() frees the list but not the vectors, and a set made by zVecDataAssignArray()
- * or zVecDataAssignList() frees nothing. After destroyed, the set is the same with that initialized
+ * zVecDataInitAddrList() frees the list but not the vectors, and a set made by zVecDataAssignArray(),
+ * zVecDataAssignList() or zVecDataAssignAddrList() frees nothing. After destroyed, the set is the same with that initialized
  * by zVecDataInit().
  *
  * In C++, constructors zVecData(), zVecData(array) and zVecData(list) work in the same way with
- * zVecDataInit(), zVecDataAssignArray() and zVecDataAssignList(), respectively, and the destructor
+ * zVecDataInit(), zVecDataAssignArray() and zVecDataAssignList() or zVecDataAssignAddrList()
+ * according to the type of \a list, respectively, and the destructor
  * destroys the set. toTree(tree) destroys a tree \a tree, and works in the same way with
  * zVecDataToTree(). addTree(tree) works in the same way with zVecTreeToData().
  */
@@ -59,12 +60,15 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   union{
     zVecArray *array;
     zVecList *list;
+    zVecAddrList *addrlist;
     const zVecArray *array_ref;
     const zVecList *list_ref;
+    const zVecAddrList *addrlist_ref;
   } data;
   union{
     int i;
     zVecListCell *cp;
+    zVecAddrListCell *acp;
   } pointer;
   /*! \endcond */
   const zVecDataMethod *method;
@@ -72,6 +76,7 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   zVecData();
   zVecData(const zVecArray *array);
   zVecData(const zVecList *list);
+  zVecData(const zVecAddrList *list);
   zVecData(const zVecData &) = delete;
   zVecData &operator=(const zVecData &) = delete;
   ~zVecData();
@@ -80,6 +85,7 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   zVecData *initAddrList();
   zVecData *assignArray(const zVecArray *array);
   zVecData *assignList(const zVecList *list);
+  zVecData *assignAddrList(const zVecAddrList *list);
   zVecData *assignData(const zVecData *src);
   void destroy();
   int size();
@@ -108,8 +114,8 @@ __BEGIN_DECLS
  * zVecDataInitArray() creates \a data as an array of \a capacity \a dim-dimensional vectors.
  * zVecDataInitList() creates \a data as a list of vectors.
  * zVecDataInitAddrList() creates \a data as a list of pointers to vectors.
- * zVecDataAssignArray() and zVecDataAssignList() make \a data refer to an array \a array and a list
- * \a list of vectors, respectively.
+ * zVecDataAssignArray(), zVecDataAssignList() and zVecDataAssignAddrList() make \a data refer to an
+ * array \a array, a list \a list of vectors and a list \a list of pointers to vectors, respectively.
  * zVecDataAssignData() makes \a data refer to the array or the list of another set \a src. It is
  * useful to visit vectors of \a src with a cursor independent of that of \a src. \a data has to be
  * used while \a src is not destroyed.
@@ -124,6 +130,7 @@ __ZM_EXPORT zVecData *zVecDataInitList(zVecData *data);
 __ZM_EXPORT zVecData *zVecDataInitAddrList(zVecData *data);
 __ZM_EXPORT zVecData *zVecDataAssignArray(zVecData *data, const zVecArray *array);
 __ZM_EXPORT zVecData *zVecDataAssignList(zVecData *data, const zVecList *list);
+__ZM_EXPORT zVecData *zVecDataAssignAddrList(zVecData *data, const zVecAddrList *list);
 __ZM_EXPORT zVecData *zVecDataAssignData(zVecData *data, const zVecData *src);
 
 /*! \brief basic operations on a set of vectors.
@@ -160,7 +167,8 @@ __ZM_EXPORT zVecData *zVecDataAssignData(zVecData *data, const zVecData *src);
  * zVecDataClear() removes all vectors from \a data created by zVecDataInitArray(), zVecDataInitList()
  * or zVecDataInitAddrList(). Vectors in an array are kept for reuse, and those in a list are freed. A
  * list of addresses frees its cells, but not the vectors referred to. It does not clear a set made by
- * zVecDataAssignArray(), zVecDataAssignList() or zVecDataAssignData(), since the container is not
+ * zVecDataAssignArray(), zVecDataAssignList(), zVecDataAssignAddrList() or zVecDataAssignData(),
+ * since the container is not
  * owned by the set.
  * \return
  * zVecDataOwnsVectors() returns the true value if \a data owns vectors, or the false value otherwise.
@@ -228,12 +236,14 @@ __END_DECLS
 inline zVecData::zVecData(){ zVecDataInit( this ); }
 inline zVecData::zVecData(const zVecArray *array){ zVecDataAssignArray( this, array ); }
 inline zVecData::zVecData(const zVecList *list){ zVecDataAssignList( this, list ); }
+inline zVecData::zVecData(const zVecAddrList *list){ zVecDataAssignAddrList( this, list ); }
 inline zVecData::~zVecData(){ zVecDataDestroy( this ); }
 inline zVecData *zVecData::initArray(int dim, int capacity){ zVecDataDestroy( this ); return zVecDataInitArray( this, dim, capacity ); }
 inline zVecData *zVecData::initList(){ zVecDataDestroy( this ); return zVecDataInitList( this ); }
 inline zVecData *zVecData::initAddrList(){ zVecDataDestroy( this ); return zVecDataInitAddrList( this ); }
 inline zVecData *zVecData::assignArray(const zVecArray *array){ zVecDataDestroy( this ); return zVecDataAssignArray( this, array ); }
 inline zVecData *zVecData::assignList(const zVecList *list){ zVecDataDestroy( this ); return zVecDataAssignList( this, list ); }
+inline zVecData *zVecData::assignAddrList(const zVecAddrList *list){ zVecDataDestroy( this ); return zVecDataAssignAddrList( this, list ); }
 inline zVecData *zVecData::assignData(const zVecData *src){ zVecDataDestroy( this ); return zVecDataAssignData( this, src ); }
 inline void zVecData::destroy(){ zVecDataDestroy( this ); }
 inline int zVecData::size(){ return zVecDataSize( this ); }

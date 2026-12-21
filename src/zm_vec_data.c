@@ -88,21 +88,25 @@ static const zVecDataMethod _zm_vec_data_method_array_ref = {
   _zVecDataArrayFetch,
 };
 
-/* list (common to owned lists, owned lists of addresses and referred lists) */
+/* list and list of addresses, which share the same structure */
 
-static int _zVecDataListSize(zVecData *data){ return zListSize(data->data.list_ref); }
+#define __ZM_VEC_DATA_DEF_LIST_METHOD(Name,member,cell) \
+static int _zVecData##Name##Size(zVecData *data){ return zListSize(data->data.member); } \
+static bool _zVecData##Name##IsEmpty(zVecData *data){ return zListIsEmpty(data->data.member); } \
+static void _zVecData##Name##Rewind(zVecData *data){ data->pointer.cell = zListTail(data->data.member); } \
+static zVec _zVecData##Name##Peek(zVecData *data){ \
+  return data->pointer.cell == zListRoot(data->data.member) ? NULL : data->pointer.cell->data; \
+} \
+static zVec _zVecData##Name##Fetch(zVecData *data){ \
+  zVec v; \
+  if( ( v = _zVecData##Name##Peek( data ) ) ) data->pointer.cell = zListCellNext(data->pointer.cell); \
+  return v; \
+}
+
+__ZM_VEC_DATA_DEF_LIST_METHOD( List, list_ref, cp )
+__ZM_VEC_DATA_DEF_LIST_METHOD( AddrList, addrlist_ref, acp )
+
 static int _zVecDataListCapacity(zVecData *data){ return INT_MAX; }
-static bool _zVecDataListIsEmpty(zVecData *data){ return zListIsEmpty(data->data.list_ref); }
-static void _zVecDataListRewind(zVecData *data){ data->pointer.cp = zListTail(data->data.list_ref); }
-static zVec _zVecDataListPeek(zVecData *data){
-  return data->pointer.cp == zListRoot(data->data.list_ref) ? NULL : data->pointer.cp->data;
-}
-static zVec _zVecDataListFetch(zVecData *data){
-  zVec v;
-
-  if( ( v = _zVecDataListPeek( data ) ) ) data->pointer.cp = zListCellNext(data->pointer.cp);
-  return v;
-}
 
 /* owned list, which owns vectors */
 
@@ -126,28 +130,6 @@ static const zVecDataMethod _zm_vec_data_method_list = {
   _zVecDataListFetch,
 };
 
-/* owned list of addresses, which refers to vectors */
-
-static void _zVecDataAddrListDestroy(zVecData *data){
-  zVecAddrListDestroy( data->data.list );
-  zFree( data->data.list );
-  zVecDataInit( data );
-}
-static bool _zVecDataAddrListAdd(zVecData *data, const zVec v){
-  return zVecAddrListInsertHead( data->data.list, v ) ? true : false;
-}
-
-static const zVecDataMethod _zm_vec_data_method_addrlist = {
-  _zVecDataAddrListDestroy,
-  _zVecDataListSize,
-  _zVecDataListCapacity,
-  _zVecDataListIsEmpty,
-  _zVecDataAddrListAdd,
-  _zVecDataListRewind,
-  _zVecDataListPeek,
-  _zVecDataListFetch,
-};
-
 /* referred list */
 
 static const zVecDataMethod _zm_vec_data_method_list_ref = {
@@ -159,6 +141,41 @@ static const zVecDataMethod _zm_vec_data_method_list_ref = {
   _zVecDataListRewind,
   _zVecDataListPeek,
   _zVecDataListFetch,
+};
+
+/* owned list of addresses, which refers to vectors */
+
+static void _zVecDataAddrListDestroy(zVecData *data){
+  zVecAddrListDestroy( data->data.addrlist );
+  zFree( data->data.addrlist );
+  zVecDataInit( data );
+}
+static bool _zVecDataAddrListAdd(zVecData *data, const zVec v){
+  return zVecAddrListInsertHead( data->data.addrlist, v ) ? true : false;
+}
+
+static const zVecDataMethod _zm_vec_data_method_addrlist = {
+  _zVecDataAddrListDestroy,
+  _zVecDataAddrListSize,
+  _zVecDataListCapacity,
+  _zVecDataAddrListIsEmpty,
+  _zVecDataAddrListAdd,
+  _zVecDataAddrListRewind,
+  _zVecDataAddrListPeek,
+  _zVecDataAddrListFetch,
+};
+
+/* referred list of addresses */
+
+static const zVecDataMethod _zm_vec_data_method_addrlist_ref = {
+  _zVecDataRefDestroy,
+  _zVecDataAddrListSize,
+  _zVecDataListCapacity,
+  _zVecDataAddrListIsEmpty,
+  _zVecDataDummyAdd,
+  _zVecDataAddrListRewind,
+  _zVecDataAddrListPeek,
+  _zVecDataAddrListFetch,
 };
 
 /* initialize a set of vectors as an empty set. */
@@ -192,7 +209,7 @@ zVecData *zVecDataInitArray(zVecData *data, int dim, int capacity)
 }
 
 /* create a set of vectors as a list. */
-static zVecData *_zVecDataInitList(zVecData *data, const zVecDataMethod *method)
+zVecData *zVecDataInitList(zVecData *data)
 {
   zVecDataInit( data );
   if( !( data->data.list = zAlloc( zVecList, 1 ) ) ){
@@ -201,21 +218,24 @@ static zVecData *_zVecDataInitList(zVecData *data, const zVecDataMethod *method)
     return NULL;
   }
   zListInit( data->data.list );
-  data->method = method;
+  data->method = &_zm_vec_data_method_list;
   zVecDataRewind( data );
   return data;
-}
-
-/* create a set of vectors as a list. */
-zVecData *zVecDataInitList(zVecData *data)
-{
-  return _zVecDataInitList( data, &_zm_vec_data_method_list );
 }
 
 /* create a set of vectors as a list of addresses. */
 zVecData *zVecDataInitAddrList(zVecData *data)
 {
-  return _zVecDataInitList( data, &_zm_vec_data_method_addrlist );
+  zVecDataInit( data );
+  if( !( data->data.addrlist = zAlloc( zVecAddrList, 1 ) ) ){
+    ZALLOCERROR();
+    zVecDataInit( data );
+    return NULL;
+  }
+  zListInit( data->data.addrlist );
+  data->method = &_zm_vec_data_method_addrlist;
+  zVecDataRewind( data );
+  return data;
 }
 
 /* make a set of vectors refer to an array. */
@@ -246,6 +266,20 @@ zVecData *zVecDataAssignList(zVecData *data, const zVecList *list)
   return data;
 }
 
+/* make a set of vectors refer to a list of addresses. */
+zVecData *zVecDataAssignAddrList(zVecData *data, const zVecAddrList *list)
+{
+  zVecDataInit( data );
+  if( !list ){
+    ZRUNERROR( ZM_ERR_VEC_DATA_NULL );
+    return NULL;
+  }
+  data->data.addrlist_ref = list;
+  data->method = &_zm_vec_data_method_addrlist_ref;
+  zVecDataRewind( data );
+  return data;
+}
+
 /* make a set of vectors refer to the container of another set. */
 zVecData *zVecDataAssignData(zVecData *data, const zVecData *src)
 {
@@ -253,9 +287,11 @@ zVecData *zVecDataAssignData(zVecData *data, const zVecData *src)
       src->method == &_zm_vec_data_method_array_ref )
     return zVecDataAssignArray( data, src->data.array_ref );
   if( src->method == &_zm_vec_data_method_list ||
-      src->method == &_zm_vec_data_method_addrlist ||
       src->method == &_zm_vec_data_method_list_ref )
     return zVecDataAssignList( data, src->data.list_ref );
+  if( src->method == &_zm_vec_data_method_addrlist ||
+      src->method == &_zm_vec_data_method_addrlist_ref )
+    return zVecDataAssignAddrList( data, src->data.addrlist_ref );
   return zVecDataInit( data ); /* empty set */
 }
 
@@ -275,7 +311,7 @@ bool zVecDataClear(zVecData *data)
     zVecListDestroy( data->data.list );
   else
   if( data->method == &_zm_vec_data_method_addrlist )
-    zVecAddrListDestroy( data->data.list );
+    zVecAddrListDestroy( data->data.addrlist );
   else{
     ZRUNERROR( ZM_ERR_VEC_DATA_REFERRED );
     return false;
@@ -304,6 +340,7 @@ double zVecDataNN(zVecData *data, const zVec v, zVec *nn)
 zVec zVecDataSelectRand(zVecData *data)
 {
   zVecListCell *cp;
+  zVecAddrListCell *acp;
   int i;
 
   if( zVecDataIsEmpty( data ) ){
@@ -313,6 +350,10 @@ zVec zVecDataSelectRand(zVecData *data)
   i = zRandI( 0, zVecDataSize(data)-1 );
   if( data->method == &_zm_vec_data_method_array || data->method == &_zm_vec_data_method_array_ref )
     return *zArrayElemNC(data->data.array_ref,i);
+  if( data->method == &_zm_vec_data_method_addrlist || data->method == &_zm_vec_data_method_addrlist_ref ){
+    zListItem( data->data.addrlist_ref, i, &acp );
+    return acp->data;
+  }
   zListItem( data->data.list_ref, i, &cp );
   return cp->data;
 }

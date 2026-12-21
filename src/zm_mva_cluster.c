@@ -41,7 +41,7 @@ double zVecClusterMaxSilhouette(const zVecCluster *c)
 void zVecClusterFPrint(FILE *fp, const zVecCluster *c)
 {
   int i = 0;
-  zVecListCell *vc;
+  zVecAddrListCell *vc;
 
   fprintf( fp, "%d members\n", zListSize(zVecClusterSampleList(c)) );
   zListForEach( zVecClusterSampleList(c), vc ){
@@ -55,7 +55,10 @@ void zVecClusterFPrint(FILE *fp, const zVecCluster *c)
 /* print data of vectors of a vector cluster to a file. */
 void zVecClusterValueFPrint(FILE *fp, const zVecCluster *c)
 {
-  zVecListFPrint( fp, zVecClusterSampleList(c) );
+  zVecAddrListCell *vc;
+
+  zListForEach( zVecClusterSampleList(c), vc )
+    zVecValueNLFPrint( fp, vc->data );
 }
 
 /* ********************************************************** */
@@ -504,7 +507,7 @@ static void _zVecMultiClusterKMeansValuePrintFile(const zVecMultiCluster *mc, in
 /* compute variance of a vector cluster. */
 static double _zVecMultiClusterVar(const zVecMultiCluster *mc, zVecCluster *c)
 {
-  zVecListCell *pc;
+  zVecAddrListCell *pc;
 
   c->var = 0;
   zListForEach( zVecClusterSampleList(c), pc ){
@@ -519,7 +522,7 @@ static zVec _zVecMultiClusterCore(zVecMultiCluster *mc, zVecCluster *c)
 {
   zVecData data;
 
-  zVecDataAssignList( &data, zVecClusterSampleList(c) );
+  zVecDataAssignAddrList( &data, zVecClusterSampleList(c) );
   return zVecMultiClusterCoreF( mc, &data, c->core );
 }
 
@@ -653,7 +656,7 @@ static bool _zVecMultiClusterKMeansInitPP(zVecMultiCluster *mc, zVecData *points
 static int _zVecMultiClusterKMeansRecluster(zVecMultiCluster *mc)
 {
   zVecClusterListCell *cc1, *cc2, *cc;
-  zVecListCell *pc, *pc_prev;
+  zVecAddrListCell *pc, *pc_prev;
   bool ismoved;
   double d, dmin;
   int i, iter = 0;
@@ -845,7 +848,7 @@ static bool _zVecMultiClusterXMeansInit(zVecMultiCluster *mc, zVecData *points)
 /* find maximum error in a cluster from the mean value. */
 static double _zVecClusterMaxError(const zVecCluster *c, const zVecClusterMethod *method)
 {
-  zVecListCell *vc;
+  zVecAddrListCell *vc;
   double dmax = 0, d;
 
   zListForEach( zVecClusterSampleList(c), vc ){
@@ -878,7 +881,7 @@ static double _zVecClusterXMeansPDF(const zVecClusterMethod *method, const zVecC
 /* check if the subclusters better classify samples than the original based on BIC. */
 static bool _zVecMultiClusterXMeansCheckBIC(const zVecClusterMethod *method, const zVecCluster *c, const zVecCluster *c1, const zVecCluster *c2)
 {
-  zVecListCell *vc;
+  zVecAddrListCell *vc;
   int n;
   double ls = 0, bic1, bic2;
 
@@ -921,7 +924,7 @@ static int _zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecClusterListCell *cc
   if( !zVecMultiClusterInit( &submc, mc->method.core_size ) ||
       !zVecMultiClusterMethodCopy( mc, &submc ) ) return 0;
 
-  zVecDataAssignList( &data, zVecClusterSampleList(&cc->data) );
+  zVecDataAssignAddrList( &data, zVecClusterSampleList(&cc->data) );
   iter = zVecMultiClusterKMeans( &submc, &data, 2 );
   if( _zVecMultiClusterXMeansTest( mc, &cc->data, &submc, testfunc ) ){
     zVecMultiClusterDestroy( &submc );

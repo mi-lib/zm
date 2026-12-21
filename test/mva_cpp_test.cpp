@@ -70,7 +70,7 @@ static int total_size(const zVecMultiCluster &mc)
 static bool check_blobs(const zVecMultiCluster &mc, int n, bool medoid)
 {
   zVecClusterListCell *cc;
-  zVecListCell *vc;
+  zVecAddrListCell *vc;
   zVec mean;
   bool result = mc.size() == 3, found;
 

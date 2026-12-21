@@ -7,17 +7,18 @@ void gen_vec(zVecList *vl, int n, double xc, double yc, double r1, double r2, do
   double s, c, st, ct, xt, yt, d;
 
   zListInit( vl );
+  vc = zVecAlloc( 2 );
   zSinCos( theta, &s, &c );
   for( i=0; i<n; i++ ){
     d = zRandF(0.0,1.0);
     zSinCos( zRandF(-zPI,zPI), &st, &ct );
     xt = r1 * d * ct;
     yt = r2 * d * st;
-    vc = zVecAlloc( 2 );
     zVecSetElem( vc, 0, xc + xt * c - yt * s );
     zVecSetElem( vc, 1, yc + xt * s + yt * c );
-    zVecAddrListInsertHead( vl, vc );
+    zVecListInsertHead( vl, vc );
   }
+  zVecFree( vc );
 }
 
 #define N   1000

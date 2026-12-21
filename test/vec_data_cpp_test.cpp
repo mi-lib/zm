@@ -4,7 +4,7 @@
 
 void assert_vec_data(zVec v[])
 {
-  zVecList list;
+  zVecAddrList list;
   zVec vp;
   int i;
   bool result;
@@ -28,6 +28,7 @@ void assert_vec_data(zVec v[])
     zVec nn;
     result = data.size() == N && !data.add( v[0] ) && data.nn( v[1], &nn ) == 0 && nn == v[1];
     result = result && addr.initAddrList() && addr.add( v[2] ) && ( addr.rewind(), addr.peek() == v[2] );
+    result = result && addr.assignAddrList( &list ) && addr.size() == N && !addr.ownsVectors();
   } /* nothing is freed by data, and the list cells are freed by addr */
   result = result && zListSize(&list) == N;
   zVecAddrListDestroy( &list );

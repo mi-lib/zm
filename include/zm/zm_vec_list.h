@@ -84,23 +84,29 @@ __ZM_EXPORT void zVecListFPrint(FILE *fp, const zVecList *list);
 #define zVecListPrint(l) zVecListFPrint( stdout, l )
 
 /*! \struct zVecAddrList
- * \brief vector address list class.
+ * \brief list of pointers to vectors.
+ *
+ * zVecAddrList is a list of pointers to vectors, which does not own the vectors. It is a different
+ * type from zVecList, which owns vectors.
  */
+ZEDA_DEF_LIST_CLASS( zVecAddrList, zVecAddrListCell, zVec );
 
-typedef zVecList zVecAddrList;
-typedef zVecListCell zVecAddrListCell;
-
-/*! \brief insert a pointer to a vector to a list at the head.
+/*! \brief insert a pointer to a vector to a list of pointers to vectors.
+ *
+ * zVecAddrListInsertHead() and zVecAddrListInsertTail() insert a pointer to a vector \a v to the
+ * head and the tail of a list of pointers to vectors \a list, respectively. \a v itself is not copied.
+ * \return
+ * zVecAddrListInsertHead() and zVecAddrListInsertTail() return a pointer to the inserted cell, or the
+ * null pointer if they fail to allocate memory.
  */
-__ZM_EXPORT zVecListCell *zVecAddrListInsertHead(zVecAddrList *list, zVec v);
+__ZM_EXPORT zVecAddrListCell *zVecAddrListInsertHead(zVecAddrList *list, zVec v);
+__ZM_EXPORT zVecAddrListCell *zVecAddrListInsertTail(zVecAddrList *list, zVec v);
 
-/*! \brief insert a pointer to a vector to a list at the tail.
+/*! \brief destroy a list of pointers to vectors.
+ *
+ * zVecAddrListDestroy() destroys a list of pointers to vectors \a list. The vectors are not freed.
  */
-__ZM_EXPORT zVecListCell *zVecAddrListInsertTail(zVecAddrList *list, zVec v);
-
-/*! \brief destroy a vector list.
- */
-__ZM_EXPORT void zVecAddrListDestroy(zVecList *list);
+__ZM_EXPORT void zVecAddrListDestroy(zVecAddrList *list);
 
 __END_DECLS
 
