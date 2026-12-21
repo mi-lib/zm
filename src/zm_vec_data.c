@@ -4,7 +4,7 @@
  * zm_vec_data - abstract class of a set of vectors.
  */
 
-#include <zm/zm_vec.h>
+#include <zm/zm_vec_data.h>
 
 /* empty set */
 
@@ -298,6 +298,23 @@ double zVecDataNN(zVecData *data, const zVec v, zVec *nn)
       *nn = vp;
     }
   return *nn ? sqrt( dmin2 ) : HUGE_VAL;
+}
+
+/* select a vector of a set of vectors randomly. */
+zVec zVecDataSelectRand(zVecData *data)
+{
+  zVecListCell *cp;
+  int i;
+
+  if( zVecDataIsEmpty( data ) ){
+    ZRUNERROR( ZM_ERR_VEC_DATA_EMPTY );
+    return NULL;
+  }
+  i = zRandI( 0, zVecDataSize(data)-1 );
+  if( data->method == &_zm_vec_data_method_array || data->method == &_zm_vec_data_method_array_ref )
+    return *zArrayElemNC(data->data.array_ref,i);
+  zListItem( data->data.list_ref, i, &cp );
+  return cp->data;
 }
 
 /* print a set of vectors. */

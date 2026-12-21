@@ -46,16 +46,34 @@ static void _zGNGDeleteEdge(zGNG *gng, zGNGEdge *edge)
   if( zGraphNodeDegree( unit2 ) == 0 ) zGraphDeleteNode( &gng->graph, unit2 );
 }
 
+/* default sampler, which randomly selects a vector of a set of vectors given as zVecData. */
 static zVec _zGNGDefaultSampler(zVec v, void *util)
 {
-  zVecCopy( zVecListSelectRand( (zVecList*)util ), v );
-  return v;
+  zVec sample;
+
+  return ( sample = zVecDataSelectRand( (zVecData *)util ) ) ? zVecCopy( sample, v ) : NULL;
 }
 
-/* initialize Growing Neural Gas. */
-zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
+/* check if a set of vectors has two different vectors. */
+static bool _zGNGDataHasTwoSamples(zVecData *data)
+{
+  zVecData view;
+  zVec v1, v;
+
+  zVecDataAssignData( &view, data ); /* not to move the cursor of data */
+  zVecDataRewind( &view );
+  if( ( v1 = zVecDataFetch( &view ) ) )
+    while( ( v = zVecDataFetch( &view ) ) )
+      if( !zVecEqual( v, v1, zTOL ) ) return true;
+  return false;
+}
+
+/* initialize Growing Neural Gas with the reason of a failure. */
+zGNGInitResult _zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
 {
   zGNGUnit *unit1, *unit2;
+  zGNGInitResult ret = ZM_GNG_INIT_ALLOC_ERROR;
+  int i;
 
   zGraphInit( &gng->graph, false, _zGNGUnitDestroy, NULL );
   zGNGSetBatchTrialSize( gng, ZM_GNG_DEFAULT_BATCH_TRIAL_SIZE );
@@ -67,21 +85,37 @@ zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
   zGNGSetSampler( gng, f ? f : _zGNGDefaultSampler );
   if( !( gng->_v = zVecAlloc( dim ) ) ){
     ZALLOCERROR();
-    goto ZGNG_INIT_ERROR;
+    goto ZM_GNG_INIT_FAIL;
   }
   /* first two units */
-  gng->sampler( gng->_v, util );
-  if( !( unit1 = _zGNGAddUnit( gng, gng->_v ) ) ) goto ZGNG_INIT_ERROR;
-  do{
-    gng->sampler( gng->_v, util );
-  } while( zVecEqual( gng->_v, unit1->data.v, zTOL ) );
-  if( !( unit2 = _zGNGAddUnit( gng, gng->_v ) ) ) goto ZGNG_INIT_ERROR;
-  if( !_zGNGConnect( gng, unit1, unit2 ) ) goto ZGNG_INIT_ERROR;
-  return gng;
+  if( !f && !_zGNGDataHasTwoSamples( (zVecData *)util ) ) goto ZM_GNG_INIT_SAMPLE_FAIL;
+  if( !gng->sampler( gng->_v, util ) ) goto ZM_GNG_INIT_SAMPLE_FAIL;
+  if( !( unit1 = _zGNGAddUnit( gng, gng->_v ) ) ) goto ZM_GNG_INIT_FAIL;
+  /* A sampler is regarded as failing if it does not generate a different sample in ZM_GNG_INIT_MAX_TRIAL
+     trials. If a different sample is generated with the probability of 1/2 or more at each trial, the
+     probability of wrong judgement is 2^-20 < 1e-6. The default sampler does not need this limit, since
+     the set of vectors is checked to have two different vectors in advance. */
+  for( i=0; ; i++ ){
+    if( f && i >= ZM_GNG_INIT_MAX_TRIAL ) goto ZM_GNG_INIT_SAMPLE_FAIL;
+    if( !gng->sampler( gng->_v, util ) ) goto ZM_GNG_INIT_SAMPLE_FAIL;
+    if( !zVecEqual( gng->_v, unit1->data.v, zTOL ) ) break;
+  }
+  if( !( unit2 = _zGNGAddUnit( gng, gng->_v ) ) ) goto ZM_GNG_INIT_FAIL;
+  if( !_zGNGConnect( gng, unit1, unit2 ) ) goto ZM_GNG_INIT_FAIL;
+  return ZM_GNG_INIT_SUCCESS;
 
- ZGNG_INIT_ERROR:
+ ZM_GNG_INIT_SAMPLE_FAIL:
+  ZRUNERROR( ZM_ERR_GNG_SAMPLE );
+  ret = ZM_GNG_INIT_SAMPLE_ERROR;
+ ZM_GNG_INIT_FAIL:
   zGNGDestroy( gng );
-  return NULL;
+  return ret;
+}
+
+/* initialize Growing Neural Gas. */
+zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util)
+{
+  return _zGNGInit( gng, dim, f, util ) == ZM_GNG_INIT_SUCCESS ? gng : NULL;
 }
 
 /* destroy Growing Neural Gas. */
@@ -175,7 +209,8 @@ static bool _zGNGAdapt(zGNG *gng, void *util)
   zGraphHalf *half;
   bool u2_is_neighbor = false;
 
-  _zGNGFindProximity2( gng, gng->sampler( gng->_v, util ), &u1, &u2 );
+  if( !gng->sampler( gng->_v, util ) ) return false;
+  _zGNGFindProximity2( gng, gng->_v, &u1, &u2 );
   u1->data.error += zVecSqrDist( u1->data.v, gng->_v );
   zVecInterDivDRC( u1->data.v, gng->_v, gng->extention_coeff_closest );
   zGraphNodeForEachOut( u1, half )

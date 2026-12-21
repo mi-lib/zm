@@ -1,12 +1,12 @@
 #include <zm/zm_graph_gng.h>
 
-void gen_vec(zVecList *vl, int np, int nc, double xmin, double ymin, double xmax, double ymax, double rmax)
+void gen_vec(zVecData *points, int np, int nc, double xmin, double ymin, double xmax, double ymax, double rmax)
 {
   int i, j;
   zVec vc;
   double xc, yc, r, s, c;
 
-  zListInit( vl );
+  zVecDataInitArray( points, 2, np*nc );
   vc = zVecAlloc( 2 );
   for( i=0; i<nc; i++ ){
     xc = zRandF(xmin,xmax);
@@ -15,20 +15,18 @@ void gen_vec(zVecList *vl, int np, int nc, double xmin, double ymin, double xmax
       r = zRandF(0,rmax);
       zSinCos( zRandF(-zPI,zPI), &s, &c );
       zVecSetElemList( vc, xc + r * c, yc + r * s );
-      zVecListInsertHead( vl, vc );
+      zVecDataAdd( points, vc );
     }
   }
   zVecFree( vc );
 }
 
-void vec_output(zVecList *points)
+void vec_output(zVecData *points)
 {
   FILE *fp;
-  zVecListCell *vp;
 
   fp = fopen( "src", "w" );
-  zListForEach( points, vp )
-    zVecValueNLFPrint( fp, vp->data );
+  zVecDataFPrint( fp, points );
   fclose( fp );
 }
 
@@ -39,7 +37,7 @@ void vec_output(zVecList *points)
 int main(int argc, char *argv[])
 {
   zGNG gng;
-  zVecList points;
+  zVecData points;
   int np, nc, i;
   FILE *fp1, *fp2;
   char filename[BUFSIZ];
@@ -54,7 +52,7 @@ int main(int argc, char *argv[])
   zGNGSetBatchTrialSize( &gng, 10 );
 
   fp2 = fopen( "n", "w" );
-  for( i=0; i<zListSize(&points); i++ ){
+  for( i=0; i<zVecDataSize(&points); i++ ){
     zGNGUpdate( &gng, &points );
     if( i % 10 == 0 ){
       sprintf( filename, "%04d", i );
@@ -67,6 +65,6 @@ int main(int argc, char *argv[])
   fclose( fp2 );
 
   zGNGDestroy( &gng );
-  zVecListDestroy( &points );
+  zVecDataDestroy( &points );
   return 0;
 }

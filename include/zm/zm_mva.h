@@ -10,6 +10,7 @@
 #define __ZM_MVA_H__
 
 #include <zm/zm_data.h>
+#include <zm/zm_vec_data.h>
 #include <zm/zm_mat_eig.h>
 
 __BEGIN_DECLS

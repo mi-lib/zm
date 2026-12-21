@@ -9,7 +9,7 @@
 #ifndef __ZM_GRAPH_GNG_H__
 #define __ZM_GRAPH_GNG_H__
 
-#include <zm/zm_vec.h>
+#include <zm/zm_vec_data.h>
 
 __BEGIN_DECLS
 
@@ -100,7 +100,32 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zGNG ){
 #define zGNGSetErrorReductionRatio2(gng,r)   ( (gng)->error_reduction_ratio2 = (r) )
 #define zGNGSetSampler(gng,s)                ( (gng)->sampler = (s) )
 
-/*! \brief initialize Growing Neural Gas. */
+/*! \brief initialize Growing Neural Gas.
+ *
+ * zGNGInit() initializes a Growing Neural Gas \a gng of \a dim-dimensional vectors, and creates the
+ * first two units at different samples. \a f is the sampler, which puts a sample into the given vector
+ * with a utility pointer \a util and returns it, or returns the null pointer if it fails. The same
+ * \a util has to be given to zGNGUpdate(). If \a f is the null pointer, the default sampler is used,
+ * which randomly selects a vector of a set of vectors given as a pointer to zVecData by \a util (see
+ * zVecDataSelectRand()). It is an error if the set does not have two different vectors. A sampler
+ * given by \a f is regarded as failing if it does not generate a sample different from the first one
+ * in ZM_GNG_INIT_MAX_TRIAL trials.
+ *
+ * _zGNGInit() is the same with zGNGInit() except that it returns the reason of a failure, which is
+ * used by the C++ constructor.
+ * \return
+ * zGNGInit() returns a pointer \a gng if it succeeds. If it fails to allocate memory or the sampler
+ * fails, it returns the null pointer.
+ * _zGNGInit() returns ZM_GNG_INIT_SUCCESS if it succeeds, ZM_GNG_INIT_ALLOC_ERROR if it fails to
+ * allocate memory, or ZM_GNG_INIT_SAMPLE_ERROR if the sampler fails.
+ */
+#define ZM_GNG_INIT_MAX_TRIAL 20
+typedef enum{
+  ZM_GNG_INIT_SUCCESS = 0,
+  ZM_GNG_INIT_ALLOC_ERROR,
+  ZM_GNG_INIT_SAMPLE_ERROR
+} zGNGInitResult;
+__ZM_EXPORT zGNGInitResult _zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util);
 __ZM_EXPORT zGNG *zGNGInit(zGNG *gng, int dim, zVec (* f)(zVec,void*), void *util);
 
 /*! \brief destroy Growing Neural Gas.
@@ -118,7 +143,8 @@ __ZM_EXPORT void zGNGDestroy(zGNG *gng);
  * utility pointer \a util as many times as the batch trial size, and then inserts a new unit.
  * Errors of all units are decreased at every sample.
  * \return
- * zGNGUpdate() returns false if it fails to allocate memory. Otherwise, true is returned.
+ * zGNGUpdate() returns false if it fails to allocate memory or the sampler fails. Otherwise, true is
+ * returned.
  */
 __ZM_EXPORT bool zGNGUpdate(zGNG *gng, void *util);
 
@@ -138,7 +164,11 @@ inline zGNG::zGNG() : batch_trial_size{ZM_GNG_DEFAULT_BATCH_TRIAL_SIZE}, lifetim
   sampler{NULL}, _v{NULL} {}
 inline zGNG::zGNG(int dim, zVec (* f)(zVec,void*), void *util) : zGNG(){
   if( dim < 1 ) throw std::invalid_argument( "zGNG: invalid dimension" );
-  if( !zGNGInit( this, dim, f, util ) ) throw std::bad_alloc();
+  switch( _zGNGInit( this, dim, f, util ) ){
+  case ZM_GNG_INIT_ALLOC_ERROR:  throw std::bad_alloc();
+  case ZM_GNG_INIT_SAMPLE_ERROR: throw zm::sampling_error( "zGNG: " ZM_ERR_GNG_SAMPLE );
+  default: ;
+  }
 }
 inline zGNG::~zGNG(){ zGNGDestroy( this ); }
 inline zGNG *zGNG::init(int dim, zVec (* f)(zVec,void*), void *util){

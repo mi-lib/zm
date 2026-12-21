@@ -19,8 +19,9 @@ namespace zm {
  *
  * zm::size_mismatch is thrown if the sizes of vectors or matrices given to an operation do not match.
  * zm::zero_division is thrown if a vector or a matrix is divided by zero.
- * They are derived from std::invalid_argument and std::domain_error, respectively, and the member
- * function what() returns a message.
+ * zm::sampling_error is thrown if a sampler fails to generate samples required by a method.
+ * They are derived from std::invalid_argument, std::domain_error and std::runtime_error, respectively,
+ * and the member function what() returns a message.
  */
 class size_mismatch : public std::invalid_argument {
  public:
@@ -30,6 +31,11 @@ class size_mismatch : public std::invalid_argument {
 class zero_division : public std::domain_error {
  public:
   using std::domain_error::domain_error;
+};
+
+class sampling_error : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
 };
 
 } /* namespace zm */

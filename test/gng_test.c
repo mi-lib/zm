@@ -26,19 +26,22 @@ bool check_structure(zGNG *gng)
   return true;
 }
 
+/* a sampler that always generates the same vector */
+zVec same_sampler(zVec v, void *util){ return zVecCopy( (zVec)util, v ); }
+
 void assert_gng(void)
 {
   zGNG gng;
-  zVecList points;
+  zVecData points, empty;
   zVec v;
   int i;
   bool result_update = true, result_structure = true;
 
-  zListInit( &points );
+  zVecDataInitArray( &points, 2, 500 );
   v = zVecAlloc( 2 );
   for( i=0; i<500; i++ ){
     zVecSetElemList( v, zRandF(-1,1), zRandF(-1,1) );
-    if( zVecSqrNorm( v ) > 0.25 ) zVecListInsertHead( &points, v ); /* a square with a hole */
+    if( zVecSqrNorm( v ) > 0.25 ) zVecDataAdd( &points, v ); /* a square with a hole */
   }
   zVecFree( v );
   zGNGInit( &gng, 2, NULL, &points );
@@ -52,7 +55,23 @@ void assert_gng(void)
   zGNGDestroy( &gng );
   zAssert( zGNGDestroy, zGNGUnitNum( &gng ) == 0 && zGNGEdgeNum( &gng ) == 0 && !gng._v );
   zGNGDestroy( &gng );
-  zVecListDestroy( &points );
+  zVecDataDestroy( &points );
+  /* empty set of samples and a set of the same vectors */
+  zVecDataInitList( &empty );
+  zEchoOff();
+  result_update = !zGNGInit( &gng, 2, NULL, &empty ) && !gng._v;
+  v = zVecCreateList( 2, 1.0, 2.0 );
+  for( i=0; i<3; i++ ) zVecDataAdd( &empty, v );
+  result_update = result_update && _zGNGInit( &gng, 2, NULL, &empty ) == ZM_GNG_INIT_SAMPLE_ERROR && !gng._v;
+  result_update = result_update && _zGNGInit( &gng, 2, same_sampler, v ) == ZM_GNG_INIT_SAMPLE_ERROR && !gng._v;
+  zEchoOn();
+  zVecSetElemList( v, 1.0, 2.5 );
+  zVecDataAdd( &empty, v );
+  result_update = result_update && zGNGInit( &gng, 2, NULL, &empty ) && zGNGUnitNum( &gng ) == 2;
+  zGNGDestroy( &gng );
+  zAssert( zGNGInit (insufficient samples), result_update );
+  zVecDataDestroy( &empty );
+  zVecFree( v );
 }
 
 int main(int argc, char *argv[])

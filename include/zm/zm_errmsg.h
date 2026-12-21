@@ -169,6 +169,7 @@
 #define ZM_ERR_TENSOR_WRITE                "failed to write a tensor"
 #define ZM_ERR_TENSOR_RING_INVALID_LEN     "invalid length %d of a ring buffer"
 #define ZM_ERR_TENSOR_RING_UNALLOCATED     "ring buffer is not allocated"
+#define ZM_ERR_GNG_SAMPLE                  "sampler failed or did not generate two different samples"
 
 #define ZM_ERR_FATAL                       "fatal error! - please report to the author"
 

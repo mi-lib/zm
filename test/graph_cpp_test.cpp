@@ -74,15 +74,15 @@ void assert_rrt()
 
 void assert_gng()
 {
-  zVecList points;
+  zVecData points;
   zVec v;
   bool result = true, result_dim = false;
 
-  zListInit( &points );
+  points.initArray( 2, 200 );
   v = zVecAlloc( 2 );
   for(int i=0; i<200; i++ ){
     zVecSetElemList( v, zRandF(0,1), zRandF(0,1) );
-    zVecListInsertHead( &points, v );
+    points.add( v );
   }
   zGNG gng{ 2, NULL, &points };
   gng.setBatchTrialSize( 10 );
@@ -97,7 +97,14 @@ void assert_gng()
   zAssert( C++::zGNG (destroy + init), result );
   try{ zGNG g{ 0, NULL, &points }; } catch( std::invalid_argument & ){ result_dim = true; }
   zAssert( C++::zGNG (invalid), result_dim );
-  zVecListDestroy( &points );
+  result = false;
+  points.clear();
+  points.add( v );
+  points.add( v );
+  zEchoOff();
+  try{ zGNG g{ 2, NULL, &points }; } catch( zm::sampling_error & ){ result = true; }
+  zEchoOn();
+  zAssert( C++::zGNG (sampling error), result );
   zVecFree( v );
 }
 

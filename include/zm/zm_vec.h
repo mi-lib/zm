@@ -977,6 +977,5 @@ inline std::ostream &operator<<(std::ostream &stream, const zVecStruct *v){
 #include <zm/zm_vec_list.h>  /* vector list */
 #include <zm/zm_vec_tree.h>  /* vector tree */
 #include <zm/zm_vec_ring.h>  /* vector ring */
-#include <zm/zm_vec_data.h>  /* abstract set of vectors */
 
 #endif /* __ZM_VEC_H__ */

@@ -7,7 +7,7 @@
 #ifndef __ZM_VEC_DATA_H__
 #define __ZM_VEC_DATA_H__
 
-/* NOTE: never include this header file in user programs. */
+#include <zm/zm_vec.h>
 
 ZDECL_STRUCT( zVecData );
 
@@ -92,6 +92,7 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   zVec peek();
   zVec fetch();
   double nn(const zVec v, zVec *nn);
+  zVec selectRand();
   zVecTree *toTree(zVecTree *tree);
   zVecData *addTree(const zVecTree *tree);
   void fprint(FILE *fp);
@@ -179,6 +180,17 @@ __ZM_EXPORT bool zVecDataClear(zVecData *data);
  */
 __ZM_EXPORT double zVecDataNN(zVecData *data, const zVec v, zVec *nn);
 
+/*! \brief select a vector of a set of vectors randomly.
+ *
+ * zVecDataSelectRand() selects a vector of a set of vectors \a data randomly with the uniform
+ * probability. The cursor of \a data is not moved. It takes a constant time if \a data is an array,
+ * and a time proportional to the number of vectors if \a data is a list.
+ * \return
+ * zVecDataSelectRand() returns a pointer to the selected vector, or the null pointer if \a data is
+ * empty.
+ */
+__ZM_EXPORT zVec zVecDataSelectRand(zVecData *data);
+
 /*! \brief print a set of vectors.
  *
  * zVecDataFPrint() prints values of vectors in a set \a data to a file \a fp, one vector in a line.
@@ -234,6 +246,7 @@ inline void zVecData::rewind(){ zVecDataRewind( this ); }
 inline zVec zVecData::peek(){ return zVecDataPeek( this ); }
 inline zVec zVecData::fetch(){ return zVecDataFetch( this ); }
 inline double zVecData::nn(const zVec v, zVec *nn){ return zVecDataNN( this, v, nn ); }
+inline zVec zVecData::selectRand(){ return zVecDataSelectRand( this ); }
 inline zVecTree *zVecData::toTree(zVecTree *tree){ zVecTreeDestroy( tree ); return zVecDataToTree( this, tree ); }
 inline zVecData *zVecData::addTree(const zVecTree *tree){ return zVecTreeToData( tree, this ); }
 inline void zVecData::fprint(FILE *fp){ zVecDataFPrint( fp, this ); }

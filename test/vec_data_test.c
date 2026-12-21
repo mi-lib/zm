@@ -1,4 +1,4 @@
-#include <zm/zm_vec.h>
+#include <zm/zm_vec_data.h>
 
 #define N 5
 
@@ -173,6 +173,42 @@ void assert_vec_data_clear(zVec v[])
   zAssert( zVecDataAssignData, result );
 }
 
+void assert_vec_data_select_rand(zVec v[])
+{
+  zVecData data;
+  zVec p;
+  int i, j, k, count[N];
+  bool result = true;
+
+  for( k=0; k<2; k++ ){
+    if( k == 0 ) zVecDataInitArray( &data, 3, N ); else zVecDataInitList( &data );
+    for( i=0; i<N; i++ ) zVecDataAdd( &data, v[i] );
+    for( i=0; i<N; i++ ) count[i] = 0;
+    zVecDataRewind( &data );
+    zVecDataFetch( &data );
+    p = zVecDataPeek( &data );
+    for( j=0; j<100*N; j++ ){
+      zVecDataRewind( &data );
+      if( !( p = zVecDataSelectRand( &data ) ) ){ result = false; break; }
+      for( i=0; i<N; i++ ) if( zVecMatch( p, v[i] ) ){ count[i]++; break; }
+      if( i == N ) result = false;
+    }
+    for( i=0; i<N; i++ ) if( count[i] == 0 ) result = false; /* every vector is selected */
+    zVecDataRewind( &data );
+    zVecDataFetch( &data );
+    p = zVecDataPeek( &data );
+    zVecDataSelectRand( &data );
+    if( zVecDataPeek( &data ) != p ) result = false; /* the cursor is kept */
+    zVecDataDestroy( &data );
+  }
+  zVecDataInitList( &data );
+  zEchoOff();
+  if( zVecDataSelectRand( &data ) ) result = false;
+  zEchoOn();
+  zVecDataDestroy( &data );
+  zAssert( zVecDataSelectRand, result );
+}
+
 void assert_vec_data_tree(void)
 {
   zVecData data, data2, empty;
@@ -249,6 +285,7 @@ int main(void)
   assert_vec_data_ref( v );
   assert_vec_data_empty( v );
   assert_vec_data_clear( v );
+  assert_vec_data_select_rand( v );
   assert_vec_data_tree();
   for( i=0; i<N; i++ ) zVecFree( v[i] );
   return 0;
