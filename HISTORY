@@ -1,3 +1,6 @@
+2026.12.21. Added zVecTreeAddData, zVecDataToTree, zVecTreeToData, _zVecTreeToData, zVecData::toTree, zVecData::addTree, and ZM_ERR_VEC_DATA_EMPTY. [zm_vec_data, zm_errmsg]
+2026.12.21. Added vec_data_test and vec_data_cpp_test. [test]
+2026.12.21. Added zVecData, an abstract class of a set of vectors that is an array, a list or a list of addresses of vectors, owned or referred, with zVecDataMethod, zVecDataInit, zVecDataInitArray, zVecDataInitList, zVecDataInitAddrList, zVecDataAssignArray, zVecDataAssignList, zVecDataNN, zVecDataFPrint, the internal _zVecDataInitList and ZM_ERR_VEC_DATA_NULL. [zm_vec_data, zm_vec, zm_errmsg, config.lib]
 2026.12.21. Added assert_ip_query_assign to ip_test and assert_ip to ip_cpp_test, and modified ip_test, zm_seqmod and ip_benchmark_test to use the new arguments of zIPCreateSpline. [test, app, example]
 2026.12.21. Added C++ aliases zm::ip::createLinear, createLagrange, createChebyshev, createSpline, createPCHIP, createAkima, and createModifiedAkima. [zm_ip_lin, zm_ip_lagrange, zm_ip_chebyshev, zm_ip_spline, zm_ip_akima]
 2026.12.21. Added methods queryAssign, typestr, create and queryCreate of zIP for C++. [zm_ip]
