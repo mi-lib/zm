@@ -33,37 +33,46 @@ void zVecRingFree(zVecRing *ring)
   zRingFree( ring );
 }
 
+/* check if all vectors of a ring have the same size with a vector. */
+static bool _zVecRingSizeEqual(const zVecRing *ring, const zVec v)
+{
+  int i;
+
+  for( i=0; i<zRingSize(ring); i++ )
+    if( !zVecSizeEqual( zRingBuf(ring)[i], v ) ){
+      ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+      return false;
+    }
+  return true;
+}
+
 /* fill a ring with the same vector. */
 zVec zVecRingFill(zVecRing *ring, zVec v)
 {
   int i;
 
-  if( !zVecSizeEqual(*zRingHead(ring),v) ){
-    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
-    return NULL;
-  }
+  if( !_zVecRingSizeEqual( ring, v ) ) return NULL;
   for( i=0; i<zRingSize(ring); i++ )
-    zVecCopyNC( v, *zRingElem(ring,i) );
+    zVecCopyNC( v, zRingBuf(ring)[i] );
   return v;
 }
 
 /* concatenate vectors of a ring. */
 zVec zVecRingCat(zVec v, const zVec c, const zVecRing *ring)
 {
-  int i;
+  int i, size;
 
-  if( !zVecSizeEqual(*zRingHead(ring),v) ){
-    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
-    return NULL;
-  }
-  for( i=0; i<zVecSizeNC(c); i++ )
-    zVecCatNCDRC( v, zVecElem(c,i), *zRingElem(ring,i) );
+  if( !_zVecRingSizeEqual( ring, v ) ) return NULL;
+  size = zMin( zVecSizeNC(c), zRingSize(ring) );
+  for( i=0; i<size; i++ )
+    zVecCatNCDRC( v, zVecElemNC(c,i), *zRingElem(ring,i) );
   return v;
 }
 
 /* linear sum of vectors of a ring. */
 zVec zVecRingLinearSum(zVec v, const zVec c, const zVecRing *ring)
 {
+  if( !_zVecRingSizeEqual( ring, v ) ) return NULL;
   zVecZero( v );
   return zVecRingCat( v, c, ring );
 }
