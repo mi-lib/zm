@@ -35,8 +35,55 @@ void assert_fourier()
   zAssert( C++::zFourier (move + alloc + free + invalid), result && g.n == 0 && result_n );
 }
 
+void assert_ip()
+{
+  zSeq seq;
+  zIP ip1, ip2, ip3;
+  zVec v1, v, w;
+  double tp[] = { 0, 1, 1.5, 2.7, 3.2 }, t = 0;
+  bool result;
+  int i;
+
+  zSeqInit( &seq );
+  for( i=0; i<5; i++ ){
+    zSeqEnqueue( &seq, zVecCreateList( 2, sin(tp[i]), cos(tp[i]) ), tp[i] - t );
+    t = tp[i];
+  }
+  v1 = zVecCreateList( 2, 1.0, 0.0 );
+  v = zVecAlloc( 2 ); w = zVecAlloc( 2 );
+  zEchoOff();
+  result = !ip1.typestr() && !ip1.create( seq );
+  zEchoOn();
+  result = result && ip1.queryAssign( "spline" ) == &ip1 && strcmp( ip1.typestr(), "spline" ) == 0 && ip1.create( seq );
+  result = result && zm::ip::createSpline( ip2, seq, NULL, NULL ) && strcmp( ip2.typestr(), "spline" ) == 0;
+  result = result && zVecEqual( ip1.vec( 2.0, v ), ip2.vec( 2.0, w ), zTOL );
+  result = result && zm::ip::createSpline( ip3, seq, v1, NULL ) && zVecEqual( ip3.vel( 0, v ), v1, zTOL ) && zVecIsTol( ip3.acc( t, v ), zTOL );
+  zAssert( C++::zIP (queryAssign + create + zm::ip::createSpline), result );
+  ip1.destroy(); ip2.destroy();
+  result = zm::ip::createLinear( ip1, seq ) && ip2.queryAssign( "linear" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
+  ip1.destroy(); ip2.destroy();
+  result = result && zm::ip::createLagrange( ip1, seq ) && ip2.queryAssign( "lagrange" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
+  ip1.destroy(); ip2.destroy();
+  result = result && zm::ip::createChebyshev( ip1, seq ) && ip2.queryAssign( "chebyshev" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
+  ip1.destroy(); ip2.destroy();
+  result = result && zm::ip::createPCHIP( ip1, seq ) && ip2.queryAssign( "pchip" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
+  ip1.destroy(); ip2.destroy();
+  result = result && zm::ip::createAkima( ip1, seq ) && ip2.queryAssign( "akima" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
+  ip1.destroy(); ip2.destroy();
+  result = result && zm::ip::createModifiedAkima( ip1, seq ) && ip2.queryAssign( "modified_akima" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
+  zAssert( C++::zIP (zm::ip::create*), result );
+  ip1.destroy(); ip3.destroy();
+  result = ip1.queryCreate( seq, "akima" ) == &ip1 && strcmp( ip1.typestr(), "akima" ) == 0;
+  result = result && zm::ip::createAkima( ip3, seq ) && zVecEqual( ip1.vec( 1.2, v ), ip3.vec( 1.2, w ), zTOL );
+  zAssert( C++::zIP (queryCreate), result );
+  zVecFreeAtOnce( 3, v1, v, w );
+  ip1.destroy(); ip2.destroy(); ip3.destroy();
+  zSeqFree( &seq );
+}
+
 int main()
 {
+  assert_ip();
   assert_clothoid();
   assert_fourier();
   return 0;

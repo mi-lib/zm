@@ -29,6 +29,18 @@ __BEGIN_DECLS
 __ZM_EXPORT bool zIPCreateAkima(zIP *ip, const zSeq *seq);
 __ZM_EXPORT bool zIPCreateModifiedAkima(zIP *ip, const zSeq *seq);
 
+/* methods of Akima and modified Akima interpolators */
+__ZM_EXPORT const zIPCom zm_ip_com_akima;          /* "akima" */
+__ZM_EXPORT const zIPCom zm_ip_com_modified_akima; /* "modified_akima" */
+
 __END_DECLS
+
+#ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace ip {
+inline bool createAkima(zIP &ip, const zSeq &seq){ return zIPCreateAkima( &ip, &seq ); }
+inline bool createModifiedAkima(zIP &ip, const zSeq &seq){ return zIPCreateModifiedAkima( &ip, &seq ); }
+} } /* namespace zm::ip */
+#endif /* __cplusplus */
 
 #endif /* __ZM_IP_AKIMA_H__ */

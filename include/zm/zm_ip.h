@@ -68,7 +68,14 @@ __ZM_EXPORT int zIPDataSeg(const zIPData *dat, double t);
 
 __END_DECLS
 
+ZDECL_STRUCT( zIP );
+
+/*! \struct zIPCom
+ * \brief common methods of an interpolator.
+ */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPCom ){
+  const char *typestr; /*!< \brief identifier of the method */
+  bool (*create)(zIP*,const zSeq*);
   zVec (*vec)(const zIPData*,double,zVec);
   zVec (*vel)(const zIPData*,double,zVec);
   zVec (*acc)(const zIPData*,double,zVec);
@@ -76,14 +83,25 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIPCom ){
   zVec (*sec_acc)(const zIPData*,int,zVec);
 };
 
-ZDEF_STRUCT( __ZM_CLASS_EXPORT, zIP ){
+/*! \struct zIP
+ * \brief interpolator.
+ *
+ * In C++, zIP() initializes an interpolator. queryAssign(str), create(seq) and queryCreate(seq, str)
+ * work in the same way with zIPQueryAssign(), zIPCreate() and zIPQueryCreate(), respectively, and
+ * typestr() is the identifier of the assigned method, or the null pointer if no method is assigned.
+ */
+ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zIP ){
   zIPData dat;
-  zIPCom *com;
+  const zIPCom *com;
 #ifdef __cplusplus
   zIP();
   zIP(const zIP &) = delete;
   zIP &operator=(const zIP &) = delete;
   ~zIP();
+  zIP *queryAssign(const char *str);
+  const char *typestr() const;
+  bool create(const zSeq &seq);
+  zIP *queryCreate(const zSeq &seq, const char *str);
   int size() const;
   zIPKnotCell *knot(int i) const;
   double time(int i) const;
@@ -136,18 +154,76 @@ __BEGIN_DECLS
  */
 #define zIPDestroy(ip) zIPDataFree( &(ip)->dat )
 
+/*! \brief initialize an interpolator.
+ *
+ * zIPInit() initializes an interpolator \a ip, where no method is assigned.
+ */
+#define zIPInit(ip) do{ \
+  zIPDataInit( &(ip)->dat ); \
+  (ip)->com = NULL; \
+} while(0)
+
+/*! \brief assign a method to an interpolator and create it.
+ *
+ * zIPQueryAssign() assigns a method of interpolation identified by a string \a str to an interpolator
+ * \a ip. The identifiers of the available methods are listed below.
+ *  "linear", "lagrange", "chebyshev", "spline", "pchip", "akima", "modified_akima"
+ * See zIPCreateLinear(), zIPCreateLagrange(), zIPCreateChebyshev(), zIPCreateSpline(),
+ * zIPCreatePCHIP(), zIPCreateAkima() and zIPCreateModifiedAkima() for the methods.
+ *
+ * zIPCreate() creates an interpolator \a ip of a sequence of points \a seq by the method assigned
+ * by zIPQueryAssign(). "spline" is for the spline interpolator with free edges at both endpoints.
+ * Once a method is assigned, \a ip can be created again after zIPDestroy().
+ *
+ * zIPQueryCreate() assigns a method identified by \a str to \a ip, and creates it of \a seq, namely,
+ * it is equivalent to zIPQueryAssign() followed by zIPCreate().
+ * \return
+ * zIPQueryAssign() returns a pointer \a ip, or the null pointer if \a str is not an identifier of
+ * an available method.
+ * zIPCreate() returns the true value if it succeeds to create the interpolator. If no method is
+ * assigned to \a ip, or it fails to create the interpolator, the false value is returned.
+ * zIPQueryCreate() returns a pointer \a ip if it succeeds, or the null pointer otherwise.
+ * \sa
+ * zIPInit
+ */
+__ZM_EXPORT zIP *zIPQueryAssign(zIP *ip, const char *str);
+__ZM_EXPORT bool zIPCreate(zIP *ip, const zSeq *seq);
+__ZM_EXPORT zIP *zIPQueryCreate(zIP *ip, const zSeq *seq, const char *str);
+
 __END_DECLS
 
-#include <zm/zm_ip_lin.h>       /* linear interpolation */
-#include <zm/zm_ip_lagrange.h>  /* Lagrange's interpolation */
-#include <zm/zm_ip_chebyshev.h> /* Chebyshev's interpolation */
-#include <zm/zm_ip_spline.h>    /* spline interpolation and Piecewise Cubic Hermite Interporating Polynomial */
-#include <zm/zm_ip_akima.h>     /* Akima's interpolation */
+#include <zm/zm_ip_lin.h>       /* "linear": linear interpolation */
+#include <zm/zm_ip_lagrange.h>  /* "lagrange": Lagrange's interpolation */
+#include <zm/zm_ip_chebyshev.h> /* "chebyshev": Chebyshev's interpolation */
+#include <zm/zm_ip_spline.h>    /* "spline": spline interpolation
+                                   "pchip": Piecewise Cubic Hermite Interporating Polynomial */
+#include <zm/zm_ip_akima.h>     /* "akima": Akima's interpolation
+                                   "modified_akima": modified Akima's interpolation */
+
+__BEGIN_DECLS
+
+/* add the handle to the following list when you create a new method. */
+#define ZM_IP_COM_ARRAY \
+  const zIPCom *_zm_ip_com[] = { \
+    &zm_ip_com_linear, &zm_ip_com_lagrange, &zm_ip_com_chebyshev, \
+    &zm_ip_com_spline, &zm_ip_com_pchip, \
+    &zm_ip_com_akima, &zm_ip_com_modified_akima, \
+    NULL, \
+  }
+
+/* find the methods of an interpolator identified by a string. This is for internal use. */
+__ZM_EXPORT const zIPCom *_zIPComFind(const char *str);
+
+__END_DECLS
 
 #ifdef __cplusplus
 /* C++ methods */
-inline zIP::zIP(){ zIPDataInit( &dat ); com = NULL; }
+inline zIP::zIP(){ zIPInit( this ); }
 inline zIP::~zIP(){ zIPDestroy( this ); }
+inline zIP *zIP::queryAssign(const char *str){ return zIPQueryAssign( this, str ); }
+inline const char *zIP::typestr() const { return com ? com->typestr : NULL; }
+inline bool zIP::create(const zSeq &seq){ return zIPCreate( this, &seq ); }
+inline zIP *zIP::queryCreate(const zSeq &seq, const char *str){ return zIPQueryCreate( this, &seq, str ); }
 inline int zIP::size() const{ return zIPSize( this ); }
 inline zIPKnotCell *zIP::knot(int i) const{ return zIPKnot( this, i ); }
 inline double zIP::time(int i) const{ return zIPTime( this, i ); }

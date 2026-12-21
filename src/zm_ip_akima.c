@@ -93,17 +93,8 @@ static zVec _zIPSecAccAkima(const zIPData *dat, int i, zVec v)
   return v;
 }
 
-/* methods */
-static zIPCom _zm_ip_com_akima = {
-  _zIPVecAkima,
-  _zIPVelAkima,
-  _zIPAccAkima,
-  _zIPSecVelAkima,
-  _zIPSecAccAkima,
-};
-
 /* create an Akima/modified-Akima interpolator */
-static bool _zIPCreateAkima(zIP *ip, const zSeq *seq, double (* akima_weight)(zVec,int))
+static bool _zIPCreateAkima(zIP *ip, const zSeq *seq, double (* akima_weight)(zVec,int), const zIPCom *com)
 {
   int i, j, n;
   zVec m;
@@ -133,7 +124,7 @@ static bool _zIPCreateAkima(zIP *ip, const zSeq *seq, double (* akima_weight)(zV
   }
   zVecFree( m );
 
-  ip->com = &_zm_ip_com_akima;
+  ip->com = com;
   return true;
 }
 
@@ -152,11 +143,32 @@ static double _zIPModifiedAkimaWeight(zVec m, int j)
 /* create an Akima interpolator */
 bool zIPCreateAkima(zIP *ip, const zSeq *seq)
 {
-  return _zIPCreateAkima( ip, seq, _zIPAkimaWeight );
+  return _zIPCreateAkima( ip, seq, _zIPAkimaWeight, &zm_ip_com_akima );
 }
 
 /* create a modified Akima interpolator */
 bool zIPCreateModifiedAkima(zIP *ip, const zSeq *seq)
 {
-  return _zIPCreateAkima( ip, seq, _zIPModifiedAkimaWeight );
+  return _zIPCreateAkima( ip, seq, _zIPModifiedAkimaWeight, &zm_ip_com_modified_akima );
 }
+
+/* methods */
+const zIPCom zm_ip_com_akima = {
+  "akima",
+  zIPCreateAkima,
+  _zIPVecAkima,
+  _zIPVelAkima,
+  _zIPAccAkima,
+  _zIPSecVelAkima,
+  _zIPSecAccAkima,
+};
+
+const zIPCom zm_ip_com_modified_akima = {
+  "modified_akima",
+  zIPCreateModifiedAkima,
+  _zIPVecAkima,
+  _zIPVelAkima,
+  _zIPAccAkima,
+  _zIPSecVelAkima,
+  _zIPSecAccAkima,
+};

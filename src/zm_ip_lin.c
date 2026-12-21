@@ -60,15 +60,6 @@ static zVec _zIPAccLinear(const zIPData *dat, double t, zVec v)
   return zIsTol( zIPDataTime(dat,i) - t, tol ) ? _zIPSecAccLinear( dat, i, v ) : zVecZero( v );
 }
 
-/* methods */
-static zIPCom _zm_ip_com_linear = {
-  _zIPVecLinear,
-  _zIPVelLinear,
-  _zIPAccLinear,
-  _zIPSecVelLinear,
-  _zIPSecAccLinear,
-};
-
 /* create linear interpolator */
 bool zIPCreateLinear(zIP *ip, const zSeq *seq)
 {
@@ -79,6 +70,17 @@ bool zIPCreateLinear(zIP *ip, const zSeq *seq)
     zVecSubNC( zIPSecVec(ip,i), zIPSecVec(ip,i-1), *zArrayElem(&ip->dat.va,i-1) );
     zVecDivDRC( *zArrayElem(&ip->dat.va,i-1), zIPDeltaTime(ip,i) );
   }
-  ip->com = &_zm_ip_com_linear;
+  ip->com = &zm_ip_com_linear;
   return true;
 }
+
+/* methods */
+const zIPCom zm_ip_com_linear = {
+  "linear",
+  zIPCreateLinear,
+  _zIPVecLinear,
+  _zIPVelLinear,
+  _zIPAccLinear,
+  _zIPSecVelLinear,
+  _zIPSecAccLinear,
+};

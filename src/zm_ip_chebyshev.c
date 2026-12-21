@@ -98,15 +98,6 @@ static zVec _zIPSecAccChebyshev(const zIPData *dat, int i, zVec v)
   return _zIPAccChebyshev( dat, zIPDataTime(dat,i), v );
 }
 
-/* methods */
-static zIPCom _zm_ip_com_chebyshev = {
-  _zIPVecChebyshev,
-  _zIPVelChebyshev,
-  _zIPAccChebyshev,
-  _zIPSecVelChebyshev,
-  _zIPSecAccChebyshev,
-};
-
 /* create Chebyshev interpolator. */
 bool zIPCreateChebyshev(zIP *ip, const zSeq *seq)
 {
@@ -144,9 +135,20 @@ bool zIPCreateChebyshev(zIP *ip, const zSeq *seq)
   for( i=0; i<zIPSize(ip); i++ )
     zMatGetRowNC( v, i, *zArrayElem(&ip->dat.va,i) );
 
-  ip->com = &_zm_ip_com_chebyshev;
+  ip->com = &zm_ip_com_chebyshev;
  TERMINATE:
   zMatFreeAtOnce( 3, r, p, v );
   if( !ret ) zIPDataFree( &ip->dat );
   return ret;
 }
+
+/* methods */
+const zIPCom zm_ip_com_chebyshev = {
+  "chebyshev",
+  zIPCreateChebyshev,
+  _zIPVecChebyshev,
+  _zIPVelChebyshev,
+  _zIPAccChebyshev,
+  _zIPSecVelChebyshev,
+  _zIPSecAccChebyshev,
+};

@@ -74,3 +74,40 @@ int zIPDataSeg(const zIPData *dat, double t)
   }
   return i;
 }
+
+/* find the methods of an interpolator identified by a string. */
+const zIPCom *_zIPComFind(const char *str)
+{
+  ZM_IP_COM_ARRAY;
+  int k;
+
+  for( k=0; _zm_ip_com[k]; k++ )
+    if( strcmp( _zm_ip_com[k]->typestr, str ) == 0 ) return _zm_ip_com[k];
+  return NULL;
+}
+
+/* assign a method to an interpolator by referring a string. */
+zIP *zIPQueryAssign(zIP *ip, const char *str)
+{
+  if( !( ip->com = _zIPComFind( str ) ) ){
+    ZRUNERROR( ZM_ERR_IP_UNKNOWN_METHOD, str );
+    return NULL;
+  }
+  return ip;
+}
+
+/* create an interpolator by the assigned method. */
+bool zIPCreate(zIP *ip, const zSeq *seq)
+{
+  if( !ip->com ){
+    ZRUNERROR( ZM_ERR_IP_NO_METHOD );
+    return false;
+  }
+  return ip->com->create( ip, seq );
+}
+
+/* assign a method to an interpolator by referring a string and create it. */
+zIP *zIPQueryCreate(zIP *ip, const zSeq *seq, const char *str)
+{
+  return zIPQueryAssign( ip, str ) && zIPCreate( ip, seq ) ? ip : NULL;
+}

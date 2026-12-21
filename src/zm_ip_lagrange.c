@@ -72,15 +72,6 @@ static zVec _zIPSecAccLagrange(const zIPData *dat, int i, zVec v)
   return _zIPAccLagrange( dat, zIPDataTime(dat,i), v );
 }
 
-/* methods */
-static zIPCom _zm_ip_com_lagrange = {
-  _zIPVecLagrange,
-  _zIPVelLagrange,
-  _zIPAccLagrange,
-  _zIPSecVelLagrange,
-  _zIPSecAccLagrange,
-};
-
 /* create a Lagrange interpolator */
 bool zIPCreateLagrange(zIP *ip, const zSeq *seq)
 {
@@ -94,6 +85,17 @@ bool zIPCreateLagrange(zIP *ip, const zSeq *seq)
         a *= zIPTime(ip,i) - zIPTime(ip,j);
      zVecDivNC( zIPSecVec(ip,i), a, *zArrayElem(&ip->dat.va,i) );
   }
-  ip->com = &_zm_ip_com_lagrange;
+  ip->com = &zm_ip_com_lagrange;
   return true;
 }
+
+/* methods */
+const zIPCom zm_ip_com_lagrange = {
+  "lagrange",
+  zIPCreateLagrange,
+  _zIPVecLagrange,
+  _zIPVelLagrange,
+  _zIPAccLagrange,
+  _zIPSecVelLagrange,
+  _zIPSecAccLagrange,
+};

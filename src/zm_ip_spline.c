@@ -138,15 +138,6 @@ static bool _zIPDataSplineCoeff(const zIPData *dat, int i, zVec a, zVec b, zVec 
   return true;
 }
 
-/* methods */
-static zIPCom _zm_ip_com_spline = {
-  _zIPVecSpline,
-  _zIPVelSpline,
-  _zIPAccSpline,
-  _zIPSecVelSpline,
-  _zIPSecAccSpline,
-};
-
 /* set a fixed edge condition */
 static void _zIPFixEdgeSpline(zIP *ip, zVec b, zVec d, int i, int j, const zVec v)
 {
@@ -166,7 +157,7 @@ static void _zIPFreeEdgeSpline(zIP *ip, zVec a, zVec b, zVec d, int i, int iv, i
 }
 
 /* create a spline interpolator */
-bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int etype2, const zVec v2)
+bool zIPCreateSpline(zIP *ip, const zSeq *seq, const zVec v1, const zVec v2)
 {
   int i, j, n;
   zVec a, b, c, d, v;
@@ -174,6 +165,11 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
   bool result = false;
 
   if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 2 ) ) return false;
+  if( ( v1 && !zVecSizeEqual( v1, zIPSecVec(ip,0) ) ) || ( v2 && !zVecSizeEqual( v2, zIPSecVec(ip,0) ) ) ){
+    ZRUNERROR( ZM_ERR_IP_SIZEMISMATCH );
+    zIPDataFree( &ip->dat );
+    return false;
+  }
   n = zIPSize(ip);
   a = zVecAlloc( n );
   b = zVecAlloc( n );
@@ -197,29 +193,23 @@ bool zIPCreateSpline(zIP *ip, const zSeq *seq, int etype1, const zVec v1, int et
        +zIPSecVal(ip,j  ,i)*(r1-r2)
        +zIPSecVal(ip,j+1,i)* r2 );
     }
-    /* setting of the edge type at the beginning point */
-    switch( etype1 ){
-    case ZSPLINE_FIX_EDGE:  _zIPFixEdgeSpline( ip, b, d, 0, i, v1 );    break;
-    case ZSPLINE_FREE_EDGE: _zIPFreeEdgeSpline( ip, b, c, d, 0, 1, i ); break;
-    default:
-      ZRUNERROR( ZM_ERR_IP_INVALID_EDGETYPE );
-      goto TERMINATE;
-    }
-    /* setting of the edge type at the termination point */
-    switch( etype2 ){
-    case ZSPLINE_FIX_EDGE:  _zIPFixEdgeSpline( ip, b, d, n-1, i, v2 );      break;
-    case ZSPLINE_FREE_EDGE: _zIPFreeEdgeSpline( ip, b, a, d, n-1, n-1, i ); break;
-    default:
-      ZRUNERROR( ZM_ERR_IP_INVALID_EDGETYPE );
-      goto TERMINATE;
-    }
+    /* edge condition at the beginning point */
+    if( v1 )
+      _zIPFixEdgeSpline( ip, b, d, 0, i, v1 );
+    else
+      _zIPFreeEdgeSpline( ip, b, c, d, 0, 1, i );
+    /* edge condition at the termination point */
+    if( v2 )
+      _zIPFixEdgeSpline( ip, b, d, n-1, i, v2 );
+    else
+      _zIPFreeEdgeSpline( ip, b, a, d, n-1, n-1, i );
     /* solving tridiagonal equation */
     if( !zLETridiagSolveDST( a, b, c, d, v ) ) goto TERMINATE;
     for( j=0; j<zIPSize(ip); j++ )
       zVecArrayElem(&ip->dat.va,j,i) = zVecElemNC(v,j);
   }
   result = true;
-  ip->com = &_zm_ip_com_spline;
+  ip->com = &zm_ip_com_spline;
 
  TERMINATE:
   zVecFreeAtOnce( 5, a, b, c, d, v );
@@ -266,15 +256,6 @@ static zVec _zIPSecAccPCHIP(const zIPData *dat, int i, zVec v)
   zVecFree( a );
   return v;
 }
-
-/* methods */
-static zIPCom _zm_ip_com_pchip = {
-  _zIPVecSpline,
-  _zIPVelSpline,
-  _zIPAccSpline,
-  _zIPSecVelSpline,
-  _zIPSecAccPCHIP,
-};
 
 /* initialize gradient vectors by three-point cubic interpolation */
 static void _zIPInitPCHIP(zIP *ip)
@@ -342,6 +323,33 @@ bool zIPCreatePCHIP(zIP *ip, const zSeq *seq)
   if( !zIPDataAlloc( &ip->dat, seq ) || !zIPDataCheckSize( &ip->dat, 3 ) ) return false;
   _zIPInitPCHIP( ip );
   _zIPModifyPCHIP( ip );
-  ip->com = &_zm_ip_com_pchip;
+  ip->com = &zm_ip_com_pchip;
   return true;
 }
+
+/* create a spline interpolator with free edges at both endpoints */
+static bool _zIPCreateSplineFreeEdge(zIP *ip, const zSeq *seq)
+{
+  return zIPCreateSpline( ip, seq, NULL, NULL );
+}
+
+/* methods */
+const zIPCom zm_ip_com_spline = {
+  "spline",
+  _zIPCreateSplineFreeEdge,
+  _zIPVecSpline,
+  _zIPVelSpline,
+  _zIPAccSpline,
+  _zIPSecVelSpline,
+  _zIPSecAccSpline,
+};
+
+const zIPCom zm_ip_com_pchip = {
+  "pchip",
+  zIPCreatePCHIP,
+  _zIPVecSpline,
+  _zIPVelSpline,
+  _zIPAccSpline,
+  _zIPSecVelSpline,
+  _zIPSecAccPCHIP,
+};

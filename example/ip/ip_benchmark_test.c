@@ -111,12 +111,12 @@ int main(int argc, char *argv[])
 
   /* cubic spline interpolator */
   v = zVecAlloc( 1 );
-  zIPCreateSpline( &ip, &seq, ZSPLINE_FIX_EDGE, v, ZSPLINE_FIX_EDGE, v );
+  zIPCreateSpline( &ip, &seq, v, v );
   zVecFree( v );
   output( &ip, point_num, tp, DT, "sp1" );
   zIPDestroy( &ip );
 
-  zIPCreateSpline( &ip, &seq, ZSPLINE_FREE_EDGE, NULL, ZSPLINE_FREE_EDGE, NULL );
+  zIPCreateSpline( &ip, &seq, NULL, NULL );
   output( &ip, point_num, tp, DT, "sp2" );
   zIPDestroy( &ip );
 

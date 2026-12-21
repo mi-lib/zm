@@ -107,7 +107,8 @@
 #define ZM_ERR_IP_INVALID_TERM             "invalid term for polynomial curve"
 #define ZM_ERR_IP_SIZEMISMATCH             "size mismatch of sample point vector"
 #define ZM_ERR_IP_TOOSMALLDIM              "dimension %d too small, which has to be at least %d"
-#define ZM_ERR_IP_INVALID_EDGETYPE         "unknown edge type"
+#define ZM_ERR_IP_UNKNOWN_METHOD           "unknown method of interpolation: %s"
+#define ZM_ERR_IP_NO_METHOD                "no method of interpolation assigned"
 #define ZM_ERR_IP_NONPOSITIVE_DT           "not positive time interval %g of the cell %d (counted from 0)"
 #define ZM_ERR_IP_TOOFEWPOINTS             "%d points too few, which have to be at least %d"
 

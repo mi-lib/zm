@@ -22,7 +22,7 @@ void assert_spline_cubicequation(void)
   /* cubic spline interpolator */
   v = zVecAlloc( 1 );
   zVecZero( v );
-  zIPCreateSpline( &ip, &seq, ZSPLINE_FIX_EDGE, v, ZSPLINE_FIX_EDGE, v );
+  zIPCreateSpline( &ip, &seq, v, v );
   a = zVecAlloc( 1 );
   b = zVecAlloc( 1 );
   c = zVecAlloc( 1 );
@@ -221,8 +221,8 @@ static bool ip_create(zIP *ip, zSeq *seq, int method)
   v2 = zVecCreateList( IP_DIM, ip_edge_vel[1][0], ip_edge_vel[1][1] );
   if( v1 && v2 )
     ret = method == IP_SPLINE_FIX ?
-      zIPCreateSpline( ip, seq, ZSPLINE_FIX_EDGE, v1, ZSPLINE_FIX_EDGE, v2 ) :
-      zIPCreateSpline( ip, seq, ZSPLINE_FREE_EDGE, v1, ZSPLINE_FREE_EDGE, v2 );
+      zIPCreateSpline( ip, seq, v1, v2 ) :
+      zIPCreateSpline( ip, seq, NULL, NULL );
   zVecFree( v1 );
   zVecFree( v2 );
   return ret;
@@ -610,11 +610,120 @@ void assert_ip_methods(void)
   zAssert( zIPCreatePCHIP (monotonicity), result_monotone );
 }
 
+/* tests of zIPQueryAssign and zIPCreate */
+
+static double ip_seq_create_rand(zSeq *seq, int n, int dim)
+{
+  int i, j;
+  zVec v;
+  double dt, t = 0;
+
+  zSeqInit( seq );
+  for( i=0; i<n; i++ ){
+    v = zVecAlloc( dim );
+    for( j=0; j<dim; j++ ) zVecSetElemNC( v, j, zRandF(-1,1) );
+    t += ( dt = i == 0 ? 0 : zRandF(0.5,1.5) );
+    zSeqEnqueue( seq, v, dt );
+  }
+  return t;
+}
+
+static bool ip_match(zIP *ip1, zIP *ip2, double tmax)
+{
+  zVec v1, v2;
+  double t;
+  bool ret = true;
+
+  v1 = zVecAlloc( zVecSizeNC(zIPSecVec(ip1,0)) );
+  v2 = zVecAlloc( zVecSizeNC(zIPSecVec(ip1,0)) );
+  for( t=0; t<=tmax; t+=0.05 ){
+    zIPVec( ip1, t, v1 ); zIPVec( ip2, t, v2 );
+    if( !zVecEqual( v1, v2, zTOL ) ) ret = false;
+    zIPVel( ip1, t, v1 ); zIPVel( ip2, t, v2 );
+    if( !zVecEqual( v1, v2, zTOL ) ) ret = false;
+  }
+  zVecFree( v1 );
+  zVecFree( v2 );
+  return ret;
+}
+
+void assert_ip_query_assign(void)
+{
+  const char *typestr[] = { "linear", "lagrange", "chebyshev", "spline", "pchip", "akima", "modified_akima" };
+  zSeq seq;
+  zIP ip1, ip2;
+  zVec v1, v2, v;
+  double tmax;
+  int i;
+  bool result = true, ret;
+
+  tmax = ip_seq_create_rand( &seq, 6, 2 );
+  for( i=0; i<7; i++ ){
+    zIPInit( &ip1 );
+    if( !zIPQueryAssign( &ip1, typestr[i] ) || strcmp( ip1.com->typestr, typestr[i] ) != 0 || !zIPCreate( &ip1, &seq ) ){
+      result = false;
+      continue;
+    }
+    switch( i ){
+    case 0: ret = zIPCreateLinear( &ip2, &seq ); break;
+    case 1: ret = zIPCreateLagrange( &ip2, &seq ); break;
+    case 2: ret = zIPCreateChebyshev( &ip2, &seq ); break;
+    case 3: ret = zIPCreateSpline( &ip2, &seq, NULL, NULL ); break;
+    case 4: ret = zIPCreatePCHIP( &ip2, &seq ); break;
+    case 5: ret = zIPCreateAkima( &ip2, &seq ); break;
+    default: ret = zIPCreateModifiedAkima( &ip2, &seq );
+    }
+    if( !ret || ip1.com != ip2.com || !ip_match( &ip1, &ip2, tmax ) ) result = false;
+    zIPDestroy( &ip1 );
+    if( !zIPCreate( &ip1, &seq ) || !ip_match( &ip1, &ip2, tmax ) ) result = false; /* create again */
+    zIPDestroy( &ip1 );
+    zIPDestroy( &ip2 );
+  }
+  zAssert( zIPQueryAssign + zIPCreate, result );
+
+  zIPInit( &ip1 );
+  zEchoOff();
+  result = !zIPCreate( &ip1, &seq ) && !zIPQueryAssign( &ip1, "unknown" ) && !ip1.com && !zIPCreate( &ip1, &seq );
+  zEchoOn();
+  zAssert( zIPQueryAssign + zIPCreate (invalid cases), result );
+
+  result = zIPQueryCreate( &ip1, &seq, "pchip" ) == &ip1 && zIPCreatePCHIP( &ip2, &seq ) && ip_match( &ip1, &ip2, tmax );
+  zIPDestroy( &ip1 );
+  zIPDestroy( &ip2 );
+  zEchoOff();
+  result = result && !zIPQueryCreate( &ip1, &seq, "unknown" ) && !ip1.com;
+  zEchoOn();
+  zAssert( zIPQueryCreate, result );
+
+  v1 = zVecCreateList( 2, 0.3, -0.2 );
+  v2 = zVecCreateList( 2, -0.1, 0.4 );
+  v = zVecAlloc( 2 );
+  result = zIPCreateSpline( &ip1, &seq, v1, NULL ) &&
+           zVecEqual( zIPVel( &ip1, 0, v ), v1, zTOL ) && zVecIsTol( zIPAcc( &ip1, tmax, v ), zTOL ) &&
+           !zVecIsTol( zIPAcc( &ip1, 0, v ), zTOL );
+  zIPDestroy( &ip1 );
+  result = result && zIPCreateSpline( &ip1, &seq, NULL, v2 ) &&
+           zVecIsTol( zIPAcc( &ip1, 0, v ), zTOL ) && zVecEqual( zIPVel( &ip1, tmax, v ), v2, zTOL );
+  zIPDestroy( &ip1 );
+  result = result && zIPCreateSpline( &ip1, &seq, v1, v2 ) &&
+           zVecEqual( zIPVel( &ip1, 0, v ), v1, zTOL ) && zVecEqual( zIPVel( &ip1, tmax, v ), v2, zTOL );
+  zIPDestroy( &ip1 );
+  zVecFree( v1 );
+  v1 = zVecCreateList( 3, 0.3, -0.2, 0.1 );
+  zEchoOff();
+  result = result && !zIPCreateSpline( &ip1, &seq, v1, NULL ) && !zIPCreateSpline( &ip1, &seq, NULL, v1 );
+  zEchoOn();
+  zAssert( zIPCreateSpline (edge conditions), result );
+  zVecFreeAtOnce( 3, v1, v2, v );
+  zSeqFree( &seq );
+}
+
 int main(void)
 {
   zRandInit();
   assert_spline_cubicequation();
   assert_ip_methods();
+  assert_ip_query_assign();
   assert_pex_ip_lsm();
   assert_pex_ip_boundary_lsm();
   return 0;

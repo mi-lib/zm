@@ -69,7 +69,7 @@ bool seqmodInterpolate(double dt)
   }
   memset( &ip, 0, sizeof(zIP) );
   zSeqInit( &ipseq );
-  if( !zIPCreateSpline( &ip, &seq, ZSPLINE_FIX_EDGE, v, ZSPLINE_FIX_EDGE, v ) ) goto TERMINATE;
+  if( !zIPCreateSpline( &ip, &seq, v, v ) ) goto TERMINATE;
   zVecFree( v );
   /* the time of the first knot is the interval of the first step */
   t0 = zIPTime(&ip,0);

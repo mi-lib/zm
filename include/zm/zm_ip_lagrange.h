@@ -22,6 +22,16 @@ __BEGIN_DECLS
  */
 __ZM_EXPORT bool zIPCreateLagrange(zIP *ip, const zSeq *seq);
 
+/* methods of Lagrange interpolator */
+__ZM_EXPORT const zIPCom zm_ip_com_lagrange; /* "lagrange" */
+
 __END_DECLS
+
+#ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace ip {
+inline bool createLagrange(zIP &ip, const zSeq &seq){ return zIPCreateLagrange( &ip, &seq ); }
+} } /* namespace zm::ip */
+#endif /* __cplusplus */
 
 #endif /* __ZM_IP_LAGRANGE_H__ */

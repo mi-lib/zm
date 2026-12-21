@@ -22,6 +22,16 @@ __BEGIN_DECLS
  */
 __ZM_EXPORT bool zIPCreateLinear(zIP *ip, const zSeq *seq);
 
+/* methods of linear interpolator */
+__ZM_EXPORT const zIPCom zm_ip_com_linear; /* "linear" */
+
 __END_DECLS
+
+#ifdef __cplusplus
+/* C++ aliases */
+namespace zm { namespace ip {
+inline bool createLinear(zIP &ip, const zSeq &seq){ return zIPCreateLinear( &ip, &seq ); }
+} } /* namespace zm::ip */
+#endif /* __cplusplus */
 
 #endif /* __ZM_IP_LIN_H__ */
