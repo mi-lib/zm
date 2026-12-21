@@ -27,9 +27,9 @@ void zVecArrayFree(zVecArray *array)
 {
   int i;
 
-  if( zArrayBuf(array) )
-    for( i=0; i<zIndexSizeNC(array); i++ )
-      zVecFree( *zArrayElem(array,i) );
+  if( zArrayIsAllocated( array ) ) /* vectors referred to are not freed */
+    for( i=0; i<zArrayCapacity(array); i++ )
+      zVecFree( *zArrayElemNC(array,i) );
   zArrayFree( array );
 }
 
@@ -38,11 +38,12 @@ zVec zVecArrayFill(zVecArray *array, zVec v)
 {
   int i;
 
-  if( !zVecSizeEqual(*zArrayHead(array),v) ){
-    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
-    return NULL;
-  }
-  for( i=0; i<zIndexSizeNC(array); i++ )
-    zVecCopyNC( v, *zArrayElem(array,i) );
+  for( i=0; i<zArraySize(array); i++ )
+    if( !zVecSizeEqual( *zArrayElemNC(array,i), v ) ){
+      ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+      return NULL;
+    }
+  for( i=0; i<zArraySize(array); i++ )
+    zVecCopyNC( v, *zArrayElemNC(array,i) );
   return v;
 }

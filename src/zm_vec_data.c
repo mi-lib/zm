@@ -47,8 +47,7 @@ static zVec _zVecDataArrayFetch(zVecData *data){
  * the number of vectors allocated. */
 
 static void _zVecDataArrayDestroy(zVecData *data){
-  zArraySetSize( data->data.array, zArrayCapacity(data->data.array) ); /* to free all vectors */
-  zVecArrayFree( data->data.array );
+  zVecArrayFree( data->data.array ); /* all vectors up to the capacity are freed */
   zFree( data->data.array );
   zVecDataInit( data );
 }

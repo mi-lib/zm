@@ -1,3 +1,7 @@
+2026.12.21. Added vec_array_test and vec_array_cpp_test. [test]
+2026.12.21. Modified zVecArrayFill to check the sizes of all vectors, not to refer to an element of an empty array. [zm_vec_array]
+2026.12.21. Modified zVecArrayFree to free vectors only if the array owns them, and all the vectors up to the capacity regardless of the size. [zm_vec_array, zm_vec_data]
+2026.12.21. Redefined zVecArray in C++ as a class derived from _zVecArray, and deleted the methods of the base class that would make vectors shared or lost. [zm_vec_array]
 2026.12.21. Modified le_ref_test to include zm_le_gen.h. [example]
 2026.12.21. Removed -ansi from CFLAGS in the makefile of examples to avoid a conflict with -std=c99. [example]
 2026.12.21. Added a test of zVecDataAssignAddrList to vec_data_test and vec_data_cpp_test, and modified vec_data_test, vec_data_cpp_test and mva_cpp_test to use zVecAddrList and zVecAddrListCell for lists of pointers to vectors. [test]
