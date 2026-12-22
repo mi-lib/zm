@@ -56,6 +56,10 @@
  * (t += k src), t.mulElem( src ) (element-wise product of t and src) and t.dot( src ). The methods
  * that return a tensor return a pointer to itself (zTensor), or the null pointer if they fail.
  * clone() returns a newly allocated tensor.
+ * fscan() reads a tensor from a file in the same way with zTensorFScan(), and replaces the tensor
+ * with it. If it fails, the tensor is not changed and the null pointer is returned.
+ * Static methods zTensorStruct::fromZTK() and zTensorStruct::freadZBD() return a newly allocated
+ * tensor in the same way with zTensorFromZTK() and zTensorFReadZBD(), which can be deleted by delete.
  */
 #ifdef __cplusplus
 ZEDA_DEF_ARRAY_N_CLASS( _zTensorStruct, double );
@@ -100,9 +104,15 @@ struct zTensorStruct : public _zTensorStruct {
   double absMax() const;
   bool equal(const zTensorStruct &t, double tol=zTOL) const;
   bool insert(int axis, int pos, int n, double val);
+  bool _delete(int axis, int pos, int n);
+  bool reserve(int axis, int _capacity);
+  bool shrink();
+  static zTensor fromZTK(ZTK *ztk);
   zTensor copyFromZTK(ZTK *ztk);
+  zTensor fscan(FILE *fp=stdin);
   void fprint(FILE *fp=stdout) const;
   bool fwriteZBD(zBinFile *bf) const;
+  static zTensor freadZBD(zBinFile *bf);
   zTensor copyFReadZBD(zBinFile *bf);
 };
 #else
@@ -663,9 +673,21 @@ inline double zTensorStruct::sqrSum() const { return zTensorSqrSum( this ); }
 inline double zTensorStruct::absMax() const { return zTensorAbsMax( this ); }
 inline bool zTensorStruct::equal(const zTensorStruct &t, double tol) const { return zTensorEqual( this, &t, tol ); }
 inline bool zTensorStruct::insert(int axis, int pos, int n, double val){ return zTensorInsert( this, axis, pos, n, val ); }
+inline bool zTensorStruct::_delete(int axis, int pos, int n){ return zTensorDelete( this, axis, pos, n ); }
+inline bool zTensorStruct::reserve(int axis, int _capacity){ return zTensorReserve( this, axis, _capacity ); }
+inline bool zTensorStruct::shrink(){ return zTensorShrink( this ); }
+inline zTensor zTensorStruct::fromZTK(ZTK *ztk){ return zTensorFromZTK( ztk ); }
 inline zTensor zTensorStruct::copyFromZTK(ZTK *ztk){ return zTensorCopyFromZTK( this, ztk ); }
+inline zTensor zTensorStruct::fscan(FILE *fp){
+  zTensor t;
+  if( !( t = zTensorFScan( fp ) ) ) return NULL;
+  move( t );
+  zTensorFree( t );
+  return this;
+}
 inline void zTensorStruct::fprint(FILE *fp) const { zTensorFPrint( fp, this ); }
 inline bool zTensorStruct::fwriteZBD(zBinFile *bf) const { return zTensorFWriteZBD( bf, this ); }
+inline zTensor zTensorStruct::freadZBD(zBinFile *bf){ return zTensorFReadZBD( bf ); }
 inline zTensor zTensorStruct::copyFReadZBD(zBinFile *bf){ return zTensorCopyFReadZBD( bf, this ); }
 
 inline zTensorRing::zTensorRing(int len, int rank, const int size[], const int capacity[]) : zTensorRing(){
