@@ -25,7 +25,7 @@
  * throws std::invalid_argument if \a term is zero or \a dim is negative, and std::bad_alloc if it fails
  * to allocate memory. The destructor frees the function. The copy constructor is not available, while
  * the move constructor is. The methods alloc(), createBoundary(), createLSM() and createBoundaryLSM()
- * free the function in advance.
+ * free the function in advance, while init() does not in the same way with zPexIPInit().
  * \sa
  * zPex
  */
@@ -39,6 +39,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zPexIP ){
   zPexIP(zPexIP &&src) noexcept : term{src.term}, c{src.c} { src.term = 1; src.c = NULL; }
   zPexIP &operator=(const zPexIP &) = delete;
   ~zPexIP();
+  void init();
   bool alloc(double _term, int _dim);
   void _free();
   int dim() const;
@@ -161,6 +162,7 @@ inline zPexIP::zPexIP(double _term, int _dim) : zPexIP(){
   if( !zPexIPAlloc( this, _term, _dim ) ) throw std::bad_alloc();
 }
 inline zPexIP::~zPexIP(){ zPexIPFree( this ); }
+inline void zPexIP::init(){ zPexIPInit( this ); }
 inline bool zPexIP::alloc(double _term, int _dim){
   zPexIPFree( this );
   return zPexIPAlloc( this, _term, _dim );

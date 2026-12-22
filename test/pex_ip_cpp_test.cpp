@@ -31,8 +31,11 @@ void assert_pexip()
   r._free();
   r._free();
   result = result && !r.c && !e.c;
+  r.term = 2;
+  r.init();
+  result = result && !r.c && r.term == 1 && r.alloc( 3, 2 ) && r.dim() == 2;
   q.fprint( stdout ); /* prints nothing */
-  zAssert( C++::zPexIP (move + alloc + free), result );
+  zAssert( C++::zPexIP (move + alloc + free + init), result );
   try{ zPexIP f( 0, 3 ); } catch( std::invalid_argument & ){ result_term = true; }
   try{ zPexIP f( 1, -1 ); } catch( std::invalid_argument & ){ result_dim = true; }
   zAssert( C++::zPexIP (invalid), result_term && result_dim );
