@@ -56,6 +56,8 @@
  * (t += k src), t.mulElem( src ) (element-wise product of t and src) and t.dot( src ). The methods
  * that return a tensor return a pointer to itself (zTensor), or the null pointer if they fail.
  * clone() returns a newly allocated tensor.
+ * allocList() allocates the tensor itself with the sizes of the axes listed as arguments, where the rank
+ * is the number of them, e.g. t.allocList( 2, 3, 5 ) for zTensorAllocList( 3, 2, 3, 5 ).
  * fscan() reads a tensor from a file in the same way with zTensorFScan(), and replaces the tensor
  * with it. If it fails, the tensor is not changed and the null pointer is returned.
  * Static methods zTensorStruct::fromZTK() and zTensorStruct::freadZBD() return a newly allocated
@@ -83,6 +85,7 @@ struct zTensorStruct : public _zTensorStruct {
   zTensorStruct &operator/=(double k);
   zTensor init();
   zTensor alloc(int _rank, const int _size[], const int _capacity[]=NULL);
+  template<typename... Args> zTensor allocList(Args... args);
   zTensor assign(int _rank, const int _size[], const int _stride[], double *_buf);
   zTensor assignContiguous(int _rank, const int _size[], double *_buf);
   zTensor select(const zTensorStruct *src, int axis, int pos);
@@ -652,6 +655,10 @@ inline bool operator==(const zTensorStruct &t1, const zTensorStruct &t2){ return
 inline bool operator!=(const zTensorStruct &t1, const zTensorStruct &t2){ return !( t1 == t2 ); }
 inline zTensor zTensorStruct::init(){ zTensorInit( this ); return this; }
 inline zTensor zTensorStruct::alloc(int _rank, const int _size[], const int _capacity[]){ return zArrayNAllocCapacity( this, _rank, _size, _capacity ) ? this : NULL; }
+template<typename... Args> inline zTensor zTensorStruct::allocList(Args... args){
+  const int _size[] = { static_cast<int>( args )..., 0 }; /* the last 0 is for rank 0 */
+  return alloc( (int)sizeof...(args), _size );
+}
 inline zTensor zTensorStruct::assign(int _rank, const int _size[], const int _stride[], double *_buf){ return zTensorAssign( this, _rank, _size, _stride, _buf ); }
 inline zTensor zTensorStruct::assignContiguous(int _rank, const int _size[], double *_buf){ return zTensorAssignContiguous( this, _rank, _size, _buf ); }
 inline zTensor zTensorStruct::select(const zTensorStruct *src, int axis, int pos){ return zTensorSelect( src, axis, pos, this ); }

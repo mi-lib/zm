@@ -19,6 +19,8 @@ void assert_histogram()
   g.destroy();
   g.destroy();
   zAssert( C++::zHistogram (move + createAuto + allocBin + destroy), result && !g.bin && g.binSize() == 0 );
+  g.min = 1; g.max = 2;
+  zAssert( C++::zHistogram (init), g.init() == &g && g.min == 0 && g.max == 0 && !g.bin );
   try{ zHistogram e{ 0, 1, 0 }; } catch( std::invalid_argument & ){ result_num = true; }
   try{ zHistogram e{ 1, 1, 3 }; } catch( std::invalid_argument & ){ result_range = true; }
   try{ zHistogram e{ data, 7, 1 }; } catch( std::invalid_argument & ){ result_auto = true; }

@@ -16,6 +16,7 @@ __BEGIN_DECLS
  * zFergusonVal() returns a value on a Ferguson curve, which connects two boundary values \a x0 and \a x1
  * with specified gradients \a v0 and \a v1, respectively, by a cubic Hermite functions. \a term is the
  * interval between the boundaries. \a t is the current time, which should be between 0 and \a term.
+ * In C++, it is also available as zm::ip::ferguson().
  * \return
  * zFergusonVal() returns the computed value on a Ferguson curve corresponding to \a t/\a term.
  */
@@ -71,6 +72,7 @@ __END_DECLS
 #ifdef __cplusplus
 /* C++ aliases */
 namespace zm { namespace ip {
+inline double ferguson(double t, double term, double x0, double v0, double x1, double v1){ return zFergusonVal( t, term, x0, v0, x1, v1 ); }
 inline bool createSpline(zIP &ip, const zSeq &seq, const zVec v1, const zVec v2){ return zIPCreateSpline( &ip, &seq, v1, v2 ); }
 inline bool createPCHIP(zIP &ip, const zSeq &seq){ return zIPCreatePCHIP( &ip, &seq ); }
 } } /* namespace zm::ip */

@@ -32,8 +32,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zODECom ){
  * std::invalid_argument if \a str is not a valid identifier or \a dim is not positive, and std::bad_alloc
  * if it fails to create the solver. The destructor destroys the solver. A solver can be neither copied nor
  * moved. destroy() and the destructor destroy the solver created by either create() or createDC() (see
- * zODEDestroyDC()). queryAssign() destroys the previous solver in advance. create() and createDC() also destroy
- * the previous solver in advance, while the method is kept.
+ * zODEDestroyDC()). queryAssign() and assignCom() destroy the previous solver in advance. create() and createDC()
+ * also destroy the previous solver in advance, while the method is kept.
  * typestr() is the identifier of the assigned method, or the null pointer if no method is assigned.
  * The other methods return the same with the corresponding functions.
  */
@@ -53,6 +53,7 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zODE ){
   zODE &operator=(const zODE &) = delete;
   ~zODE();
   zODE *queryAssign(const char *str);
+  zODE *assignCom(const zODECom *_com);
   void assignFunc(zVec (* catf)(zVec,double,zVec,zVec,void*)=NULL, zVec (* subf)(zVec,zVec,zVec,void*)=NULL);
   const char *typestr() const;
   zODE *create(int dim, int num, zVec (* f)(double,zVec,void*,zVec));
@@ -358,6 +359,10 @@ inline zODE::~zODE(){ zODEDestroyDC( this ); }
 inline zODE *zODE::queryAssign(const char *str){
   zODEDestroyDC( this );
   return zODEQueryAssign( this, str );
+}
+inline zODE *zODE::assignCom(const zODECom *_com){
+  zODEDestroyDC( this );
+  return zODEAssignCom( this, _com );
 }
 inline void zODE::assignFunc(zVec (* catf)(zVec,double,zVec,zVec,void*), zVec (* subf)(zVec,zVec,zVec,void*)){ zODEAssignFunc( this, catf, subf ); }
 inline const char *zODE::typestr() const { return com ? com->typestr : NULL; }

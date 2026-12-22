@@ -1,3 +1,7 @@
+2026.12.23. Added a method assignCom to zODE in C++, and its test to ode_cpp_test. [zm_ode, test]
+2026.12.23. Added a method init to zHistogram in C++, and its test to stat_cpp_test. [zm_stat_histogram, test]
+2026.12.23. Added a method allocList to zTensorStruct in C++, and its test to tensor_cpp_test. [zm_tensor, test]
+2026.12.23. Added zm::ip::ferguson, and its test to ip_cpp_test. [zm_ip_spline, test]
 2026.12.22. Added a method init to zPexIP in C++, and its test to pex_ip_cpp_test. [zm_ip_pex, test]
 2026.12.22. Modified misc_test to test zCbrt in the library. [test]
 2026.12.22. Modified zCbrt to use cbrt if it is available, namely, in C99 or C++11 and later. [zm_misc]

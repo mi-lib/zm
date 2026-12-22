@@ -72,6 +72,8 @@ void assert_ip()
   ip1.destroy(); ip2.destroy();
   result = result && zm::ip::createModifiedAkima( ip1, seq ) && ip2.queryAssign( "modified_akima" ) && ip2.create( seq ) && zVecEqual( ip1.vec( 1.2, v ), ip2.vec( 1.2, w ), zTOL );
   zAssert( C++::zIP (zm::ip::create*), result );
+  result = zm::ip::ferguson( 0, 2, 1, 3, 5, -1 ) == 1 && zm::ip::ferguson( 2, 2, 1, 3, 5, -1 ) == 5 && zm::ip::ferguson( 0.7, 2, 1, 3, 5, -1 ) == zFergusonVal( 0.7, 2, 1, 3, 5, -1 );
+  zAssert( C++::zm::ip::ferguson, result );
   ip1.destroy(); ip3.destroy();
   result = ip1.queryCreate( seq, "akima" ) == &ip1 && strcmp( ip1.typestr(), "akima" ) == 0;
   result = result && zm::ip::createAkima( ip3, seq ) && zVecEqual( ip1.vec( 1.2, v ), ip3.vec( 1.2, w ), zTOL );

@@ -241,6 +241,9 @@ void assert_tensor_methods()
   result = a.alloc( 2, size ) == &a && zTensorIsAllocated( &a ) && zTensorZero( a.alloc( 1, size1 ) ) == &a && a.rank == 1;
   result = result && b.assignContiguous( 2, size, buf ) == &b && zTensorIsBorrowed( &b ) && zTensorBufNC( &b ) == buf;
   zAssert( C++::zTensorStruct (alloc + assignContiguous), result );
+  result = a.allocList( 2, 3 ) == &a && zTensorIsAllocated( &a ) && a.sizeIs( 2, size );
+  result = result && a.allocList( 3 ) == &a && a.sizeIs( 1, size1 ) && a.allocList() == &a && a.rank == 0 && zTensorElemNum( &a ) == 1;
+  zAssert( C++::zTensorStruct (allocList), result );
 
   result = row.select( u, 0, 1 ) == &row && row.rank == 1 && row.size[0] == 3 && zTensorElem1NC( &row, 2 ) == zTensorElem2NC( &u, 1, 2 );
   result = result && sl.slice( &u, 1, 1, 2 ) == &sl && sl.size[1] == 2 && zTensorElem2NC( &sl, 1, 0 ) == zTensorElem2NC( &u, 1, 1 );

@@ -20,7 +20,8 @@
  * it. They throw std::invalid_argument if \a num is not positive (less than two for the automatic
  * range) or \a min is not less than \a max, and std::bad_alloc if they fail to allocate memory. A
  * histogram cannot be copied, while it can be moved. The methods return the same with the corresponding
- * functions, where allocBin(), create() and createAuto() destroy the previous bins in advance.
+ * functions, where allocBin(), create() and createAuto() destroy the previous bins in advance, while
+ * init() does not in the same way with zHistogramInit().
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zHistogram ){
   double min; /*!< \brief minimum value */
@@ -35,6 +36,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zHistogram ){
   zHistogram(zHistogram &&src) noexcept : min{src.min}, max{src.max}, bin{src.bin} { src.bin = NULL; }
   zHistogram &operator=(const zHistogram &) = delete;
   ~zHistogram();
+  zHistogram *init();
   zHistogram *allocBin(double _min, double _max, size_t num);
   zHistogram *create(const double data[], size_t size, double _min, double _max, size_t num);
   zHistogram *createAuto(const double data[], size_t size, int num);
@@ -101,6 +103,7 @@ inline zHistogram::zHistogram(const double data[], size_t size, int num) : zHist
   if( !zHistogramCreateAuto( this, data, size, num ) ) throw std::bad_alloc();
 }
 inline zHistogram::~zHistogram(){ zHistogramDestroy( this ); }
+inline zHistogram *zHistogram::init(){ return zHistogramInit( this ); }
 inline zHistogram *zHistogram::allocBin(double _min, double _max, size_t num){
   zHistogramDestroy( this );
   return zHistogramAllocBin( this, _min, _max, num );

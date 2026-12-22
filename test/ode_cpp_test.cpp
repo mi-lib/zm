@@ -40,6 +40,8 @@ void assert_ode()
   result = ode.queryAssign( "Euler" ) && ode.createDC( 2, 0, circle ) && circle_error( ode, true ) < 1e-5;
   result = result && ode.queryAssign( "Adams" ) && ode.create( 2, 4, circle ) && ode.order == 4 && circle_error( ode, false ) < 1e-4;
   zAssert( C++::zODE (queryAssign + create + createDC), result );
+  result = ode.assignCom( &zm_ode_rk4_com ) == &ode && ode.com == &zm_ode_rk4_com && ode.order == 4 && ode.create( 2, 0, circle ) && circle_error( ode, false ) < 1e-10;
+  zAssert( C++::zODE (assignCom), result );
   ode.destroy();
   ode.destroy();
   zODE empty;
