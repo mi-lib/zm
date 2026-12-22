@@ -37,6 +37,16 @@ void assert_graph_search()
   result = result && cost == 1 && zListSize( &path ) == 2;
   zListDestroy( zGraphNodePtrListCell, &path );
   zAssert( C++::zGraphSearchAStar/Dijkstra, result );
+  cost = zm::graph::searchAStar( &graph, node[0], node[3], edge_cost, h, NULL, &path );
+  result = cost == 3 && zListSize( &path ) == 4 && path.tail()->data == node[0]->base() && path.head()->data == node[3]->base();
+  zListDestroy( zGraphNodePtrListCell, &path );
+  cost = zm::graph::searchDijkstra( &graph, node[3]->base(), node[0]->base(), edge_cost, NULL, &path );
+  result = result && cost == 1 && zListSize( &path ) == 2;
+  zListDestroy( zGraphNodePtrListCell, &path );
+  cost = zm::graph::searchDijkstra( &graph, node[1], node[0], NULL, NULL, &path );
+  result = result && cost == 3 && zListSize( &path ) == 4; /* every edge costs 1 */
+  zListDestroy( zGraphNodePtrListCell, &path );
+  zAssert( C++::zm::graph::searchAStar/searchDijkstra, result );
 }
 
 static bool goal_check(zVec v, void *)

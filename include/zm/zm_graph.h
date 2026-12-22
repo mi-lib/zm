@@ -45,6 +45,10 @@ ZEDA_DEF_LIST_CLASS( zGraphNodePtrList, zGraphNodePtrListCell, zGraphNode* );
  * The same graph cannot be searched by more than one search at a time, since they share a workspace
  * of the nodes.
  *
+ * In C++, zm::graph::searchAStar() and zm::graph::searchDijkstra() work in the same way with
+ * zGraphSearchAStar() and zGraphSearchDijkstra(), respectively, where \a start and \a goal are pointers
+ * to nodes of a class defined by ZEDA_DEF_GRAPH_CLASS() or to zGraphNode.
+ *
  * The original papers about the algorithms are:
  * E. W. Dijkstra, A Note on Two Problems in Connexion with Graphs, Numerische Mathematik, 1,
  * pp. 269-271, 1959.
@@ -64,5 +68,16 @@ __ZM_EXPORT double _zGraphSearchAStar(zGraph *graph, zGraphNode *start, zGraphNo
 /*! \} */
 
 __END_DECLS
+
+#ifdef __cplusplus
+namespace zm { namespace graph {
+template<typename N> inline double searchAStar(zGraph *graph, N *start, N *goal, double (* cost)(zGraphEdge*,void*), double (* h)(zGraphNode*,zGraphNode*,void*), void *util, zGraphNodePtrList *path){
+  return zGraphSearchAStar( graph, start, goal, cost, h, util, path );
+}
+template<typename N> inline double searchDijkstra(zGraph *graph, N *start, N *goal, double (* cost)(zGraphEdge*,void*), void *util, zGraphNodePtrList *path){
+  return zGraphSearchDijkstra( graph, start, goal, cost, util, path );
+}
+} } /* namespace zm::graph */
+#endif /* __cplusplus */
 
 #endif /* __ZM_GRAPH_H__ */
