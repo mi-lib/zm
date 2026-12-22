@@ -308,10 +308,19 @@ __ZM_EXPORT bool zVecMultiClusterSilhouettePrintFile(const zVecMultiCluster *mc,
  * zVecMultiClusterXMeans() makes multiple clusters from a set of samples \a points based on X-means
  * method, which recursively divides a cluster into two subclusters by K-means. \a testfunc(method, c,
  * c1, c2) tests if a cluster \a c is kept rather than divided into two subclusters \a c1 and \a c2,
- * namely, the division is cancelled if it returns the true value.
+ * namely, the division is cancelled if it returns the true value. A cluster with less than ten samples
+ * is not divided, and a division that makes a subcluster with less than five samples is cancelled.
  * The resulted clusters are stored in \a mc. The clusters refer to the vectors in \a points.
  * zVecMultiClusterXMeansDensity() and zVecMultiClusterXMeansBIC() call zVecMultiClusterXMeans() with
  * the tests based on hyperdensity of clusters and BIC, respectively.
+ * The test based on BIC assumes that samples of each cluster follow an isotropic Gaussian distribution,
+ * so that an elongated cluster is likely to be divided into some clusters.
+ * The test based on hyperdensity approximates the volume of a cluster by the largest error to the power
+ * of the dimension. It is sensitive to outliers, and is not reliable for high-dimensional samples.
+ *
+ * The original paper about X-means is:
+ * D. Pelleg and A. Moore, X-means: Extending K-means with Efficient Estimation of the Number of
+ * Clusters, Proc. of the 17th Int. Conf. on Machine Learning, pp. 727-734, 2000.
  * \return
  * These functions return the number of iterations that is taken in the method. If they fail, -1 is
  * returned.

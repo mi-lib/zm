@@ -814,7 +814,8 @@ bool zVecMultiClusterSilhouettePrintFile(const zVecMultiCluster *mc, const char 
 /*! \brief clustering based on X-means
  *//* ******************************************************* */
 
-#define ZM_XMEANS_MINSIZE 10
+#define ZM_XMEANS_MINSIZE    10 /* clusters smaller than this are not divided */
+#define ZM_XMEANS_MINSUBSIZE  5 /* divisions into subclusters smaller than this are cancelled */
 
 /* merge subclusters with original. */
 static void _zVecMultiClusterMerge(zVecMultiCluster *mc, zVecClusterListCell *vc, zVecMultiCluster *submc)
@@ -860,7 +861,7 @@ static double _zVecClusterMaxError(const zVecCluster *c, const zVecClusterMethod
   return dmax;
 }
 
-/* check if the subclusters better classify samples than the original based on hyperdensity of clusters. */
+/* check if the original cluster is kept rather than divided based on hyperdensity of clusters. */
 static bool _zVecMultiClusterXMeansCheckDensity(const zVecClusterMethod *method, const zVecCluster *c, const zVecCluster *c1, const zVecCluster *c2)
 {
   double rm, rm1, rm2;
@@ -870,64 +871,80 @@ static bool _zVecMultiClusterXMeansCheckDensity(const zVecClusterMethod *method,
   /* bidivided clusters */
   rm1 = pow( _zVecClusterMaxError( c1, method ), zVecSizeNC(method->error) );
   rm2 = pow( _zVecClusterMaxError( c2, method ), zVecSizeNC(method->error) );
-  return rm > rm1 + rm2 ? true : false;
+  return rm <= rm1 + rm2;
 }
 
-/* probability density function based on Gaussian distribution. */
-static double _zVecClusterXMeansPDF(const zVecClusterMethod *method, const zVecCluster *c, const zVec x)
+/* -2 times the maximum log-likelihood of samples in a cluster, which is a part of n samples, for an
+ * isotropic Gaussian distribution, where the common constant n d log(2 pi) is omitted.
+ * var is the mean squared norm of d-dimensional errors, namely, d times the variance of each component. */
+static double _zVecClusterXMeansLogLikelihood(const zVecClusterMethod *method, const zVecCluster *c, int n)
 {
-  zVecClusterMethodErrorF( method, x, c->core );
-  return exp( -0.5*zVecSqrNorm(method->error)/c->var ) / sqrt(c->var);
+  int nc, d;
+
+  nc = zListSize(zVecClusterSampleList(c));
+  d = zVecSizeNC(method->error);
+  return nc * ( d * ( log( c->var / d ) + 1 ) - 2 * log( (double)nc / n ) );
 }
 
-/* check if the subclusters better classify samples than the original based on BIC. */
+/* check if the original cluster is kept rather than divided based on BIC.
+ * The parameters are the core and the variance for the original cluster, and the cores, the variances
+ * and the mixing ratio for the subclusters. */
 static bool _zVecMultiClusterXMeansCheckBIC(const zVecClusterMethod *method, const zVecCluster *c, const zVecCluster *c1, const zVecCluster *c2)
 {
-  zVecAddrListCell *vc;
   int n;
-  double ls = 0, bic1, bic2;
+  double bic1, bic2;
 
   n = zListSize(zVecClusterSampleList(c));
-  zListForEach( zVecClusterSampleList(c1), vc ){
-    ls += log( _zVecClusterXMeansPDF( method, c1, vc->data )
-             + _zVecClusterXMeansPDF( method, c2, vc->data ) );
-  }
-  zListForEach( zVecClusterSampleList(c2), vc ){
-    ls += log( _zVecClusterXMeansPDF( method, c1, vc->data )
-             + _zVecClusterXMeansPDF( method, c2, vc->data ) );
-  }
-  bic1 = n * ( log(c->var) + 1 );
-  bic2 = 2*( n*log(2) - ls ) + method->core_size * log(n);
-  return bic1 < bic2 ? true : false;
+  bic1 = _zVecClusterXMeansLogLikelihood( method, c, n ) + ( method->core_size + 1 ) * log(n);
+  bic2 = _zVecClusterXMeansLogLikelihood( method, c1, n ) + _zVecClusterXMeansLogLikelihood( method, c2, n )
+       + ( 2 * ( method->core_size + 1 ) + 1 ) * log(n);
+  return bic1 <= bic2;
 }
 
-/* test if the subclusters better classify samples than the original. */
+/* test if the original cluster is kept rather than divided into the subclusters. */
 static bool _zVecMultiClusterXMeansTest(const zVecMultiCluster *mc, const zVecCluster *c, const zVecMultiCluster *submc, bool (* testfunc)(const zVecClusterMethod*,const zVecCluster*,const zVecCluster*,const zVecCluster*))
 {
   zVecCluster *c1, *c2;
 
   c1 = &zListHead(zVecMultiClusterClusterList(submc))->data;
   c2 = &zListTail(zVecMultiClusterClusterList(submc))->data;
-  if( 10 * zListSize(zVecClusterSampleList(c1)) < zListSize(zVecClusterSampleList(c2)) ||
-      10 * zListSize(zVecClusterSampleList(c2)) < zListSize(zVecClusterSampleList(c1)) )
-    return false; /* avoid too crisp cluster */
+  if( zListSize(zVecClusterSampleList(c1)) < ZM_XMEANS_MINSUBSIZE ||
+      zListSize(zVecClusterSampleList(c2)) < ZM_XMEANS_MINSUBSIZE )
+    return true; /* avoid isolating a few outliers */
   return testfunc( &mc->method, c, c1, c2 );
 }
 
-/* internal function for recursive all of X-means method. */
+/* check if all samples in a cluster coincide with each other. */
+static bool _zVecClusterIsCoincident(const zVecCluster *c, const zVecClusterMethod *method)
+{
+  zVecAddrListCell *vc;
+
+  zListForEach( zVecClusterSampleList(c), vc )
+    if( zVecClusterMethodDistF( method, vc->data, zListTail(zVecClusterSampleList(c))->data ) > 0 ) return false;
+  return true;
+}
+
+/* internal function for recursive call of X-means method. */
 static int _zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecClusterListCell *cc, bool (* testfunc)(const zVecClusterMethod*,const zVecCluster*,const zVecCluster*,const zVecCluster*))
 {
   zVecMultiCluster submc;
   zVecData data;
   int iter, iter1, iter2;
 
-  /* ignore a too small cluster */
-  if( zListSize(zVecClusterSampleList(&cc->data)) < ZM_XMEANS_MINSIZE ) return 0;
+  /* ignore a cluster which is too small or cannot be divided */
+  if( zListSize(zVecClusterSampleList(&cc->data)) < ZM_XMEANS_MINSIZE ||
+      _zVecClusterIsCoincident( &cc->data, &mc->method ) ) return 0;
   if( !zVecMultiClusterInit( &submc, mc->method.core_size ) ||
-      !zVecMultiClusterMethodCopy( mc, &submc ) ) return 0;
+      !zVecMultiClusterMethodCopy( mc, &submc ) ){
+    zVecMultiClusterDestroy( &submc );
+    return -1;
+  }
 
   zVecDataAssignAddrList( &data, zVecClusterSampleList(&cc->data) );
-  iter = zVecMultiClusterKMeans( &submc, &data, 2 );
+  if( ( iter = zVecMultiClusterKMeans( &submc, &data, 2 ) ) < 0 ){
+    zVecMultiClusterDestroy( &submc );
+    return -1;
+  }
   if( _zVecMultiClusterXMeansTest( mc, &cc->data, &submc, testfunc ) ){
     zVecMultiClusterDestroy( &submc );
     return 0;
@@ -935,7 +952,7 @@ static int _zVecMultiClusterXMeans(zVecMultiCluster *mc, zVecClusterListCell *cc
   iter1 = _zVecMultiClusterXMeans( &submc, zListHead(zVecMultiClusterClusterList(&submc)), testfunc );
   iter2 = _zVecMultiClusterXMeans( &submc, zListTail(zVecMultiClusterClusterList(&submc)), testfunc );
   _zVecMultiClusterMerge( mc, cc, &submc );
-  return iter + iter1 + iter2;
+  return iter1 < 0 || iter2 < 0 ? -1 : iter + iter1 + iter2;
 }
 
 /* cluster vectors by X-means method. */

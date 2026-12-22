@@ -1,3 +1,8 @@
+2026.12.23. Added tests of zVecMultiClusterXMeansBIC and zVecMultiClusterXMeansDensity. [test]
+2026.12.23. Modified _zVecMultiClusterXMeans to return -1 if it fails, to free subclusters in the case, and not to divide a cluster of coincident samples by using _zVecClusterIsCoincident. [zm_mva_cluster]
+2026.12.23. Debugged _zVecMultiClusterXMeansTest to cancel an uneven division instead of accepting it. [zm_mva_cluster]
+2026.12.23. Debugged _zVecMultiClusterXMeansCheckDensity to divide a cluster if the subclusters are denser. [zm_mva_cluster]
+2026.12.23. Debugged _zVecMultiClusterXMeansCheckBIC to normalize the likelihood according to the dimension of errors and to count all parameters, and replaced _zVecClusterXMeansPDF with _zVecClusterXMeansLogLikelihood. [zm_mva_cluster]
 2026.12.23. Added a method assignCom to zODE in C++, and its test to ode_cpp_test. [zm_ode, test]
 2026.12.23. Added a method init to zHistogram in C++, and its test to stat_cpp_test. [zm_stat_histogram, test]
 2026.12.23. Added a method allocList to zTensorStruct in C++, and its test to tensor_cpp_test. [zm_tensor, test]

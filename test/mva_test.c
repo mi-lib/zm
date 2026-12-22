@@ -378,6 +378,78 @@ void assert_xmeans(void)
   zAssert( zVecMultiClusterXMeans, result );
 }
 
+/* find clusters of samples uniformly distributed in boxes at (0,0) and (10,0) by X-means, and check if they are the boxes. */
+static bool check_xmeans_box(int (* xmeans)(zVecMultiCluster*,zVecData*), int n1, int n2)
+{
+  zVecMultiCluster mc;
+  zVecClusterListCell *cc;
+  zVecAddrListCell *pc;
+  zVecData points;
+  zVec v;
+  int i;
+  bool result;
+
+  zVecDataInitArray( &points, 2, n1 + n2 );
+  v = zVecAlloc( 2 );
+  for( i=0; i<n1+n2; i++ ){
+    zVecRandUniform( v, -1, 1 );
+    if( i >= n1 ) zVecElemNC(v,0) += 10;
+    zVecDataAdd( &points, v );
+  }
+  zVecFree( v );
+  zVecMultiClusterInit( &mc, 2 );
+  result = xmeans( &mc, &points ) >= 0 && zListSize(zVecMultiClusterClusterList(&mc)) == ( n2 > 0 ? 2 : 1 );
+  zListForEach( zVecMultiClusterClusterList(&mc), cc ){
+    i = zListSize(zVecClusterSampleList(&cc->data));
+    if( i != n1 && i != n2 ) result = false;
+    zListForEach( zVecClusterSampleList(&cc->data), pc )
+      if( !zIsTol( zVecElemNC(pc->data,0) - zVecElemNC(cc->data.core,0), 2 ) ) result = false;
+  }
+  zVecMultiClusterDestroy( &mc );
+  zVecDataDestroy( &points );
+  return result;
+}
+
+/* X-means of samples which coincide with each other at k locations */
+static bool check_xmeans_coincident(int k)
+{
+  zVecMultiCluster mc;
+  zVecData points;
+  zVec v;
+  int i;
+  bool result;
+
+  zVecDataInitArray( &points, 2, 20*k );
+  v = zVecAlloc( 2 );
+  for( i=0; i<20*k; i++ ){
+    zVecSetElemList( v, 0.1 + i % k, 0.7 );
+    zVecDataAdd( &points, v );
+  }
+  zVecFree( v );
+  zVecMultiClusterInit( &mc, 2 );
+  result = zVecMultiClusterXMeansBIC( &mc, &points ) >= 0 && zListSize(zVecMultiClusterClusterList(&mc)) == k;
+  zVecMultiClusterDestroy( &mc );
+  zVecDataDestroy( &points );
+  return result;
+}
+
+void assert_xmeans_test(void)
+{
+  int i;
+  bool result = false;
+
+  zAssert( zVecMultiClusterXMeansBIC,
+    check_xmeans_box( zVecMultiClusterXMeansBIC, 300, 0 ) &&
+    check_xmeans_box( zVecMultiClusterXMeansBIC, 150, 150 ) );
+  for( i=0; i<10 && !result; i++ ) /* K-means might fall into a local optimum depending on the initial cores */
+    result = check_xmeans_box( zVecMultiClusterXMeansBIC, 285, 15 );
+  zAssert( zVecMultiClusterXMeansBIC (uneven clusters), result );
+  zAssert( zVecMultiClusterXMeansBIC (coincident samples), check_xmeans_coincident( 1 ) && check_xmeans_coincident( 2 ) );
+  zAssert( zVecMultiClusterXMeansDensity,
+    check_xmeans_box( zVecMultiClusterXMeansDensity, 300, 0 ) &&
+    check_xmeans_box( zVecMultiClusterXMeansDensity, 150, 150 ) );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
@@ -389,5 +461,6 @@ int main(int argc, char *argv[])
   assert_rand_nd();
   assert_ransac();
   assert_xmeans();
+  assert_xmeans_test();
   return EXIT_SUCCESS;
 }
