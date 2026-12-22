@@ -53,6 +53,23 @@ void assert_vec_data_tree(zVec v[])
   zAssert( C++::zVecData (toTree + addTree), result );
 }
 
+void assert_vec_data_add_to_tree(zVec v[])
+{
+  zVecTree tree, *node;
+  zVecData data1, data2;
+  int i;
+  bool result;
+
+  data1.initAddrList();
+  data2.initAddrList();
+  for( i=0; i<N/2; i++ ) data1.add( v[i] );
+  for( ; i<N; i++ ) data2.add( v[i] );
+  result = data1.toTree( &tree ) == &tree && data2.addToTree( &tree ) == &tree;
+  for( i=0; i<N; i++ )
+    result = result && tree.nearestNeighbor( v[i], &node ) == 0 && zVecEqual( node->v, v[i], zTOL ) && node->v != v[i];
+  zAssert( C++::zVecData (toTree + addToTree), result );
+}
+
 int main()
 {
   zVec v[N];
@@ -62,6 +79,7 @@ int main()
   for( i=0; i<N; i++ ) v[i] = zVecCreateList( 3, zRandF(-1,1), zRandF(-1,1), zRandF(-1,1) );
   assert_vec_data( v );
   assert_vec_data_tree( v );
+  assert_vec_data_add_to_tree( v );
   for( i=0; i<N; i++ ) zVecFree( v[i] );
   return 0;
 }

@@ -53,7 +53,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zVecDataMethod ){
  * zVecDataInit(), zVecDataAssignArray() and zVecDataAssignList() or zVecDataAssignAddrList()
  * according to the type of \a list, respectively, and the destructor
  * destroys the set. toTree(tree) destroys a tree \a tree, and works in the same way with
- * zVecDataToTree(). addTree(tree) works in the same way with zVecTreeToData().
+ * zVecDataToTree(). addToTree(tree) adds copies of the vectors to \a tree without destroying it in the
+ * same way with zVecTreeAddData(). addTree(tree) works in the same way with zVecTreeToData().
  */
 ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   /*! \cond */
@@ -100,6 +101,7 @@ ZDEF_DECLED_STRUCT( __ZM_CLASS_EXPORT, zVecData ){
   double nearestNeighbor(const zVec v, zVec *nn);
   zVec selectRand();
   zVecTree *toTree(zVecTree *tree);
+  zVecTree *addToTree(zVecTree *tree);
   zVecData *addTree(const zVecTree *tree);
   void fprint(FILE *fp);
   void print();
@@ -258,6 +260,7 @@ inline zVec zVecData::fetch(){ return zVecDataFetch( this ); }
 inline double zVecData::nearestNeighbor(const zVec v, zVec *nn){ return zVecDataNN( this, v, nn ); }
 inline zVec zVecData::selectRand(){ return zVecDataSelectRand( this ); }
 inline zVecTree *zVecData::toTree(zVecTree *tree){ zVecTreeDestroy( tree ); return zVecDataToTree( this, tree ); }
+inline zVecTree *zVecData::addToTree(zVecTree *tree){ return zVecTreeAddData( tree, this ); }
 inline zVecData *zVecData::addTree(const zVecTree *tree){ return zVecTreeToData( tree, this ); }
 inline void zVecData::fprint(FILE *fp){ zVecDataFPrint( fp, this ); }
 inline void zVecData::print(){ zVecDataPrint( this ); }
