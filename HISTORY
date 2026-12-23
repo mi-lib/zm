@@ -1,3 +1,7 @@
+2026.12.23. Modified a description of zLPSolvePDIP_PC to follow the change of the criterion of the duality gap. [zm_opt_lp]
+2026.12.23. Added assert_lp_pdip_redundant_failed to test zLPSolvePDIP_PC for problems which had failed, and modified lp_pdip_err_bound to follow the change of the criterion of the duality gap. [test]
+2026.12.23. Modified _zLP_PDIPError to evaluate the duality gap by x^T z relative to |c||x|. [zm_opt_lp_pdip]
+2026.12.23. Added _zLP_PDIPIndepRow, and modified _zLP_PDIPAlloc and _zLP_PDIPResidual to solve a problem only with linearly independent constraints and to check the residual of all constraints. [zm_opt_lp_pdip]
 2026.12.23. Added a description of zRRTInit. [zm_rrt]
 2026.12.23. Modified _zRRTExtendFuncDefault to take the length of extension instead of the ratio of division, and _zRRTListExtendTest, _zRRTListCheckNodeRewirable, _zRRTShortcutPathCheck and _zRRTListExtendEscape to give the length to the extension function. [zm_rrt]
 2026.12.23. Added tests of zVecMultiClusterXMeansBIC and zVecMultiClusterXMeansDensity. [test]

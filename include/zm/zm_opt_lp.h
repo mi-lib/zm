@@ -137,8 +137,8 @@ __ZM_EXPORT bool zLPFeasibleBase(const zMat a, const zVec b, zVec base);
  * zLPSolvePDIP_PC() is based on primal-dual interior-point method with Mehrotra s predictor-corrector
  * (S. Mehrotra, 1992). The initial point is also found by Mehrotra's heuristic. The problem is normalized
  * so that the norms of \a b and \a c are one, and the iteration is regarded as converged if the norms of
- * the residuals of the constraints and the dual constraints, and the duality gap relative to the scale of
- * its rounding error are not greater than zTOL. Linearly dependent constraints are allowed.
+ * the residuals of the constraints and the dual constraints, and the duality gap relative to the product
+ * of the norms of \a c and \a x are not greater than zTOL. Linearly dependent constraints are allowed.
  * \return
  * zLPSolvePDIP_PC() returns the true value if it succeeds to obtain the minimum value. Or, the false
  * value is returned when it fails to allocate enough working memory, finds size mismatch of \a a, \a b,

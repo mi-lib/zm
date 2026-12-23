@@ -247,7 +247,11 @@ __ZM_EXPORT zTensor zTensorSlice(const zTensorStruct *src, int axis, int start, 
  * zTensorToMat() makes a matrix \a m borrow the buffer of a tensor \a t of rank 2 whose last axis is
  * contiguous.
  * The column capacity of \a m is set for the stride of the first axis of \a t.
- * \a v and \a m have to point to structures prepared by the user.
+ * No element is copied, so that a change of an element of \a v or \a m is also a change of that of \a t.
+ * The buffer is neither freed by zVecFree() and zMatFree() nor by the destructors in C++, and \a v and
+ * \a m cannot be reallocated. They are valid only while the buffer of \a t exists.
+ * \a v and \a m have to point to structures prepared by the user. If they already have their own buffers,
+ * the buffers have to be freed in advance, since these functions do not free them.
  * \return
  * zTensorToVec() and zTensorToMat() return \a v and \a m, respectively, or the null pointer if \a t
  * cannot be viewed as a vector or a matrix.

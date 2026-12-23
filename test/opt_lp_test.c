@@ -344,7 +344,7 @@ bool generate_lp_inconsistent(int n, int m, zVec *c, zMat *a, zVec *b)
 
 /* an estimate of the error of the answer of zLPSolvePDIP_PC() for a problem with the answer ans, which
  * is based on the termination condition that the norm of the residual of the constraints and the duality
- * gap are not greater than zTOL times |b| and |c||x| + |b||y|, respectively. Let B and N be the columns
+ * gap are not greater than zTOL times |b| and |c||x|, respectively. Let B and N be the columns
  * of a corresponding to the basic and the non-basic variables, respectively. The error of the non-basic
  * variables dxN is bounded by the duality gap divided by the dual slack variables z_N = c_N - N^T y, where
  * y satisfies B^T y = c_B, and the error of the basic variables is bounded by B^+ ( rp - N dxN ). */
@@ -379,7 +379,7 @@ double lp_pdip_err_bound(zMat a, zVec b, zVec c, zVec ans)
     for( i=0; i<zMatRowSizeNC(nm); i++ )
       zVecElemNC(zn,j) -= zMatElemNC(nm,i,j) * zVecElemNC(y,i);
   zMulMatMat( bp, nm, bpn );
-  gap = zTOL * ( zVecNorm(c) * zVecNorm(ans) + zVecNorm(b) * zVecNorm(y) );
+  gap = zTOL * zVecNorm(c) * zVecNorm(ans);
   for( j=0; j<zVecSizeNC(zn); j++ ) dxn += 1 / zSqr( zVecElemNC(zn,j) );
   dxn = gap * sqrt( dxn );
   bound = dxn * ( 1 + zMatNorm(bpn) ) + zMatNorm(bp) * zTOL * zVecNorm(b);
@@ -405,6 +405,80 @@ bool check_lp_pdip(zMat a, zVec b, zVec c, zVec ans, zVec x)
     return false;
   }
   return true;
+}
+
+/* check a problem with 6 constraints including a redundant one and 10 variables given by arrays. */
+bool check_lp_pdip_array(double a_array[], double b_array[], double c_array[], double ans_array[])
+{
+  zMat a;
+  zVec b, c, ans, x;
+  bool result;
+
+  a = zMatCloneArray( a_array, 6, 10 );
+  b = zVecCloneArray( b_array, 6 );
+  c = zVecCloneArray( c_array, 10 );
+  ans = zVecCloneArray( ans_array, 10 );
+  x = zVecAlloc( 10 );
+  result = check_lp_pdip( a, b, c, ans, x );
+  zMatFree( a );
+  zVecFreeAtOnce( 4, b, c, ans, x );
+  return result;
+}
+
+/* problems with redundant equality constraints which had failed. */
+void assert_lp_pdip_redundant_failed(void)
+{
+  /* a redundant row almost vanishing due to cancellation, which had been regarded as independent */
+  double a1[] = {
+    -3291622.2380959634, -3292446.2308720164, 2982993.2125391704, 1118715.9192807737, 628759.77113635058,
+    -221902.9329566299, 1405237.7740553941, 871564.17950541514, 1385806.3122746604, -476923.08506050362,
+    -3249453.8164676512, -1223020.3137905777, -1012089.1172441345, -2829257.7139462121, -1692277.0239148345,
+    559446.75641156465, 1638830.8043515079, -2717789.7688900693, -3328638.865187319, 701335.41887625598,
+    411281.40031368664, -3351805.6169664292, 2892923.1442787545, -1280378.5321808185, 2323920.5593828941,
+    610161.02366717311, 1873637.3715491497, -2518484.9977638307, -2737732.218449343, 1139755.0544361859,
+    70.799156657294375, 70.816879831062607, -64.160887393655571, -24.062343092324316, -13.52392781317579,
+    4.7728868552760444, -30.225111543379782, -18.746382305667609, -29.807162274871594, 10.258088495669398,
+    2879859.865117149, 1984803.1369880326, -2349696.2984542968, 1703888.4523760588, -2510206.8255598592,
+    -1647253.7461946819, -1930167.7270310218, 19831.092585747803, 3113668.7954153852, 350331.37884698767,
+    2581083.7128676949, -3277219.7424296676, 2979153.085130936, 1773895.7421478441, 1472670.1117188027,
+    -2777301.1671877312, -725986.91041528748, 2366368.2318607792, -1974950.8602933816, 2131382.1015138892 };
+  double b1[] = {
+    29549946.369337324, -25311472.180680066, 24464975.629250824, -635.58668974531997, -27620546.327861235,
+    47799717.971712358 };
+  double c1[] = {
+    11.442419476008045, 15.335681415139867, -3.654296821593281, -1.1865127851534545, 6.9888131595041774,
+    7.2408626821499027, 1.8313785959168234, 5.2319000100105244, 6.4687284114961336, -2.2408957904829077 };
+  double ans1[] = {
+    0, 0, 8.2301690471894506, 0.04872282968105815, 3.8032848373528765,
+    0, 0, 4.6323813345824325, 0, 3.1113385556059283 };
+  /* a large Lagrange multiplier, which had loosened the criterion of the duality gap */
+  double a2[] = {
+    684140.71017541212, -869784.95183369133, 808318.22759007534, 726115.1492067643, 626565.10155827913,
+    951188.20132533589, 260594.15838833156, -54323.454496131671, 360082.12811912695, 469902.28555995668,
+    -1110600.4752290654, 172880.55285686423, 761451.99183734064, -1062267.192370343, 832546.42883215297,
+    -597582.09738763759, 145403.13596427464, 203135.08236254158, -65683.448331885375, -532976.97199433285,
+    929540.64623856009, -933870.91237418877, -5779.5385590747965, -579841.14321709878, 468995.42564875772,
+    1100358.670800088, -369022.95781080081, -183406.62596772701, 124784.44372696559, 92345.856646088912,
+    -29.081077217590117, 12.036465342938273, -31.231823324912565, -28.704907549667027, -21.158256175370138,
+    -30.003074888575203, -14.439137955545416, -17.761287152904082, -2.5169016030788187, 9.0792627162999171,
+    -840490.15156424884, -71697.055408912391, -1019652.947348703, 998116.26409619453, 11598.841543335759,
+    -470450.30175883422, 589263.52123655414, -680634.46238475235, 654663.71158574754, 771293.04443660914,
+    -780707.53411060083, 323129.68006594887, -838446.2374393089, -770608.92285029311, -568012.31540220289,
+    -805459.38641595829, -387631.5758048385, -476817.64303375816, -67568.475178427892, 243740.93001264043 };
+  double b2[] = {
+    13971703.845167639, -1812497.5383996088, 5809676.8816879205, -382.0312799753321, 7065159.8217235804,
+    -10255971.479703454 };
+  double c2[] = {
+    1.0104805098572849, 39.9256758996084, 17.620580785307219, 12.754355011706501, -16.986940684662802,
+    -19.937318661660161, 2.0218992388875821, 33.377151066949907, -18.342223609590974, -35.348190016246711 };
+  double ans2[] = {
+    0, 0.91234648388632256, 0, 0, 4.6189918659205995,
+    6.8885114385952502, 9.8271191026612925, 0, 0, 5.8692826740139363 };
+
+  zAssert( zLPSolvePDIP_PC (redundant constraint almost vanishing due to cancellation),
+    check_lp_pdip_array( a1, b1, c1, ans1 ) );
+  zAssert( zLPSolvePDIP_PC (redundant constraint with a large Lagrange multiplier),
+    check_lp_pdip_array( a2, b2, c2, ans2 ) );
 }
 
 void assert_lp_pdip(void)
@@ -730,6 +804,7 @@ int main(void)
   assert_lp_simplex_phase1_degenerate();
   assert_lp_feasible_base_many_constraints();
   assert_lp_pdip();
+  assert_lp_pdip_redundant_failed();
   assert_lp_megiddo_dyer();
   return 0;
 }

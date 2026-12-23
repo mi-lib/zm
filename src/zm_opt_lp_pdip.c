@@ -13,9 +13,12 @@
 #define ZM_LP_PDIP_STALL_ITER 15
 
 /* workspace for primal-dual interior-point method with Mehrotra's predictor-corrector, which solves
- * the problem normalized as c^T x / |c| -> min. subject to A x = b / |b| and x >= 0. */
+ * the problem normalized as c^T x / |c| -> min. subject to A x = b / |b| and x >= 0, where only
+ * linearly independent rows of A are dealt with. */
 typedef struct{
-  zMat a;
+  zMat a_org;           /* original coefficient matrix, which might include redundant rows */
+  zVec b_org, r_org;    /* normalized constant vector and residual of all the original constraints */
+  zMat a;               /* linearly independent rows of the original coefficient matrix */
   zVec b, c;            /* normalized constant vector and cost coefficient vector */
   zVec x, y, z;         /* primal variable, Lagrange multiplier and dual slack variable */
   zVec rp, rd, rc;      /* residuals of the primal, dual and complementarity conditions */
@@ -30,19 +33,44 @@ typedef struct{
 /* free the workspace for PD-IP. */
 static void _zLP_PDIPFree(_zLP_PDIP *dat)
 {
-  zVecFreeAtOnce( 18, dat->b, dat->c, dat->x, dat->y, dat->z, dat->rp, dat->rd, dat->rc, dat->dx, dat->dy, dat->dz, dat->dx2, dat->dy2, dat->dz2, dat->w, dat->t, dat->s, dat->e );
-  zMatFreeAtOnce( 4, dat->at, dat->aw, dat->l, dat->q );
+  zVecFreeAtOnce( 20, dat->b_org, dat->r_org, dat->b, dat->c, dat->x, dat->y, dat->z, dat->rp, dat->rd, dat->rc, dat->dx, dat->dy, dat->dz, dat->dx2, dat->dy2, dat->dz2, dat->w, dat->t, dat->s, dat->e );
+  zMatFreeAtOnce( 5, dat->a, dat->at, dat->aw, dat->l, dat->q );
   zIndexFree( dat->idx );
 }
 
-/* allocate the workspace for PD-IP. */
-static _zLP_PDIP *_zLP_PDIPAlloc(_zLP_PDIP *dat, const zMat a)
+/* linearly independent rows of a matrix a, the indices of which are put at the head of index. It is found
+ * from a without normalizing the rows, since a row which almost vanishes due to cancellation consists of
+ * rounding errors, and looks independent if it is normalized. */
+static zMat _zLP_PDIPIndepRow(const zMat a, zIndex *index)
 {
-  int m, n;
+  zMat l, q, ai = NULL;
+  int i, rank;
 
-  m = zMatRowSizeNC(a);
+  if( ( rank = zMatDecompLQAlloc( a, &l, &q, index ) ) >= 0 &&
+      ( ai = zMatAlloc( zMax( rank, 1 ), zMatColSizeNC(a) ) ) )
+    for( i=0; i<zMatRowSizeNC(ai); i++ )
+      zRawVecCopy( zMatRowBufNC(a,zIndexElemNC(*index,i)), zMatRowBufNC(ai,i), zMatColSizeNC(a) );
+  zMatFreeAtOnce( 2, l, q );
+  return ai;
+}
+
+/* allocate the workspace for PD-IP, and set the normalized problem, where nb and nc are the norms of b
+ * and c, respectively. */
+static _zLP_PDIP *_zLP_PDIPAlloc(_zLP_PDIP *dat, const zMat a, const zVec b, const zVec c, double nb, double nc)
+{
+  zIndex row;
+  int i, m, n;
+
+  if( !( dat->a = _zLP_PDIPIndepRow( a, &row ) ) ){
+    ZALLOCERROR();
+    zIndexFree( row );
+    return NULL;
+  }
+  m = zMatRowSizeNC(dat->a);
   n = zMatColSizeNC(a);
-  dat->a = a;
+  dat->a_org = a;
+  dat->b_org = zVecAlloc( zMatRowSizeNC(a) );
+  dat->r_org = zVecAlloc( zMatRowSizeNC(a) );
   dat->b = zVecAlloc( m );
   dat->c = zVecAlloc( n );
   dat->x = zVecAlloc( n );
@@ -66,13 +94,19 @@ static _zLP_PDIP *_zLP_PDIPAlloc(_zLP_PDIP *dat, const zMat a)
   dat->l = zMatAlloc( m, zMin( m, n ) );
   dat->q = zMatAlloc( zMin( m, n ), n );
   dat->idx = zIndexCreate( m );
-  if( !dat->b || !dat->c || !dat->x || !dat->y || !dat->z || !dat->rp || !dat->rd || !dat->rc ||
+  if( !dat->b_org || !dat->r_org || !dat->b || !dat->c || !dat->x || !dat->y || !dat->z || !dat->rp || !dat->rd || !dat->rc ||
       !dat->dx || !dat->dy || !dat->dz || !dat->dx2 || !dat->dy2 || !dat->dz2 ||
       !dat->w || !dat->t || !dat->s || !dat->e || !dat->at || !dat->aw || !dat->l || !dat->q || !dat->idx ){
     ZALLOCERROR();
     _zLP_PDIPFree( dat );
+    zIndexFree( row );
     return NULL;
   }
+  zVecDiv( b, nb, dat->b_org );
+  zVecDiv( c, nc, dat->c );
+  for( i=0; i<m; i++ )
+    zVecSetElemNC( dat->b, i, zVecElemNC(dat->b_org,zIndexElemNC(row,i)) );
+  zIndexFree( row );
   return dat;
 }
 
@@ -106,11 +140,14 @@ static bool _zLP_PDIPInit(_zLP_PDIP *dat)
   return true;
 }
 
-/* residuals of the primal and dual conditions rp = b - A x and rd = c - A^T y - z. */
+/* residuals of the primal and dual conditions rp = b - A x and rd = c - A^T y - z. The primal residual of
+ * all the original constraints is also computed to check the convergence. */
 static void _zLP_PDIPResidual(_zLP_PDIP *dat)
 {
   zMulMatVecNC( dat->a, dat->x, dat->rp );
   zVecSubNC( dat->b, dat->rp, dat->rp );
+  zMulMatVecNC( dat->a_org, dat->x, dat->r_org );
+  zVecSubNC( dat->b_org, dat->r_org, dat->r_org );
   zMulMatVecNC( dat->at, dat->y, dat->rd );
   zVecAddNCDRC( dat->rd, dat->z );
   zVecSubNC( dat->c, dat->rd, dat->rd );
@@ -119,8 +156,8 @@ static void _zLP_PDIPResidual(_zLP_PDIP *dat)
 /* decomposition of the normal matrix A X Z^-1 A^T of the Newton's equation. It is symmetrically scaled
  * by S so that the diagonal components are one, and is decomposed as S A X Z^-1 A^T S = L L^T, where L
  * is found by the LQ decomposition of S A (X Z^-1)^1/2 without forming the normal matrix, so that the
- * condition number is not squared. The rank-deficiency due to dependent constraints is detected in
- * the decomposition. */
+ * condition number is not squared. The rank-deficiency due to a wide range of X Z^-1 is detected in the
+ * decomposition. */
 static bool _zLP_PDIPDecomp(_zLP_PDIP *dat)
 {
   int i, j;
@@ -183,16 +220,12 @@ static double _zLP_PDIPStepLen(const zVec v, const zVec dv)
   return a;
 }
 
-/* error of the normalized problem, which is the maximum of the norms of the residuals rp and rd and the
- * duality gap relative to the scale of its rounding error. */
+/* error of the normalized problem, which is the maximum of the norms of the primal residual of all the
+ * original constraints and the dual residual, and the duality gap x^T z relative to |c| |x|, where |c| = 1.
+ * It does not depend on the magnitude of y. */
 static double _zLP_PDIPError(_zLP_PDIP *dat)
 {
-  double gap, scale;
-
-  gap = fabs( zVecInnerProd( dat->c, dat->x ) - zVecInnerProd( dat->b, dat->y ) );
-  if( ( scale = zVecNorm( dat->c ) * zVecNorm( dat->x ) + zVecNorm( dat->b ) * zVecNorm( dat->y ) ) > 0 )
-    gap /= scale;
-  return zMax3( zVecNorm( dat->rp ), zVecNorm( dat->rd ), gap );
+  return zMax3( zVecNorm( dat->r_org ), zVecNorm( dat->rd ), zVecInnerProd( dat->x, dat->z ) / zVecNorm( dat->x ) );
 }
 
 /* one iteration of Mehrotra's predictor-corrector method. */
@@ -238,12 +271,10 @@ bool zLPSolvePDIP_PC(const zMat a, const zVec b, const zVec c, zVec x, double *c
     ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH_VEC );
     return false;
   }
-  if( !_zLP_PDIPAlloc( &dat, a ) ) return false;
   /* normalization */
   if( ( nb = zVecNorm( b ) ) == 0 ) nb = 1;
   if( ( nc = zVecNorm( c ) ) == 0 ) nc = 1;
-  zVecDiv( b, nb, dat.b );
-  zVecDiv( c, nc, dat.c );
+  if( !_zLP_PDIPAlloc( &dat, a, b, c, nb, nc ) ) return false;
   if( !_zLP_PDIPInit( &dat ) ) goto TERMINATE;
   ZITERINIT( iter );
   for( i=0; i<iter; i++ ){
