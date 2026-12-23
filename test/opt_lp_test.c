@@ -882,12 +882,70 @@ void assert_lp_megiddo_dyer(void)
   zAssert( zLPMegiddoDyer (cost function set after constraints are added), result );
 }
 
+/* the maximum sphere inscribed in the intersection of two boxes, the corresponding faces of which are
+ * nearly parallel. The solution is known within the magnitude of the difference of the faces. */
+bool check_lp_simplex_inscribed_sphere(void)
+{
+  zMat a, r;
+  zVec b, c, y;
+  double w[6], d, cost, ans, v;
+  const int m = 12;
+  const double tol = 1.0e-8;
+  int i, j, k, num_trial = 2000;
+  bool result = true;
+
+  a = zMatAlloc( 4, m );
+  r = zMatAllocSqr( 3 );
+  b = zVecAlloc( 4 );
+  c = zVecAlloc( m );
+  y = zVecAlloc( m );
+  if( !a || !r || !b || !c || !y ){
+    result = false;
+    goto TERMINATE;
+  }
+  zVecSetElemNC( b, 3, 1 );
+  for( ; num_trial>0; num_trial-- ){
+    for( i=0; i<3; i++ ){ /* orthonormal axes of the boxes */
+      zRawVecRandUniform( zMatRowBufNC(r,i), 3, -1, 1 );
+      for( k=0; k<2; k++ ) /* reorthogonalization */
+        for( j=0; j<i; j++ )
+          zRawVecCatDRC( zMatRowBufNC(r,i), -zRawVecInnerProd( zMatRowBufNC(r,i), zMatRowBufNC(r,j), 3 ), zMatRowBufNC(r,j), 3 );
+      zRawVecDivDRC( zMatRowBufNC(r,i), zRawVecNorm( zMatRowBufNC(r,i), 3 ), 3 );
+    }
+    d = pow( 10, zRandF( -12, -9 ) );
+    for( k=0; k<6; k++ ) w[k] = HUGE_VAL;
+    for( i=0; i<m; i++ ){
+      k = i % 6; /* the axis is k/2, and the direction is either positive or negative */
+      for( j=0; j<3; j++ ){
+        v = zMatElemNC(r,k/2,j);
+        zMatSetElemNC( a, j, i, ( k % 2 ? -v : v ) + zRandF( -d, d ) );
+      }
+      zMatSetElemNC( a, 3, i, 1 );
+      zVecSetElemNC( c, i, zRandF( 0.001, 1 ) * ( k / 2 == 0 ? 0.001 : 1 ) );
+      if( zVecElemNC(c,i) < w[k] ) w[k] = zVecElemNC(c,i);
+    }
+    ans = 0.5 * zMin( zMin( w[0]+w[1], w[2]+w[3] ), w[4]+w[5] );
+    if( !zLPSolveSimplex( a, b, c, y, &cost ) || !check_lp_feasible( a, b, y, tol ) ||
+        !zIsTol( cost - ans, tol ) || !zIsTol( zVecInnerProd(c,y) - ans, tol ) ) result = false;
+  }
+ TERMINATE:
+  zMatFreeAtOnce( 2, a, r );
+  zVecFreeAtOnce( 3, b, c, y );
+  return result;
+}
+
+void assert_lp_simplex_inscribed_sphere(void)
+{
+  zAssert( zLPSolveSimplex (nearly parallel faces of polyhedra), check_lp_simplex_inscribed_sphere() );
+}
+
 int main(void)
 {
   zRandInit();
   assert_lp_simplex();
   assert_lp_simplex_redundant();
   assert_lp_simplex_scaled();
+  assert_lp_simplex_inscribed_sphere();
   assert_lp_feasible_base_parallel();
   assert_lp_simplex_degenerate();
   assert_lp_simplex_phase1_degenerate();

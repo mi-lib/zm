@@ -317,6 +317,11 @@ static bool _zQPASMInitBase(zQPActiveSet *as, const zMat a, const zVec b, zVec x
   tab.ib = zIndexCreate( zMatRowSizeNC(a) );
   tab.in = zIndexCreate( zMatColSizeNC(tab.a) - zMatRowSizeNC(a) );
   tab.ir = zIndexCreate( zMatRowSizeNC(a) );
+  /* the tableau is not rebuilt, since the coefficients do not directly correspond to a. */
+  tab._a_org = NULL;
+  tab._b_org = tab._c_org = NULL;
+  tab._ir_org = NULL;
+  tab._is_small_pivot = false;
   if( !tab.a || !tab.b ||!tab.c || !tab.ib || !tab.in || !tab.ir ){
     zLPTableauDestroy( &tab );
     return false;

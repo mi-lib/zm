@@ -18,6 +18,13 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zLPTableau ){
   zIndex ib; /*!< base index */
   zIndex in; /*!< non-base index */
   zIndex ir; /*!< relevant constraint index */
+  /*! \cond */
+  zMat _a_org;    /* original coefficient matrix */
+  zVec _b_org;    /* original constraint vector */
+  zVec _c_org;    /* original cost vector */
+  zIndex _ir_org; /* indices of original constraints that are not redundant */
+  bool _is_small_pivot; /* true if a small pivot that might spoil the tableau has been chosen */
+  /*! \endcond */
 };
 
 __BEGIN_DECLS
@@ -41,14 +48,32 @@ __BEGIN_DECLS
  */
 #define ZM_LP_SIMPLEX_PIVOT_TOL ( 1.0e-11 )
 
+/*! \brief relative threshold of pivots to rebuild tableau in simplex method.
+ *
+ * If a pivot smaller than this value times the maximum absolute value in the column has been chosen,
+ * the tableau is rebuilt from the original coefficients at the end of each stage in order to remove
+ * accumulated errors, and the iteration is resumed if the solution is not optimal.
+ */
+#define ZM_LP_SIMPLEX_REBUILD_TOL ( 1.0e-6 )
+
 /*! \brief create initial simplex tableau with slack variables.
  *
  * Each row of \a a and the corresponding component of \a b are divided by a power of two so that the
  * maximum absolute values of the rows are about the same.
+ * \a a and \a b are referred to by \a tab until zLPTableauDestroy() is called, so that they must not be
+ * modified nor freed before that.
  */
 __ZM_EXPORT bool zLPTableauCreate(zLPTableau *tab, const zMat a, const zVec b);
 /*! \brief destroy simplex tableau. */
 __ZM_EXPORT void zLPTableauDestroy(zLPTableau *tab);
+/*! \brief set cost vector of simplex tableau for the second stage.
+ *
+ * zLPTableauSetC() sets the cost vector \a c for a tableau \a tab. It has to be called after
+ * zLPTableauFindFeasibleBase() and before zLPTableauSimplex().
+ * \a c is referred to by \a tab until zLPTableauDestroy() is called, so that it must not be modified nor
+ * freed before that.
+ */
+__ZM_EXPORT void zLPTableauSetC(zLPTableau *tab, const zVec c);
 /*! \brief simplex method for initialized tableau. */
 __ZM_EXPORT bool zLPTableauSimplex(zLPTableau *tab);
 
@@ -101,8 +126,8 @@ __ZM_EXPORT bool zLPUnb2Std(const zMat a, const zVec c, const zVec x, zMat *as, 
 
 /*! \brief linear programming solver with the simplex method.
  *
- * zLPSolveSimplex() solves a linear programming problem by dual phase simplex method (1947 G. B. Danzig)
- * which forms:
+ * zLPSolveSimplex() solves a linear programming problem by dual phase simplex method proposed by G. B.
+ * Dantzig (1947), which forms:
  *   \a c^T x -> minimum
  *   subject to \a a x = \a b and x >= 0
  * where \a c is a coefficient vector of the cost funtion, \a a and \a b are a coefficient matrix and
@@ -115,6 +140,11 @@ __ZM_EXPORT bool zLPUnb2Std(const zMat a, const zVec c, const zVec x, zMat *as, 
  * which prevents the iteration from cycling. The iteration is regarded as trapped and fails if the
  * number of iterations exceeds five times the number of columns of the tableau, namely, the number of
  * constraints plus the number of variables.
+ *
+ * The simplex method was published in the following paper:
+ *  G. B. Dantzig, Maximization of a Linear Function of Variables Subject to Linear Inequalities, in
+ *  T. C. Koopmans (ed.), Activity Analysis of Production and Allocation, Cowles Commission Monograph,
+ *  No. 13, pp. 339--347, John Wiley & Sons, 1951.
  *
  * The result optimum value is stored where \a cost points, unless \a cost is the null pointer.
  * \return

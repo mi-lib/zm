@@ -1,3 +1,8 @@
+2026.12.23. Added a test of zLPSolveSimplex for nearly parallel faces of polyhedra to opt_lp_test. [test]
+2026.12.23. Added _zLPTableauFindDualPivot to recover the feasibility of rebuilt tableau. [zm_opt_lp_simplex]
+2026.12.23. Debugged _zLPTableauSimplex to rebuild tableau from the original coefficients if small pivots have been chosen. [zm_opt_lp_simplex]
+2026.12.23. Renamed _zLPTableauSetC to zLPTableauSetC, and made it public. [zm_opt_lp_simplex]
+2026.12.23. Added pointers to the original coefficients to zLPTableau, and ZM_LP_SIMPLEX_REBUILD_TOL. [zm_opt_lp]
 2026.12.23. Added tests of zLPSolveSimplex for variously scaled constraints and zLPFeasibleBase for nearly parallel constraints and contradictory constraints to opt_lp_test, and tests of zQPSolveASM and zQPSolveGI for nearly parallel constraints to opt_qp_test. [test]
 2026.12.23. Debugged zQPSolveASM to detect stall by the minimum cost instead of the move of the solution. [zm_opt_qp_asm]
 2026.12.23. Changed ZM_LP_SIMPLEX_PIVOT_TOL to 1.0e-11. [zm_opt_lp]
