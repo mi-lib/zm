@@ -450,6 +450,51 @@ void assert_qp_gi(void)
   zAssert( zQPSolveGI (constraints crossing at the origin), check_qp_cone( zQPSolveGI ) );
 }
 
+/* zQPSolveASM and zQPSolveGI have to provide the same result for random problems, some of which are
+ * not feasible. */
+void assert_qp_asm_gi(void)
+{
+  zMat q, a, r;
+  zVec c, b, x1, x2;
+  const int n = 4, m = 8;
+  const double tol = 1.0e-9;
+  double cost1, cost2;
+  int i, num_trial = 1000;
+  bool ret1, ret2, result = true;
+
+  q = zMatAllocSqr( n );
+  r = zMatAllocSqr( n );
+  a = zMatAlloc( m, n );
+  c = zVecAlloc( n );
+  b = zVecAlloc( m );
+  x1 = zVecAlloc( n );
+  x2 = zVecAlloc( n );
+  if( !q || !r || !a || !c || !b || !x1 || !x2 ){
+    result = false;
+    goto TERMINATE;
+  }
+  zEchoOff();
+  for( ; num_trial>0; num_trial-- ){
+    zMatRandUniform( r, -3, 3 );
+    zMulMatTMat( r, r, q );
+    for( i=0; i<n; i++ ) zMatElemNC(q,i,i) += 1.0; /* to guarantee positive-definiteness */
+    zVecRandUniform( c, -10, 10 );
+    zMatRandUniform( a, -3, 3 );
+    zVecRandUniform( b, -1, 1 );
+    ret1 = zQPSolveASM( q, c, a, b, x1, &cost1 );
+    ret2 = zQPSolveGI( q, c, a, b, x2, &cost2 );
+    if( ret1 != ret2 ) result = false;
+    if( ret1 && ret2 &&
+        ( zVecDist( x1, x2 ) > tol * ( 1 + zVecNorm(x2) ) || fabs( cost1 - cost2 ) > tol * ( 1 + fabs(cost2) ) ) )
+      result = false;
+  }
+  zEchoOn();
+ TERMINATE:
+  zMatFreeAtOnce( 3, q, r, a );
+  zVecFreeAtOnce( 4, c, b, x1, x2 );
+  zAssert( zQPSolveASM + zQPSolveGI (consistency), result );
+}
+
 void assert_qp_lemke(void)
 {
   zMat q, a;
@@ -476,6 +521,7 @@ int main(void)
   zRandInit();
   assert_qp_asm();
   assert_qp_gi();
+  assert_qp_asm_gi();
   assert_qp_lemke();
   return 0;
 }

@@ -1,3 +1,8 @@
+2026.12.23. Added _zQPActiveSetIsIndep to check linear dependence of a constraint on the active constraints in accordance with the magnification of the round-off error. [zm_opt_qp_asm]
+2026.12.23. Added assert_qp_asm_gi to test the consistency of zQPSolveASM and zQPSolveGI to opt_qp_test. [test]
+2026.12.23. Modified zQPSolveGI to update the product of the inverse Cholesky factor and the linear coefficient vector instead of computing it at every iteration. [zm_opt_qp_asm]
+2026.12.23. Debugged _zQPASMAddEq not to repeat choosing a blocking constraint that is linearly dependent on the active constraints. [zm_opt_qp_asm]
+2026.12.23. Modified zQPSolveASM and zQPSolveGI to share zQPActiveSet, and merged zm_opt_qp_gi into zm_opt_qp_asm. [zm_opt_qp_asm]
 2026.12.23. Added tests of zQPSolveASM and zQPSolveGI for variously scaled constraints and constraints crossing at the origin, and a test of zQPSolveASM for equality constraints to opt_qp_test. [test]
 2026.12.23. Modified zQPSolveASM to relax the limit of iterations without moving the solution. [zm_opt_qp_asm]
 2026.12.23. Modified _zQPASMInitBase to normalize constraints. [zm_opt_qp_asm]
