@@ -110,7 +110,7 @@ __ZM_EXPORT double zRiccatiResidual(const zMat a, const zMat g, const zMat q, co
  * solution with the smallest residual is returned. It fails if
  *  - the residual stops decreasing at a value not smaller than \a tol after the iteration reaches
  *    the region of the quadratic convergence,
- *  - the iteration is repeated more than \a iter times (when zero is given for \a iter, Z_MAX_ITER_NUM
+ *  - the iteration is repeated more than \a iter times (when zero is given for \a iter, ZM_MAX_ITER_NUM
  *    is adopted instead), or
  *  - the residual is converging only linearly when it becomes smaller than \a tol, which happens if
  *    no stabilizing solution exists, i.e., A - G P approaches to having eigenvalues on the imaginary

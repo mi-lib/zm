@@ -381,7 +381,7 @@ zVec zLESolveLURI(const zMat a, const zVec b, zVec ans)
   }
   zLESolveLU( l, u, bb, ans, index );
   /* the iteration terminates when the correction becomes negligible or stops decreasing. */
-  for( i=0; i<Z_MAX_ITER_NUM; i++ ){
+  for( i=0; i<ZM_MAX_ITER_NUM; i++ ){
     _zLEResidualDot2( ab, bb, ans, res );
     zLESolveLU( l, u, res, err, index );
     if( ( err_norm = zVecNorm( err ) ) >= err_norm_old ) break;
@@ -389,7 +389,7 @@ zVec zLESolveLURI(const zMat a, const zVec b, zVec ans)
     if( err_norm <= DBL_EPSILON * zVecNorm( ans ) ) break;
     err_norm_old = err_norm;
   }
-  if( i == Z_MAX_ITER_NUM ) ZITERWARN( Z_MAX_ITER_NUM );
+  if( i == ZM_MAX_ITER_NUM ) ZM_ITER_WARN( ZM_MAX_ITER_NUM );
   ret = zVecAmpNC( ans, s, ans );
 
  TERMINATE:
@@ -432,8 +432,8 @@ zVec zLESolveGaussSeidel(const zMat a, const zVec b, zVec ans)
     }
     /* converged if the change is negligible relative to the solution */
     if( dx_max <= zTOL * x_max ) break;
-    if( i == Z_MAX_ITER_NUM ){
-      ZITERWARN( Z_MAX_ITER_NUM );
+    if( i == ZM_MAX_ITER_NUM ){
+      ZM_ITER_WARN( ZM_MAX_ITER_NUM );
       break;
     }
   }

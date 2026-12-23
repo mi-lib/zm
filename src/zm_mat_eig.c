@@ -269,8 +269,8 @@ double zMatEigPower(const zMat m, zVec eigvec, int iter)
   double eigval;
 
   _zMatEigPowerCheckSize( m, eigvec );
-  ZITERINIT( iter );
-  if( _zMatEigPowerIter( _zMatEigPowerMulMat, NULL, m, eigvec, iter, &eigval ) == 0 ) ZITERWARN( iter );
+  ZM_ITER_INIT( iter );
+  if( _zMatEigPowerIter( _zMatEigPowerMulMat, NULL, m, eigvec, iter, &eigval ) == 0 ) ZM_ITER_WARN( iter );
   return eigval;
 }
 
@@ -325,9 +325,9 @@ double zMatEigPowerInv(const zMat m, zVec eigvec, int iter)
     zVecZero( eigvec );
     goto TERMINATE;
   }
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   if( ( ret = _zMatEigPowerIter( _zMatEigPowerMulInv, NULL, &lu, eigvec, iter, &eigval ) ) == 0 )
-    ZITERWARN( iter );
+    ZM_ITER_WARN( iter );
   if( ret >= 0 )
     eigval = 1.0 / eigval; /* the dominant eigenvalue of the inverse is never zero. */
  TERMINATE:
@@ -608,8 +608,8 @@ bool zMatSymEigJacobi(const zMat m, zVec eigval, zMat eigbase)
       }
     }
     if( is_complete ) break;
-    if( n >= Z_MAX_ITER_NUM ){
-      ZITERWARN( Z_MAX_ITER_NUM );
+    if( n >= ZM_MAX_ITER_NUM ){
+      ZM_ITER_WARN( ZM_MAX_ITER_NUM );
       goto TERMINATE;
     }
   }
@@ -672,8 +672,8 @@ static bool _zMatSVDJacobi(zMat a, int k, zMat u)
       }
     }
     if( is_complete ) return true;
-    if( n >= Z_MAX_ITER_NUM ){
-      ZITERWARN( Z_MAX_ITER_NUM );
+    if( n >= ZM_MAX_ITER_NUM ){
+      ZM_ITER_WARN( ZM_MAX_ITER_NUM );
       return false;
     }
   }

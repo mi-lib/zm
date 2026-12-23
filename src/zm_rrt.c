@@ -199,7 +199,7 @@ static bool _zRRTFindPath(zRRT *rrt, zVec start, int iter, void *util, zVecList 
   if( !_zRRTListCloneNode( &rrt->slist, start, 0, NULL ) ||
       !( vr = zVecAlloc( zVecSizeNC(start) ) ) ) return false;
   /* loop */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     zVecRand( vr, rrt->min, rrt->max );
     if( ( ext_ret = extendfunc( rrt, &rrt->slist, vr, util ) ) == ZRRT_EXT_ALLOCERROR ) break;
@@ -207,7 +207,7 @@ static bool _zRRTFindPath(zRRT *rrt, zVec start, int iter, void *util, zVecList 
     if( rrt->_check_goal( zListHead(&rrt->slist)->data.v, util ) )
       goto TERMINATE;
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   ret = false;
 
  TERMINATE:
@@ -407,7 +407,7 @@ bool zRRTFindPathDual(zRRT *rrt, zVec start, zVec goal, int iter, void *util, zV
   list1 = &rrt->slist;
   list2 = &rrt->glist;
   /* loop */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     zVecRand( vr, rrt->min, rrt->max );
     if( ( ext_ret = _zRRTListExtend( rrt, list1, vr, util ) ) == ZRRT_EXT_ALLOCERROR ) break;
@@ -416,7 +416,7 @@ bool zRRTFindPathDual(zRRT *rrt, zVec start, zVec goal, int iter, void *util, zV
       goto TERMINATE;
     zSwap( zRRTList*, list1, list2 );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   ret = false;
 
  TERMINATE:
@@ -508,14 +508,14 @@ bool zRRTEscape(zRRT *rrt, zVec start, int iter, void *util, zVec goal)
   if( !_zRRTListCloneNode( &rrt->slist, start, 0, NULL ) ) return false;
   if( !( vr = zVecAlloc( zVecSizeNC(start) ) ) ) return false;
   /* loop */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     zVecRand( vr, rrt->min, rrt->max );
     if( ( ext_ret = _zRRTListExtendEscape( rrt, &rrt->slist, vr, util ) ) == ZRRT_EXT_REACHED )
       goto TERMINATE;
     if( ext_ret == ZRRT_EXT_ALLOCERROR ) break;
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   ret = false;
 
  TERMINATE:

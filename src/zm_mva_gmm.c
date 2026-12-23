@@ -321,14 +321,14 @@ zGMM *zGMMCreateEM(zGMM *gmm, zVecData *points)
   }
   zVecMultiClusterDestroy( &mc );
   /* iteration */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     _zGMMCreateEMExpect( gmm, points, pdf, load, load_det, nk );
     if( _zGMMLogLikelihood( gmm, load_det ) )
       goto TERMINATE;
     _zGMMCreateEMMaximize( gmm, points, load, nk );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
  TERMINATE:
   zMatFree( load );
   zMatFree( pdf );

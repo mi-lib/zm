@@ -190,8 +190,8 @@ __ZM_EXPORT zVec zLESolveLURI(const zMat a, const zVec b, zVec ans);
  * the null pointer.
  * \notes
  * Since Gauss-Seidel's method is an iterating computation, it might not converge to a certain vector.
- * Iteration is executed up to Z_MAX_ITER_NUM times. If the iteration does not finish even after trying
- * over Z_MAX_ITER_NUM times, the function gives it up to calculate.
+ * Iteration is executed up to ZM_MAX_ITER_NUM times. If the iteration does not finish even after trying
+ * over ZM_MAX_ITER_NUM times, the function gives it up to calculate.
  */
 __ZM_EXPORT zVec zLESolveGaussSeidel(const zMat a, const zVec b, zVec ans);
 

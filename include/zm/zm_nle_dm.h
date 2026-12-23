@@ -194,7 +194,7 @@ __ZM_EXPORT zNLE *zNLEAssignBroyden(zNLE *nle);
  * iterations (see ZM_NLE_NR_DECREASE_RATIO_MIN).
  * \a iter is the maximum iteration number. Iteration
  * would be done up to \a iter times. When \a iter is
- * zero, Z_MAX_ITER_NUM defined in zm_misc.h is chosen
+ * zero, ZM_MAX_ITER_NUM defined in zm_misc.h is chosen
  * instead.
  * A half of the weighted squared norm of the residual
  * vector at the answer is stored where \a err points, if

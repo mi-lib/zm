@@ -350,7 +350,7 @@ static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, do
     p = NULL;
     goto TERMINATE;
   }
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( k=0; ; k++ ){
     err = _zRiccatiResidual( a, g, q, p, res, w1, w2, &scale );
     if( converged ){
@@ -367,7 +367,7 @@ static zMat _zRiccatiUpdateKleinman(const zMat a, const zMat g, const zMat q, do
     }
     if( k >= iter ){
       if( converged ) break;
-      ZITERWARN( iter );
+      ZM_ITER_WARN( iter );
       p = NULL;
       goto TERMINATE;
     }

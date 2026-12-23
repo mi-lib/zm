@@ -139,7 +139,7 @@ __ZM_EXPORT zODE *zODEAssignCom(zODE *ode, const zODECom *com);
  * \a dim is the size of vector to be integrated.
  * \a num is a step number of differential vector history to be involved in the computation for "Adams"
  * (from 1 to 12) and "Gear" (from 1 to 6), which is modified into the range with a warning. For implicit methods "BEuler", "TR", "Gauss" and "Radau", it is instead the maximum number
- * of iterations to solve the nonlinear equation in each time step, where Z_MAX_ITER_NUM defined in
+ * of iterations to solve the nonlinear equation in each time step, where ZM_MAX_ITER_NUM defined in
  * zm_misc.h is chosen if it is zero. It is ignored by the other methods.
  *
  * \a f is a pointer to a function which returns the differential vector at the time \a t and the state \a x

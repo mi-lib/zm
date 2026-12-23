@@ -149,7 +149,7 @@ static int _zOptNMTry(zOptNM *opt, zVec var, double (* f)(const zVec,void*), voi
   int i;
   double newval, bestval;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     if( _zOptNMCheck( opt, tol ) ){
       zVecCopyNC( opt->e[zIndexTail(opt->index)], var );
@@ -184,7 +184,7 @@ static int _zOptNMTry(zOptNM *opt, zVec var, double (* f)(const zVec,void*), voi
     zVecSetElemNC( opt->eval, zIndexHead(opt->index), newval );
     _zOptNMReord( opt );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   return -1;
 }
 

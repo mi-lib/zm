@@ -899,7 +899,7 @@ int zOptDMSolve(zOptDM *opt, const zVec var, void *util, double tol, int iter, d
   zMatIdent( opt->_h );
   opt->_to_start = true;
   opt->_b = 0; /* for conjugate gradient method */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   if( ( opt->_xscale = zVecElemAbsMax( var, NULL ) ) == 0 ) opt->_xscale = 1.0;
   *eval = opt->eval( var, util );
   opt->_grad( opt, var, opt->_g, util );
@@ -941,6 +941,6 @@ int zOptDMSolve(zOptDM *opt, const zVec var, void *util, double tol, int iter, d
     opt->_update_h( opt, i ); /* update quasi-hessian matrix */
     opt->_to_start = false;
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   return -1;
 }

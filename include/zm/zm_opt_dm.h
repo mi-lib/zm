@@ -296,7 +296,7 @@ __ZM_EXPORT void zOptDMDestroy(zOptDM *opt);
  *    (ZM_OPT_DM_GRAD_MIN by default) times that at the initial point,
  *  - the maximum absolute component of the step becomes smaller than \a tol ( |\a var|inf + s0 ), where
  *    s0 is the maximum absolute component of the initial guess (1 if it is zero), or
- *  - the number of iterations exceeds \a iter. If \a iter is zero, Z_MAX_ITER_NUM is used instead.
+ *  - the number of iterations exceeds \a iter. If \a iter is zero, ZM_MAX_ITER_NUM is used instead.
  * The value of the function at the solution is stored where \a eval points, if it is not the null
  * pointer.
  * If the initial guess is at the boundary of the domain of the function, it might fail to compute the

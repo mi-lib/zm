@@ -18,7 +18,7 @@ static bool _zFresnelIntgGilbert(double x, double *s, double *c)
   *s = sum = 0;
   *c = t = x;
   t0 = zPI_2 * x * x;
-  for( n=3, i=1; i<=Z_MAX_ITER_NUM; i++, n+=2 ){
+  for( n=3, i=1; i<=ZM_MAX_ITER_NUM; i++, n+=2 ){
     t *= t0/i;
     sum += ( i % 4 <= 1 ? t : -t ) / n;
     if( t < fabs(sum) * zTOL ) break;
@@ -30,8 +30,8 @@ static bool _zFresnelIntgGilbert(double x, double *s, double *c)
       sum = *s;
     }
   }
-  if( i > Z_MAX_ITER_NUM ){
-    ZITERWARN( Z_MAX_ITER_NUM );
+  if( i > ZM_MAX_ITER_NUM ){
+    ZM_ITER_WARN( ZM_MAX_ITER_NUM );
     return false;
   }
   return true;
@@ -51,7 +51,7 @@ static bool _zFresnelIntgLentz(double x, double *s, double *c)
   _zComplexCreate( &cc, 1.0/ZM_FRESNEL_FP_MIN, 0.0 );
   zComplexCDiv( &z1, &b, &d );
   _zComplexCopy( &d, &h );
-  for( n=1, i=2; i<=Z_MAX_ITER_NUM; i++, n+=2 ){
+  for( n=1, i=2; i<=ZM_MAX_ITER_NUM; i++, n+=2 ){
     a = -n * (n+1);
     b.re += 4.0;
     _zComplexMul( &d, a, &cd );
@@ -65,8 +65,8 @@ static bool _zFresnelIntgLentz(double x, double *s, double *c)
     del.re -= 1.0;
     if( zComplexIsTiny( &del ) ) break;
   }
-  if( i > Z_MAX_ITER_NUM ){
-    ZITERWARN( Z_MAX_ITER_NUM );
+  if( i > ZM_MAX_ITER_NUM ){
+    ZM_ITER_WARN( ZM_MAX_ITER_NUM );
     ret = false;
   }
   zSinCos( pix2, &sp, &cp );

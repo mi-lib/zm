@@ -663,7 +663,7 @@ static int _zVecMultiClusterKMeansRecluster(zVecMultiCluster *mc)
   double d, dmin;
   int i, iter = 0;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     /* compute core of clusters */
     zListForEach( zVecMultiClusterClusterList(mc), cc1 ){
@@ -694,7 +694,7 @@ static int _zVecMultiClusterKMeansRecluster(zVecMultiCluster *mc)
     }
     if( ismoved == false ) return i; /* clusters settled */
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   return iter;
 }
 

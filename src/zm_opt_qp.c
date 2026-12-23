@@ -104,7 +104,7 @@ double zCGSolve(const zMat q, const zVec c, zVec ans, int iter)
   zVecAddDRC( g, c );
   if( zVecIsTiny( g ) ) goto TERMINATE;
   zVecCopy( g, d );
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     zMulMatVecNC( q, d, qd );
     s = zVecInnerProd( d, qd );
@@ -115,7 +115,7 @@ double zCGSolve(const zMat q, const zVec c, zVec ans, int iter)
     b = zVecInnerProd( g, qd ) / s;
     zVecCat( g, b, d, d );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
 
  TERMINATE:
   result = zQuadraticValue( q, c, ans );

@@ -288,7 +288,7 @@ double zNURBSVecNN(const zNURBS *nurbs, const zVec v, zVec nn)
   s2 = zBSplineParamKnotE(&nurbs->param);
 
   dmin1 = dmin2 = HUGE_VAL;
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     s1old = s1;
     s2old = s2;

@@ -30,7 +30,7 @@ zClothoid *zClothoidCreateSegment(zClothoid *cl, double x0, double y0, double f0
     zSwap( double, a0, a1 );
     zSwap( double, fs0, fs1 );
   }
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( fs=0, i=0; i<iter; i++ ){
     am = _zClothoidArg( f0, f1, fs );
     if( zIsTiny( a - am ) ) break;
@@ -43,7 +43,7 @@ zClothoid *zClothoidCreateSegment(zClothoid *cl, double x0, double y0, double f0
     }
     fs = 0.5 * ( fs0 + fs1 );
   }
-  if( i >= iter ) ZITERWARN( iter );
+  if( i >= iter ) ZM_ITER_WARN( iter );
   cl->x0 = x0;
   cl->y0 = y0;
   zFresnelIntgGen( 1, ( cl->f0 = f0 ), ( cl->fc = f1 - f0 - fs ), ( cl->fs = fs ), &s, &c );

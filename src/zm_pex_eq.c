@@ -150,7 +150,7 @@ static zCVec _zPexBHDST(zPex pex, const zPex org, zCVec ans, double tol, int ite
   double p, q, pr, qr, *b, *c;
   bool converged = false;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   b = zAlloc( double, zPexDim(pex) + 1 );
   c = zAlloc( double, zPexDim(pex) + 1 );
   if( !b || !c ){
@@ -182,7 +182,7 @@ static zCVec _zPexBHDST(zPex pex, const zPex org, zCVec ans, double tol, int ite
         if( ( converged = _zPexBH( &p, &q, pex, n, tol, iter, b, c ) ) ) break;
       }
       if( !converged ){
-        ZITERWARN( iter );
+        ZM_ITER_WARN( iter );
         ans = NULL;
         goto TERMINATE;
       }
@@ -353,7 +353,7 @@ zCVec zPexDKA(const zPex pex, zCVec ans, double tol, int iter)
   }
   if( r0 == 0 ) goto SUCCESS; /* pex(x) = a_n (x+s)^n, the roots of which are all -s */
   /* Durand's method with Kerner's interpretation */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( k=0; k<iter; k++ ){
     for( res_max=0, i=0; i<n; i++ ){
       _zPexEqCVal( as, zCVecElemNC(ans,i), &p[i], NULL, &r );
@@ -376,7 +376,7 @@ zCVec zPexDKA(const zPex pex, zCVec ans, double tol, int iter)
     for( i=0; i<n; i++ )
       zComplexSub( zCVecElemNC(ans,i), &p[i], zCVecElemNC(ans,i) );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
  SUCCESS:
   _zPexEqScaleRoots( ans, n, e );
  TERMINATE:

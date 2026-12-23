@@ -161,7 +161,7 @@ bool zLCPSolveIP(const zMat m, const zVec q, zVec w, zVec z)
   }
   /* initial interior point */
   _zLCPIP_PCIni( &wm, m, q, w, z );
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     _zLCPIP_PCErr( &wm, m, q, w, z );
     if( zVecIsTiny( wm.r ) && zIsTiny( wm.e ) ) break;
@@ -180,7 +180,7 @@ bool zLCPSolveIP(const zMat m, const zVec q, zVec w, zVec z)
     zVecAddNCDRC( z, wm.dz );
   }
   zVecTouchup( z, zTOL );
-  if( i == iter ) ZITERWARN( iter );
+  if( i == iter ) ZM_ITER_WARN( iter );
   ret = true;
 
  TERMINATE:

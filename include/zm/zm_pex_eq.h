@@ -19,7 +19,7 @@ __BEGIN_DECLS
  * \a tol is a tolerance to terminate iteration relative to the scale of the problem. If zero or a negative
  * value is given, zTOL is used instead.
  * \a iter is the maximum number of iteration. When it runs over \a iter times, it is aborted. If zero is
- * given for \a iter, Z_MAX_ITER_NUM defined in zm_misc.h is used instead.
+ * given for \a iter, ZM_MAX_ITER_NUM defined in zm_misc.h is used instead.
  *
  * zPexDKA() regards the iteration as converged if the residual |\a pex(z)| at every approximate root z is
  * not greater than \a tol times the scale of the rounding error of the value, sum_k |a_k| |z|^k, where

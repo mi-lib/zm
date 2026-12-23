@@ -93,11 +93,11 @@ __ZM_EXPORT double zPhaseNormalize(double angle);
 #define zE 2.7182818284590452354
 
 /*! \brief maximum number of iteration times. */
-#define Z_MAX_ITER_NUM 10000
+#define ZM_MAX_ITER_NUM 10000
 /*! \brief set the muximum iteration number. */
-#define ZITERINIT(iter) do{ if( (iter) <= 0 ) (iter) = Z_MAX_ITER_NUM; } while(0)
+#define ZM_ITER_INIT(iter) do{ if( (iter) <= 0 ) (iter) = ZM_MAX_ITER_NUM; } while(0)
 /*! \brief warn when an iteration counts over the maximum. */
-#define ZITERWARN(iter) ZRUNWARN( ZM_WARN_ITERATION, (iter) )
+#define ZM_ITER_WARN(iter) ZRUNWARN( ZM_WARN_ITERATION, (iter) )
 
 /*! \brief sign function.
  *

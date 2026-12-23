@@ -76,7 +76,7 @@ __ZM_EXPORT zMat zMulInvMatMatAndVec(const zMat m1, const zMat m2, const zVec v,
  * zMatInvHotelling() computes the inverse matrix of a given matrix \a m by Hotelling's method.
  * The result is put into \a im, if it succeeds.
  * \a tol is the tollerance of iteration.
- * \a iter is the maximum number of iteration. If zero is given for it, Z_MAX_ITER_NUM defined in
+ * \a iter is the maximum number of iteration. If zero is given for it, ZM_MAX_ITER_NUM defined in
  * "zm_misc.h" is used instead.
  * \return
  * zMatInvHotelling() returns the pointer \a im if succeeds. If it fails to allocate for working

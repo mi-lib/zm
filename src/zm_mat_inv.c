@@ -358,7 +358,7 @@ zMat zMatInvHotelling(const zMat m, zMat im, double tol, int iter)
 
   zMatT( m, im );
   zMatDivDRC( im, zMatSqrNorm(m) );
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( mc=im, mn=im2, i=0; i<iter; i++ ){
     /* update */
     zMulMatMatNC( m, mc, mn );
@@ -376,7 +376,7 @@ zMat zMatInvHotelling(const zMat m, zMat im, double tol, int iter)
     /* swap working memory */
     zSwap( zMat, mc, mn );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
 
  TERMINATE:
   zMatFree( im2 );

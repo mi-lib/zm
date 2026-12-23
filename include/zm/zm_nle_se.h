@@ -53,7 +53,7 @@ __BEGIN_DECLS
  * halving it until the function is evaluated validly. The function has to be valid at \a x1 and \a x2.
  * The iteration succeeds if |\a f(x)| becomes smaller than \a tol_err. It fails if the step becomes
  * smaller than \a tol_step ( |x| + s0 ), or the number of iterations exceeds \a iter. If \a iter is
- * zero, Z_MAX_ITER_NUM is used instead.
+ * zero, ZM_MAX_ITER_NUM is used instead.
  * \return
  * These functions return the number of iterations, i.e., the number of evaluations of \a f except
  * those at \a x1 and \a x2, if they succeed. They return 0 if \a x1 or \a x2 is a root.

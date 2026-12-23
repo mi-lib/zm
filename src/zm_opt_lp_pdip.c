@@ -276,7 +276,7 @@ bool zLPSolvePDIP_PC(const zMat a, const zVec b, const zVec c, zVec x, double *c
   if( ( nc = zVecNorm( c ) ) == 0 ) nc = 1;
   if( !_zLP_PDIPAlloc( &dat, a, b, c, nb, nc ) ) return false;
   if( !_zLP_PDIPInit( &dat ) ) goto TERMINATE;
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     _zLP_PDIPResidual( &dat );
     if( ( err = _zLP_PDIPError( &dat ) ) <= zTOL ){
@@ -296,7 +296,7 @@ bool zLPSolvePDIP_PC(const zMat a, const zVec b, const zVec c, zVec x, double *c
       break;
     }
   }
-  if( i == iter ) ZITERWARN( iter );
+  if( i == iter ) ZM_ITER_WARN( iter );
  TERMINATE:
   zVecMul( dat.x, nb, x );
   if( cost ) *cost = zVecInnerProd( c, x );

@@ -45,7 +45,7 @@ __ZM_EXPORT zMat zMatToHessenberg(const zMat m, zMat h, zMat p);
  * It is computed by the implicit double-shift QR method, which is the same with zMatEigDQR().
  *
  * \a iter is the maximum number of iterations to find each eigenvalue (or each pair of complex
- * conjugate eigenvalues). When zero is given for \a iter, Z_MAX_ITER_NUM is adopted instead.
+ * conjugate eigenvalues). When zero is given for \a iter, ZM_MAX_ITER_NUM is adopted instead.
  * \return
  * zMatDecompSchur() returns the false value if \a m is not a square matrix, the sizes of \a t and \a u
  * do not coincide with that of \a m, it fails to allocate internal working memory, or the iteration

@@ -109,7 +109,7 @@ static int _zNLE1Bracket(double (* f)(double,void*), double *answer, double *x1,
 /* the iteration terminates if the number of evaluations count exceeds iter. */
 static int _zNLE1Fail(int count, int iter)
 {
-  if( count >= iter ) ZITERWARN( iter );
+  if( count >= iter ) ZM_ITER_WARN( iter );
   return -1;
 }
 
@@ -119,7 +119,7 @@ int zNLE1Bisec(double (* f)(double,void*), double *answer, double x1, double x2,
   double xm, f1, f2, fm, s0;
   int count, ret;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   s0 = _zNLE1Scale( x1, x2 );
   if( ( ret = _zNLE1Bracket( f, answer, &x1, &x2, util, &f1, &f2, s0, tol_step, tol_err, iter, &count ) ) != 0 )
     return ret > 0 ? count : -1;
@@ -144,7 +144,7 @@ int zNLE1Secant(double (* f)(double,void*), double *answer, double x1, double x2
   double f1, f2, fc, xc, s0;
   int count = 0, ret;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   s0 = _zNLE1Scale( x1, x2 );
   *answer = x1;
   if( zIsTol( ( f1 = f( x1, util ) ), tol_err ) ) return 0;
@@ -177,7 +177,7 @@ int zNLE1RegulaFalsi(double (* f)(double,void*), double *answer, double x1, doub
   double f1, f2, fc, xc, s0;
   int count, ret, side = 1; /* the end point of the latest estimate (-1 for x1, 1 for x2) */
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   s0 = _zNLE1Scale( x1, x2 );
   if( ( ret = _zNLE1Bracket( f, answer, &x1, &x2, util, &f1, &f2, s0, tol_step, tol_err, iter, &count ) ) != 0 )
     return ret > 0 ? count : -1;
@@ -212,7 +212,7 @@ int zNLE1VDB(double (* f)(double,void*), double *answer, double x1, double x2, v
   double d, e, dmin, m, p, q, r, s;
   int count, ret;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   s0 = _zNLE1Scale( x1, x2 );
   if( ( ret = _zNLE1Bracket( f, answer, &x1, &x2, util, &fa, &fb, s0, tol_step, tol_err, iter, &count ) ) != 0 )
     return ret > 0 ? count : -1;

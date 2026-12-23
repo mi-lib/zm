@@ -126,13 +126,13 @@ static zVec _zODEUpdateAdams(zODE *ode, double t, zVec x, double dt, void *util)
   _zODEUpdateAdamsInner( ode, t,  x, x, xold, ws->wb, dt, util );
   /* corrector by successive substitution method */
   zRingDecHead( &ws->hist ); /* increment ring */
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     _zODEUpdateAdamsInner( ode, t2, x, xold, xnew, ws->wm, dt, util );
     if( zIsTiny( zVecDist( xold, xnew ) ) ) goto UPDATE;
     zSwap( zVec, xold, xnew );
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
  UPDATE:
   zRingIncHead( &ws->hist ); /* reset ring */
   zVecCopy( xnew, x );

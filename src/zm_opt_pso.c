@@ -178,7 +178,7 @@ int zOptSolvePSO(double (* f)(const zVec,void*), void *util, const zVec min, con
   zVecMulNCDRC( vmax, vel_rate );
   zVecRevNC( vmax, vmin );
   if( !_zOptPSOSwarmCreate( &swarm, num, min, max, vmin, vmax, f, util, c1, c2 ) ) return -1;
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     if( _zOptPSOSwarmUpdate( &swarm, min, max, vmin, vmax, f, util ) ) break;
   }

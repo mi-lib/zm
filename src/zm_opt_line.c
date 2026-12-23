@@ -21,7 +21,7 @@ double zOptLineGoldenSection(double (*eval)(double,void*), double xmin, double x
 
   e1 = _zOptLineGoldenSectionUpdate1( &x1, xmin, xmax, eval, util );
   e2 = _zOptLineGoldenSectionUpdate2( &x2, xmin, xmax, eval, util );
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     if( zEqual( xmin, xmax, zTOL ) ) goto TERMINATE;
     if( e1 > e2 ){
@@ -40,7 +40,7 @@ double zOptLineGoldenSection(double (*eval)(double,void*), double xmin, double x
       e2 = _zOptLineGoldenSectionUpdate2( &x2, xmin, xmax, eval, util );
     }
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
  TERMINATE:
   return 0.5 * ( xmin + xmax );
 }
@@ -51,7 +51,7 @@ double zOptLineTrisection(double (*eval)(double,void*), double xmin, double xmax
   int i;
   double x1, x2, e1, e2;
 
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
     if( zEqual( xmin, xmax, zTOL ) ) goto TERMINATE;
     e1 = eval( ( x1 = ( 2 * xmin + xmax ) / 3.0 ), util );
@@ -66,7 +66,7 @@ double zOptLineTrisection(double (*eval)(double,void*), double xmin, double xmax
       xmax = x2;
     }
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
  TERMINATE:
   return 0.5 * ( xmin + xmax );
 }
@@ -81,7 +81,7 @@ double zOptLineBrent(double (*eval)(double,void*), double a, double b, void *uti
 
   x = w = v = 0.5 * ( a + b );
   ex = ew = ev = eval( x, util );
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<=iter; i++ ){
     tol2 = 2 * ( tol1 = ZM_OPT_EPS * fabs(x) + zTOL );
     dm = x - ( xm = 0.5 * ( a + b ) );
@@ -123,6 +123,6 @@ double zOptLineBrent(double (*eval)(double,void*), double a, double b, void *uti
       }
     }
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
   return x;
 }

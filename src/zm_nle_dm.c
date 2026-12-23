@@ -177,7 +177,7 @@ static int _zNLESolveNewton(zNLE *nle, zVec var, void *util, double tol_step, do
   e = _zNLEResNorm( nle, nle->_f );
   nle->_jac( nle, var, nle->_j, util );
   is_exact = true;
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( i=0; i<iter; i++ ){
    RETRY:
     _zNLENRDamp( nle, nle->_opt._r );
@@ -227,7 +227,7 @@ static int _zNLESolveNewton(zNLE *nle, zVec var, void *util, double tol_step, do
     is_exact = true;
     goto RETRY;
   }
-  ZITERWARN( iter );
+  ZM_ITER_WARN( iter );
  TERMINATE:
   _zNLEEvalRes( nle, var, util, err );
   return ret;

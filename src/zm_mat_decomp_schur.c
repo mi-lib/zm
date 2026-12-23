@@ -208,7 +208,7 @@ bool _zMatSchurDQR(zMat h, zMat z, zCVec eigval, int iter, double *scale, double
   *scale = _zMatScalePow2( h );
   if( !zMatToHessenberg( h, NULL, z ) ) goto TERMINATE;
   *norm = zMatNorm( h );
-  ZITERINIT( iter );
+  ZM_ITER_INIT( iter );
   for( r=zMatRowSizeNC(h)-1, its=0; r>=0; ){
     if( ( l = _zMatEigDQRSplit( h, r, *norm, its > ZM_EIGDQR_STAGNANT ) ) == r ){ /* a real eigenvalue */
       zComplexCreate( zCVecElemNC(eigval,r), zMatElemNC(h,r,r), 0 );
@@ -223,7 +223,7 @@ bool _zMatSchurDQR(zMat h, zMat z, zCVec eigval, int iter, double *scale, double
       continue;
     }
     if( its >= iter ){
-      ZITERWARN( iter );
+      ZM_ITER_WARN( iter );
       goto TERMINATE;
     }
     if( ++its % ZM_EIGDQR_EXCEPTIONAL_SHIFT == 0 ){
