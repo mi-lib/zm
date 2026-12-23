@@ -59,27 +59,33 @@ static double _zLPMegiddoDyerBoundaryArrayVal(const _zLPMegiddoDyerBoundaryLine 
   return val;
 }
 
-static double _zLPMegiddoDyerBoundaryArrayValGrad(const _zLPMegiddoDyerBoundaryLine **c, int n, double x, bool (* cmp)(double,double), double val_init, double *m_min, double *m_max)
+/* value and range of gradients of the boundary of the region defined by constraints in an array at x,
+ * where cmp is zIsLess and sgn=1 for upperbounds, and cmp is zIsGreater and sgn=-1 for lowerbounds.
+ * Each value has a tolerance relative to the magnitudes of the terms, since a steep boundary amplifies
+ * round-off errors. The boundary is found first with the values loosened by the tolerances, and then,
+ * constraints that reach it within their own tolerances are regarded as active at the same time. The
+ * value is taken from the active constraint with the smallest magnitude, which is the most accurate. */
+static double _zLPMegiddoDyerBoundaryArrayValGrad(const _zLPMegiddoDyerBoundaryLine **c, int n, double x, bool (* cmp)(double,double), double sgn, double *m_min, double *m_max)
 {
-  double val, tmp, scale, val_scale = 0;
+  double val, bound, tmp, scale, scale_min = HUGE_VAL;
   int i;
 
   *m_min = HUGE_VAL;
   *m_max =-HUGE_VAL;
-  val = val_init;
+  val = bound = sgn * HUGE_VAL;
+  for( i=0; i<n; i++ ){
+    tmp = _zLPMegiddoDyerBoundaryVal( c[i], x ) + sgn * zTOL * ( 1 + _zLPMegiddoDyerBoundaryScale( c[i], x ) );
+    if( cmp( tmp, bound ) ) bound = tmp;
+  }
   for( i=0; i<n; i++ ){
     tmp = _zLPMegiddoDyerBoundaryVal( c[i], x );
     scale = _zLPMegiddoDyerBoundaryScale( c[i], x );
-    /* boundaries are regarded as active at the same time if their values coincide within the
-     * tolerance relative to their magnitudes, since a steep boundary amplifies round-off errors. */
-    if( zEqual( tmp, val, zTOL * ( 1 + _zMax( scale, val_scale ) ) ) ){
-      if( c[i]->m > *m_max ) *m_max = c[i]->m;
-      if( c[i]->m < *m_min ) *m_min = c[i]->m;
-    } else
-    if( cmp( tmp, val ) ){
+    if( cmp( bound, tmp - sgn * zTOL * ( 1 + scale ) ) ) continue; /* inactive */
+    if( c[i]->m > *m_max ) *m_max = c[i]->m;
+    if( c[i]->m < *m_min ) *m_min = c[i]->m;
+    if( scale < scale_min ){
+      scale_min = scale;
       val = tmp;
-      val_scale = scale;
-      *m_min = *m_max = c[i]->m;
     }
   }
   return val;
@@ -280,11 +286,11 @@ static double _zLPMegiddoDyerWorkLowerboundVal(const _zLPMegiddoDyerWork *work, 
 }
 static double _zLPMegiddoDyerWorkUpperboundValGrad(const _zLPMegiddoDyerWork *work, double x, double *m_min, double *m_max)
 {
-  return _zLPMegiddoDyerBoundaryArrayValGrad( work->upperbound, work->nu, x, zIsLess, HUGE_VAL, m_min, m_max );
+  return _zLPMegiddoDyerBoundaryArrayValGrad( work->upperbound, work->nu, x, zIsLess, 1, m_min, m_max );
 }
 static double _zLPMegiddoDyerWorkLowerboundValGrad(const _zLPMegiddoDyerWork *work, double x, double *m_min, double *m_max)
 {
-  return _zLPMegiddoDyerBoundaryArrayValGrad( work->lowerbound, work->nl, x, zIsGreater,-HUGE_VAL, m_min, m_max );
+  return _zLPMegiddoDyerBoundaryArrayValGrad( work->lowerbound, work->nl, x, zIsGreater,-1, m_min, m_max );
 }
 
 /* make pairs of upperbounds and lowerbounds. */

@@ -1,3 +1,5 @@
+2026.12.24. Added a test of zLPMegiddoDyerSolve for almost vertical boundaries to opt_lp_test. [test]
+2026.12.24. Debugged _zLPMegiddoDyerBoundaryArrayValGrad not to adopt inaccurate values of steep boundaries nor regard inactive constraints as active. [zm_opt_lp_megiddodyer]
 2026.12.23. Added a test of zLPSolveSimplex for nearly parallel faces of polyhedra to opt_lp_test. [test]
 2026.12.23. Added _zLPTableauFindDualPivot to recover the feasibility of rebuilt tableau. [zm_opt_lp_simplex]
 2026.12.23. Debugged _zLPTableauSimplex to rebuild tableau from the original coefficients if small pivots have been chosen. [zm_opt_lp_simplex]

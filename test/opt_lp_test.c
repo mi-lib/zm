@@ -826,6 +826,38 @@ bool test_lp_megiddo_dyer_incremental(int num_test, int num_vert)
   return true;
 }
 
+/* problems with almost vertical boundaries, namely, constraints with tiny coefficients of the second
+ * variable. The solution is compared with that found by the direct method. */
+bool test_lp_megiddo_dyer_steep(int num_test, int num_constraint)
+{
+  zLPMegiddoDyer lp;
+  double phi, x1, x2, cost, x1_ans, x2_ans, cost_ans;
+  int i, j;
+  bool result, result_ans;
+  const double tol = 1.0e-10;
+
+  for( i=0; i<num_test; i++ ){
+    zLPMegiddoDyerInit( &lp );
+    zLPMegiddoDyerSetCostCoefficient( &lp, zRandF(-1,1), zRandI(0,1) ? 1 : -1 );
+    phi = zRandF( -zPI, zPI );
+    for( j=0; j<3; j++ ) /* the feasible region is bounded, and includes the origin */
+      zLPMegiddoDyerAddConstraint( &lp, cos( phi + zPIx2*j/3 ), sin( phi + zPIx2*j/3 ), 2 );
+    for( j=0; j<num_constraint; j++ ){
+      phi = j < 2 ? ( zRandI(0,1) ? 0 : zPI ) + ( zRandI(0,1) ? 1 : -1 ) * pow( 10, zRandF(-11,-3) ) : zRandF( -zPI, zPI );
+      zLPMegiddoDyerAddConstraint( &lp, cos(phi), sin(phi), zRandF( 0.5, 1 ) );
+    }
+    result = zLPMegiddoDyerSolve( &lp, &x1, &x2, &cost );
+    result_ans = zLPMegiddoDyerSolveDirect( &lp, &x1_ans, &x2_ans, &cost_ans );
+    zLPMegiddoDyerDestroy( &lp );
+    if( !result || !result_ans || !zEqual( cost, cost_ans, tol ) ){
+      eprintf( "solution         : (x1*,x2*)=(%.10g,%.10g) (cost = %.10g)\n", x1, x2, cost );
+      eprintf( "solution (direct): (x1*,x2*)=(%.10g,%.10g) (cost = %.10g)\n", x1_ans, x2_ans, cost_ans );
+      return false;
+    }
+  }
+  return true;
+}
+
 /* the solution does not depend on the order of setting the cost function and adding constraints. */
 bool test_lp_megiddo_dyer_order(int num_test, int num_constraint)
 {
@@ -878,6 +910,8 @@ void assert_lp_megiddo_dyer(void)
   zAssert( zLPMegiddoDyer (extreme points of convex polygons with shuffled edges), result );
   result = test_lp_megiddo_dyer_incremental( 200, 30 );
   zAssert( zLPMegiddoDyer (solved every time a constraint is added), result );
+  result = test_lp_megiddo_dyer_steep( 1000, 8 );
+  zAssert( zLPMegiddoDyer (almost vertical boundaries), result );
   result = test_lp_megiddo_dyer_order( 100, 20 );
   zAssert( zLPMegiddoDyer (cost function set after constraints are added), result );
 }
