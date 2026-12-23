@@ -421,19 +421,18 @@ static int _zQPASMFindBlocking(const zQPActiveSet *as, const zMat a, const zVec 
 /* move the current feasible solution x toward the minimum point with the active constraints, and add
  * a blocking constraint to active set if any. If no constraint blocks, x is replaced with the minimum
  * point and the false value is returned.
- * Whether x moves or not is stored where moved points. */
-static bool _zQPASMAddEq(zQPActiveSet *as, const zMat a, const zVec b, zVec x, bool *moved)
+ * The cost at x is updated where cost points. */
+static bool _zQPASMAddEq(zQPActiveSet *as, const zMat a, const zVec b, zVec x, double *cost)
 {
   int i;
   double ratio, dnorm, d2norm;
 
-  *moved = false;
   /* the minimum point coincides with the current solution if active set determines the solution uniquely. */
   if( zIndexSizeNC(as->ia) >= zVecSizeNC(x) ) return false;
   _zQPActiveSetFindPoint( as, a, b );
   while( ( i = _zQPASMFindBlocking( as, a, b, x, &ratio ) ) >= 0 ){
     if( _zQPActiveSetIsIndep( as, a, i, &dnorm, &d2norm ) ){
-      *moved = ratio > zTOL;
+      *cost = as->cost + ( 1 - ratio ) * ( 1 - ratio ) * ( *cost - as->cost );
       zVecInterDivDRC( x, as->x, ratio );
       _zQPActiveSetAdd( as, i );
       return true;
@@ -441,7 +440,7 @@ static bool _zQPASMAddEq(zQPActiveSet *as, const zMat a, const zVec b, zVec x, b
     /* a constraint linearly dependent on the active constraints blocks only due to the round-off error. */
     as->is_passed[i] = true;
   }
-  *moved = !zVecEqual( as->x, x, zTOL * zMax( zVecNorm(as->x), zVecNorm(x) ) );
+  *cost = as->cost;
   zVecCopyNC( as->x, x );
   return false;
 }
@@ -467,23 +466,30 @@ bool zQPSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec an
 {
   zQPActiveSet as;
   zVec x;
+  double cost_x, cost_min;
   int stall = 0, stall_max;
-  bool moved, ret = false;
+  bool ret = false;
 
   if( !_zQPCheck( q, c, a, b, ans ) ) return false;
   x = zVecAlloc( zVecSizeNC(c) ); /* current feasible solution */
   if( !_zQPActiveSetInit( &as, q, c, a ) || !x ) goto TERMINATE;
   if( a && !_zQPASMInitBase( &as, a, b, x ) ) goto TERMINATE;
+  cost_x = cost_min = zQuadraticValue( q, c, x );
   /* an exchange of active constraints takes two iterations, and might be repeated more times than
    * the number of constraints at a point where many constraints cross. */
   stall_max = 5 * ( zVecSizeNC(c) + zMatRowSize(a) );
   do{
     _zQPActiveSetFindMultiplier( &as, b );
-    if( !_zQPASMAddEq( &as, a, b, x, &moved ) && !_zQPASMDelEq( &as ) ) break; /* optimal */
-    /* the cost strictly decreases whenever the current solution moves, so that active set never
-     * returns to the previous ones. the iteration is regarded as stalled if the current solution
-     * does not move more than stall_max times consecutively. */
-    stall = moved ? 0 : stall + 1;
+    if( !_zQPASMAddEq( &as, a, b, x, &cost_x ) && !_zQPASMDelEq( &as ) ) break; /* optimal */
+    /* the cost strictly decreases whenever the current solution moves in theory, so that active set never
+     * returns to the previous ones. The iteration is regarded as stalled if the minimum cost is not
+     * updated more than stall_max times consecutively. The move of the solution is not a sign of progress,
+     * since the solution might go around due to the round-off error without reducing the cost. */
+    if( cost_x < cost_min ){
+      cost_min = cost_x;
+      stall = 0;
+    } else
+      stall++;
   } while( stall <= stall_max );
   if( stall > stall_max ){
     ZRUNWARN( ZM_ERR_OPT_TRAPPED );

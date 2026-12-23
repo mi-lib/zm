@@ -51,15 +51,20 @@ __ZM_EXPORT bool zQPSolveIP(const zMat q, const zVec c, const zMat a, const zVec
  * An initial feasible solution is found by the simplex method. The problem is transformed with the
  * Cholesky factor of \a q, and the LQ decomposition of the coefficient matrix of the active constraints
  * is updated when a constraint is added or deleted. A constraint linearly dependent on the active
- * constraints is not added. The iteration is regarded as trapped and fails if the solution does not
- * move more than 5(n+m) times consecutively, where n and m are the numbers of variables and constraints,
- * respectively.
+ * constraints is not added. The iteration is regarded as trapped and fails if the minimum cost
+ * is not updated more than 5(n+m) times consecutively, where n and m are the numbers of variables and
+ * constraints, respectively.
  *
  * The result is put into \a ans. If \a cost is not the null pointer, the optimum value is stored in it.
+ * \note
+ * zQPSolveASM() is provided mainly for educational purposes. zQPSolveGI() is recommended for practical
+ * use, since it is faster and more reliable.
  * \return
  * zQPSolveASM() returns the true value if it succeeds to get the solution. If a vector/matrix size
  * mismatch, bad memory allocation, non-positive-definite \a q or non-feasible solution is found, or
  * the iteration is trapped, it returns the false value.
+ * \sa
+ * zQPSolveGI
  */
 __ZM_EXPORT bool zQPSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost);
 

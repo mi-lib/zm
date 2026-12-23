@@ -26,6 +26,7 @@ static void _zLPTableauFPrint(FILE *fp, const zLPTableau *tab)
 bool zLPTableauCreate(zLPTableau *tab, const zMat a, const zVec b)
 {
   int i;
+  double scale;
 
   tab->a = zMatAlloc( zMatRowSizeNC(a), zMatColSizeNC(a)+zMatRowSizeNC(a) );
   tab->b = zVecAlloc( zMatRowSizeNC(a) );
@@ -42,6 +43,13 @@ bool zLPTableauCreate(zLPTableau *tab, const zMat a, const zVec b)
     } else{
       zRawVecRev( zMatRowBufNC(a,i), zMatRowBufNC(tab->a,i), zMatColSizeNC(a) );
       zVecSetElemNC( tab->b, i, -zVecElemNC(b,i) );
+    }
+    /* a and b are scaled so that all constraints are evaluated by a common tolerance. They are divided by
+     * a power of two not to cause round-off errors. The norm of the row is not used, since it would make
+     * the coefficients of slack variables uneven and increase the number of iterations. */
+    if( ( scale = zRawVecAbsMaxPow2( zMatRowBufNC(a,i), zMatColSizeNC(a) ) ) > 0 ){
+      zRawVecDivDRC( zMatRowBufNC(tab->a,i), scale, zMatColSizeNC(a) );
+      zVecElemNC(tab->b,i) /= scale;
     }
     zMatSetElemNC( tab->a, i, zMatColSizeNC(a)+i, 1.0 );
   }
@@ -225,7 +233,9 @@ static bool _zLPTableauSimplex(zLPTableau *tab, double tol)
   int iter = 0, na, np;
   double ctol; /* tolerance for reduced costs relative to the given cost coefficients */
 
-  ctol = ZM_LP_SIMPLEX_TOL * ( 1 + _zVecElemAbsMax( tab->c, NULL ) );
+  /* a coarse tolerance in the first stage would terminate the iteration immediately before artificial
+   * variables vanish, and let a feasible problem be regarded as infeasible. */
+  ctol = ( tol >= 0 ? zTOL : ZM_LP_SIMPLEX_TOL ) * ( 1 + _zVecElemAbsMax( tab->c, NULL ) );
   _zLPTableauSweepC( tab );
   while( !( tol >= 0 && _zLPTableauSumArtVal( tab ) <= tol ) &&
          ( na = _zLPTableauFindNA( tab, ctol ) ) >= 0 ){

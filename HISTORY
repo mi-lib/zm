@@ -1,3 +1,8 @@
+2026.12.23. Added tests of zLPSolveSimplex for variously scaled constraints and zLPFeasibleBase for nearly parallel constraints and contradictory constraints to opt_lp_test, and tests of zQPSolveASM and zQPSolveGI for nearly parallel constraints to opt_qp_test. [test]
+2026.12.23. Debugged zQPSolveASM to detect stall by the minimum cost instead of the move of the solution. [zm_opt_qp_asm]
+2026.12.23. Changed ZM_LP_SIMPLEX_PIVOT_TOL to 1.0e-11. [zm_opt_lp]
+2026.12.23. Modified zLPTableauCreate to scale constraints. [zm_opt_lp_simplex]
+2026.12.23. Debugged _zLPTableauSimplex to use zTOL for the tolerance of reduced costs in the first stage not to regard feasible problems as infeasible. [zm_opt_lp_simplex]
 2026.12.23. Added _zQPActiveSetIsIndep to check linear dependence of a constraint on the active constraints in accordance with the magnification of the round-off error. [zm_opt_qp_asm]
 2026.12.23. Added assert_qp_asm_gi to test the consistency of zQPSolveASM and zQPSolveGI to opt_qp_test. [test]
 2026.12.23. Modified zQPSolveGI to update the product of the inverse Cholesky factor and the linear coefficient vector instead of computing it at every iteration. [zm_opt_qp_asm]

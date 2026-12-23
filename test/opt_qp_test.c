@@ -391,6 +391,36 @@ bool check_qp_cone(qp_solver_t solver)
   return result;
 }
 
+/* pairs of nearly parallel constraints with opposite directions, one of each pair is active with a
+ * positive Lagrange multiplier. diff is the magnitude of difference between the paired constraints. */
+bool check_qp_parallel(qp_solver_t solver, double diff)
+{
+  zMat q, a;
+  zVec c, b, ans, x;
+  const int n = 8, m = 20, np = 4;
+  const double tol = 1.0e-4;
+  int i, j, num_trial = 500;
+  bool result = true;
+
+  for( ; num_trial>0; num_trial-- ){
+    if( !generate_qp( n, m, -10, 10, &q, &c, &a, &b, &ans ) ) return false;
+    x = zVecAlloc( n );
+    for( i=0; i<np; i++ )
+      for( j=0; j<n; j++ )
+        zMatSetElemNC( a, np+i, j, -zMatElemNC(a,i,j) + zRandF( -10*diff, 10*diff ) );
+    zMulMatVec( a, ans, b );
+    for( i=2*np; i<m; i++ ) zVecElemNC(b,i) -= zRandF( 1.0, 10.0 );
+    zMulMatVec( q, ans, c );
+    zVecRevDRC( c );
+    for( i=0; i<np; i++ )
+      zRawVecCatDRC( zVecBufNC(c), zRandF( 1, 5 ), zMatRowBufNC(a,i), n );
+    if( !solver( q, c, a, b, x, NULL ) || !check_answer_rel( x, ans, tol ) ) result = false;
+    zMatFreeAtOnce( 2, q, a );
+    zVecFreeAtOnce( 4, c, b, x, ans );
+  }
+  return result;
+}
+
 void assert_qp_asm(void)
 {
   bool result1, result2;
@@ -404,6 +434,7 @@ void assert_qp_asm(void)
   zAssert( zQPSolveASM (inconsistent null constraints), result2 );
   zAssert( zQPSolveASM (non-feasible case), check_qp_infeasible( zQPSolveASM ) );
   zAssert( zQPSolveASM (equality constraints), check_qp_equality( zQPSolveASM ) );
+  zAssert( zQPSolveASM (nearly parallel constraints), check_qp_parallel( zQPSolveASM, 1.0e-7 ) );
   zAssert( zQPSolveASM (variously scaled constraints), check_qp_scaled( zQPSolveASM ) );
   zAssert( zQPSolveASM (constraints crossing at the origin), check_qp_cone( zQPSolveASM ) );
 }
@@ -446,6 +477,7 @@ void assert_qp_gi(void)
   zAssert( zQPSolveGI (inconsistent null constraints), result2 );
   zAssert( zQPSolveGI (non-feasible case), check_qp_infeasible( zQPSolveGI ) );
   zAssert( zQPSolveGI (equality constraints), check_qp_equality( zQPSolveGI ) );
+  zAssert( zQPSolveGI (nearly parallel constraints), check_qp_parallel( zQPSolveGI, 1.0e-9 ) );
   zAssert( zQPSolveGI (variously scaled constraints), check_qp_scaled( zQPSolveGI ) );
   zAssert( zQPSolveGI (constraints crossing at the origin), check_qp_cone( zQPSolveGI ) );
 }

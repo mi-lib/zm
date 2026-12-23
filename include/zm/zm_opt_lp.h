@@ -26,6 +26,7 @@ __BEGIN_DECLS
  *
  * A reduced cost is regarded as negative if it is less than the negative of this value times
  * (1 + the maximum absolute value of the cost coefficients given to the tableau).
+ * In the first stage to find a feasible base, zTOL is used instead of this value.
  */
 #define ZM_LP_SIMPLEX_TOL ( 1.0e-10 )
 
@@ -38,9 +39,13 @@ __BEGIN_DECLS
  * maximum absolute value of the coefficients of the artificial variables in the row (a row of the
  * inverse of the basis matrix) times that of the initial coefficients of non-artificial variables.
  */
-#define ZM_LP_SIMPLEX_PIVOT_TOL ( 1.0e-10 )
+#define ZM_LP_SIMPLEX_PIVOT_TOL ( 1.0e-11 )
 
-/*! \brief create initial simplex tableau with slack variables. */
+/*! \brief create initial simplex tableau with slack variables.
+ *
+ * Each row of \a a and the corresponding component of \a b are divided by a power of two so that the
+ * maximum absolute values of the rows are about the same.
+ */
 __ZM_EXPORT bool zLPTableauCreate(zLPTableau *tab, const zMat a, const zVec b);
 /*! \brief destroy simplex tableau. */
 __ZM_EXPORT void zLPTableauDestroy(zLPTableau *tab);
@@ -52,7 +57,7 @@ __ZM_EXPORT bool zLPTableauSimplex(zLPTableau *tab);
  * zLPTableauFindFeasibleBase() applies the simplex method to a tableau \a tab, which has to be
  * initialized for the first stage, and checks if the resulting cost (the sum of artificial variables)
  * is zero within the tolerance relative to the initial sum of the constraint vector, namely,
- * zTOL*(1+|b|).
+ * zTOL*(1+|b|), where b is the constraint vector of \a tab.
  * If a feasible base is found, the bases are arranged for the second stage, namely, artificial
  * variables remaining in the bases are replaced by non-artificial variables, or removed together with
  * the constraints if the constraints are redundant (see ZM_LP_SIMPLEX_PIVOT_TOL), and artificial
