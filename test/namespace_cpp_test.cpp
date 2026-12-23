@@ -340,8 +340,19 @@ void assert_nle_opt()
   (void)sizeof( zm::opt::solvePSO( f_opt, NULL, min, max, 0, zTOL, 10, 0.5, 0.5, 0.5, ans, &eval ) );
   (void)sizeof( zm::opt::solveGA( f_opt, NULL, min, max, 0, zTOL, ans, &eval ) );
   (void)sizeof( zm::opt::solveGA( f_opt, NULL, min, max, 0, zTOL, 10, 0.5, 0.1, ans, &eval ) );
+  /* min. 0.5|x|^2 subject to x1 + x2 >= 2 */
+  zMat q = zMatAllocSqr( 2 );
+  zMat a = zMatAlloc( 1, 2 );
+  zVec c = zVecAlloc( 2 );
+  zVec b = zVecCreateList( 1, 2.0 );
+  zMatIdent( q );
+  zMatSetElem( a, 0, 0, 1 );
+  zMatSetElem( a, 0, 1, 1 );
+  result = result && zm::opt::qpSolveGI( q, c, a, b, ans, &eval ) &&
+    zIsTol( zVecElem(ans,0) - 1, zTOL ) && zIsTol( zVecElem(ans,1) - 1, zTOL ) && zIsTol( eval - 1, zTOL );
   zAssert( C++::zm::opt, result );
-  zVecFreeAtOnce( 3, min, max, ans );
+  zMatFreeAtOnce( 2, q, a );
+  zVecFreeAtOnce( 5, c, b, min, max, ans );
 }
 
 void assert_pex()

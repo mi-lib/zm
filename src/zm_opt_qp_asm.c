@@ -193,6 +193,7 @@ static void _zQPASMDelCon(zQPASM *qpasm, int j)
 static bool _zQPASMInitBase(zQPASM *qpasm, const zMat a, const zVec b, zVec x)
 {
   zLPTableau tab;
+  double norm;
   int i, n, i_to_activate;
   bool ret = true;
 
@@ -218,6 +219,11 @@ static bool _zQPASMInitBase(zQPASM *qpasm, const zMat a, const zVec b, zVec x)
       zRawVecCopy( zMatRowBufNC(a,i), zMatRowBufNC(tab.a,i)+zMatColSize(a), zMatColSizeNC(a) );
       zMatSetElemNC( tab.a, i, n+i, 1.0 );
       zVecSetElemNC( tab.b, i,-zVecElemNC(b,i) );
+    }
+    /* a and b are normalized so that all constraints are evaluated by a common tolerance. */
+    if( ( norm = zRawVecNorm( zMatRowBufNC(a,i), zMatColSizeNC(a) ) ) > 0 ){
+      zRawVecDivDRC( zMatRowBufNC(tab.a,i), norm, n );
+      zVecElemNC(tab.b,i) /= norm;
     }
     zMatSetElemNC( tab.a, i, zIndexSizeNC(tab.in)+i, 1.0 );
   }
@@ -413,7 +419,7 @@ bool zQPSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec an
 {
   zQPASM qpasm;
   zVec zt;
-  int stall = 0;
+  int stall = 0, stall_max;
   bool moved, ret = false;
 
   if( !_zQPASMCheck( q, c, a, b, ans ) ) return false;
@@ -423,15 +429,18 @@ bool zQPSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec an
     zVecZero( qpasm.z );
   else
   if( !_zQPASMInitBase( &qpasm, a, b, ans ) ) goto TERMINATE;
+  /* an exchange of active constraints takes two iterations, and might be repeated more times than
+   * the number of constraints at a point where many constraints cross. */
+  stall_max = 5 * ( zVecSizeNC(c) + zMatRowSize(a) );
   do{
     _zQPASMSolveEq( &qpasm, b, zt );
     if( !_zQPASMAddEq( &qpasm, b, zt, &moved ) && !_zQPASMDelEq( &qpasm ) ) break; /* optimal */
     /* the cost strictly decreases whenever the current solution moves, so that active set never
      * returns to the previous ones. the iteration is regarded as stalled if the current solution
-     * does not move more times consecutively than the number of constraints. */
+     * does not move more than stall_max times consecutively. */
     stall = moved ? 0 : stall + 1;
-  } while( stall <= zMatRowSize(a) );
-  if( stall > zMatRowSize(a) ){
+  } while( stall <= stall_max );
+  if( stall > stall_max ){
     ZRUNWARN( ZM_ERR_OPT_TRAPPED );
     goto TERMINATE;
   }

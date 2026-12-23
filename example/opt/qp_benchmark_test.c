@@ -208,6 +208,7 @@ int main(void)
     gen_sample[i]( &q, &c, &a, &b, &ans, &x );
     printf( "(cond.=%d, var.=%d)\t", zMatRowSize(a), zMatRowSize(q) );
     qpsolve_test( "ASM", zQPSolveASM, q, c, a, b, x, ans, TOL );
+    qpsolve_test( "GI", zQPSolveGI, q, c, a, b, x, ans, TOL );
     qpsolve_test( "Lemke", zQPSolveLemke, q, c, a, b, x, ans, TOL );
     qpsolve_test( "IP", zQPSolveIP, q, c, a, b, x, ans, TOL );
     printf( "\n" );

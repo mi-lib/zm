@@ -52,7 +52,8 @@ __ZM_EXPORT bool zQPSolveIP(const zMat q, const zVec c, const zMat a, const zVec
  * Cholesky factor of \a q, and the LQ decomposition of the coefficient matrix of the active constraints
  * is updated when a constraint is added or deleted. A constraint linearly dependent on the active
  * constraints is not added. The iteration is regarded as trapped and fails if the solution does not
- * move more times consecutively than the number of constraints.
+ * move more than 5(n+m) times consecutively, where n and m are the numbers of variables and constraints,
+ * respectively.
  *
  * The result is put into \a ans. If \a cost is not the null pointer, the optimum value is stored in it.
  * \return
@@ -61,6 +62,27 @@ __ZM_EXPORT bool zQPSolveIP(const zMat q, const zVec c, const zMat a, const zVec
  * the iteration is trapped, it returns the false value.
  */
 __ZM_EXPORT bool zQPSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost);
+
+/*! \brief convex quadratic programming solver by Goldfarb-Idnani's dual method.
+ *
+ * zQPSolveGI() solves a quadratic programming with inequality constraint conditions to find
+ * the vector x that minimizes 0.5 x^T \a q x + \a c^T x subject to \a a x >= \a b based on the dual
+ * active set method proposed by D. Goldfarb and A. Idnani (1983).
+ * \a q must be positive definite. If both \a a and \a b are the null pointers, it solves the problem
+ * without any constraint conditions.
+ * It starts from the solution without constraints and adds violated constraints one by one, so that it
+ * does not require an initial feasible solution. It is particularly efficient if only a small part of
+ * the constraints are active at the solution.
+ *
+ * The result is put into \a ans. If \a cost is not the null pointer, the optimum value is stored in it.
+ * \return
+ * zQPSolveGI() returns the true value if it succeeds to get the solution. If a vector/matrix
+ * size mismatch, bad memory allocation, non-positive-definite \a q or non-feasible solution is found, or
+ * the iteration is trapped, it returns the false value.
+ * \sa
+ * zQPSolveASM
+ */
+__ZM_EXPORT bool zQPSolveGI(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost);
 
 /*! \brief quadratic programming solver by conjugate gradient method.
  *
@@ -88,6 +110,7 @@ inline double quadraticValue(const zMat q, const zVec c, const zVec x){ return z
 inline bool qpSolveLemke(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveLemke( q, c, a, b, ans, cost ); }
 inline bool qpSolveIP(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveIP( q, c, a, b, ans, cost ); }
 inline bool qpSolveASM(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveASM( q, c, a, b, ans, cost ); }
+inline bool qpSolveGI(const zMat q, const zVec c, const zMat a, const zVec b, zVec ans, double *cost){ return zQPSolveGI( q, c, a, b, ans, cost ); }
 inline double cgSolve(const zMat q, const zVec c, zVec ans, int iter){ return zCGSolve( q, c, ans, iter ); }
 } } /* namespace zm::opt */
 #endif /* __cplusplus */
