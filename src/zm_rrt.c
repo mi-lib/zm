@@ -76,12 +76,15 @@ static double _zRRTDistanceFuncDefault(zVec v1, zVec v2, void *dummy)
   return zVecDist( v1, v2 );
 }
 
-/* default extention function by a linear division. */
+/* default extension function to go straight by a length eps. */
 static zVec _zRRTExtendFuncDefault(zVec vfrom, zVec vto, double eps, zVec v, void *dummy)
 {
-  zVecMulNC( vfrom, 1-eps, v );
-  zVecCatNCDRC( v, eps, vto );
-  return v;
+  double d;
+
+  zVecSubNC( vto, vfrom, v );
+  if( ( d = zVecNorm( v ) ) <= eps ) return zVecCopyNC( vto, v ); /* not to go beyond the target */
+  zVecMulNCDRC( v, eps/d );
+  return zVecAddNCDRC( v, vfrom );
 }
 
 /* default (dummy) collision-check function. */
@@ -109,7 +112,7 @@ static int _zRRTListExtendTest(zRRT *rrt, zRRTNode *nn, zVec vr, void *util, dou
     *cost = dist;
     ret = ZRRT_EXT_REACHED;
   } else{
-    rrt->_extend( nn->v, vr, rrt->eps/dist, ve, util );
+    rrt->_extend( nn->v, vr, rrt->eps, ve, util );
     *cost = rrt->eps;
   }
   return rrt->_check_collision( ve, util ) ? ZRRT_EXT_TRAPPED : ret;
@@ -237,7 +240,7 @@ bool _zRRTListCheckNodeRewirable(zRRT *rrt, zVec v1, zVec v2, double dist, void 
   if( !( vm = zVecAlloc( zVecSizeNC( v1 ) ) ) ) return false;
   n = dist / rrt->eps + 1;
   for( i=1; i<n; i++ ){
-    rrt->_extend( v1, v2, (double)i/n, vm, util );
+    rrt->_extend( v1, v2, dist*i/n, vm, util );
     if( rrt->_check_collision( vm, util ) ){
       ret = false;
       break;
@@ -422,18 +425,15 @@ bool zRRTFindPathDual(zRRT *rrt, zVec start, zVec goal, int iter, void *util, zV
   return ret;
 }
 
-/* check if shortcut between two nodes on a path is collision-free. */
-static bool _zRRTShortcutPathCheck(zRRT *rrt, zVec v1, zVec v2, zVec vm, double s1, double s2, double d, void *util)
+/* check if a part of shortcut between two nodes on a path is collision-free, where the part begins at a length s from v1 and has a length d. */
+static bool _zRRTShortcutPathCheck(zRRT *rrt, zVec v1, zVec v2, zVec vm, double s, double d, void *util)
 {
-  double s;
-
   if( d < rrt->eps ) return true;
-  rrt->_extend( v1, v2, ( s = 0.5 * ( s1 + s2 ) ), vm, util );
-  if( rrt->_check_collision( vm, util ) ) return false;
   d *= 0.5;
-  return _zRRTShortcutPathCheck( rrt, v1, v2, vm, s1, s, d, util ) &&
-         _zRRTShortcutPathCheck( rrt, v1, v2, vm, s, s2, d, util ) ?
-    true : false;
+  rrt->_extend( v1, v2, s + d, vm, util );
+  if( rrt->_check_collision( vm, util ) ) return false;
+  return _zRRTShortcutPathCheck( rrt, v1, v2, vm, s, d, util ) &&
+         _zRRTShortcutPathCheck( rrt, v1, v2, vm, s + d, d, util );
 }
 
 /* a postprocess for RRT family to shortcut a path. */
@@ -451,7 +451,7 @@ bool zRRTShortcutPath(zRRT *rrt, void *util, zVecList *path, double *cost)
   cp2 = zListCellNext( zListCellNext(cp1) );
   while( cp1 != zListHead(path) && cp2 != zListRoot(path) ){
     while( cp2 != zListRoot(path) ){
-      if( !_zRRTShortcutPathCheck( rrt, cp1->data, cp2->data, vm, 0, 1, rrt->_distance(cp1->data,cp2->data,util), util ) )
+      if( !_zRRTShortcutPathCheck( rrt, cp1->data, cp2->data, vm, 0, rrt->_distance(cp1->data,cp2->data,util), util ) )
         break;
       zListDeletePrev( path, cp2, &tmp );
       zVecFree( tmp->data );
@@ -480,7 +480,7 @@ static int _zRRTListExtendEscape(zRRT *rrt, zRRTList *list, zVec vr, void *util)
   if( dist < rrt->eps ){
     zVecCopyNC( vr, ve );
   } else{
-    rrt->_extend( nn->v, vr, rrt->eps/dist, ve, util );
+    rrt->_extend( nn->v, vr, rrt->eps, ve, util );
   }
   if( !rrt->_check_collision( ve, util ) ){
     ret = ZRRT_EXT_REACHED;

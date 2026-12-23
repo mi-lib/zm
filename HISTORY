@@ -1,3 +1,5 @@
+2026.12.23. Added a description of zRRTInit. [zm_rrt]
+2026.12.23. Modified _zRRTExtendFuncDefault to take the length of extension instead of the ratio of division, and _zRRTListExtendTest, _zRRTListCheckNodeRewirable, _zRRTShortcutPathCheck and _zRRTListExtendEscape to give the length to the extension function. [zm_rrt]
 2026.12.23. Added tests of zVecMultiClusterXMeansBIC and zVecMultiClusterXMeansDensity. [test]
 2026.12.23. Modified _zVecMultiClusterXMeans to return -1 if it fails, to free subclusters in the case, and not to divide a cluster of coincident samples by using _zVecClusterIsCoincident. [zm_mva_cluster]
 2026.12.23. Debugged _zVecMultiClusterXMeansTest to cancel an uneven division instead of accepting it. [zm_mva_cluster]

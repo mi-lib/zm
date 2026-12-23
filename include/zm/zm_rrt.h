@@ -86,7 +86,26 @@ __BEGIN_DECLS
 /*! \brief set the goal-check function (for the original RRT). */
 #define zRRTSetCheckGoalFunc(rrt,f)      ( (rrt)->_check_goal = (f) )
 
-/*! \brief initialize RRTs. */
+/*! \brief initialize RRTs.
+ *
+ * zRRTInit() initializes a data structure \a rrt for RRT family.
+ * \a min and \a max are the minimum and the maximum bounds of vectors to be sampled.
+ * \a eps is the length of a step to extend trees, which is measured by \a distance. Collision is checked
+ * at points on a path, the intervals of which are at most \a eps.
+ * \a distance(v1, v2, util) is a function that returns the distance between \a v1 and \a v2.
+ * \a extend(v1, v2, eps, v, util) is a function that puts the point reached by going from \a v1 toward
+ * \a v2 by a length \a eps into \a v, and returns \a v. It is called with various lengths up to the
+ * distance between \a v1 and \a v2.
+ * As the metric of the space is defined by \a distance, \a extend must be consistent with it, namely,
+ * \a distance( \a v1, \a v, \a util ) = \a eps must be satisfied.
+ * \a chk_collision(v, util) is a function that returns the true value if \a v is in collision.
+ * \a chk_goal(v, util) is a function that returns the true value if \a v is at the goal.
+ * If the null pointers are given for \a distance and \a extend, the Euclidean distance and the straight
+ * motion are used. If they are given for \a chk_collision and \a chk_goal, no point is in collision and
+ * any point is at the goal, respectively.
+ * \return
+ * zRRTInit() returns no value.
+ */
 __ZM_EXPORT void zRRTInit(zRRT *rrt, zVec min, zVec max, double eps, double (* distance)(zVec,zVec,void*), zVec (* extend)(zVec,zVec,double,zVec,void*), bool (* chk_collision)(zVec,void*), bool (* chk_goal)(zVec,void*));
 /*! \brief destroy RRTs. */
 __ZM_EXPORT void zRRTDestroy(zRRT *rrt);
