@@ -57,6 +57,8 @@
 #define ZM_ERR_ZERODIV                     "cannot divide by zero"
 #define ZM_ERR_OUTOFRANGE                  "specified index out of range"
 
+#define ZM_ERR_CANNOTRETAIN_PHASE          "cannot retain the given angle %g within [%g, %g] without changing trigonometric values"
+
 #define ZM_ERR_VEC_NULL                    "null vector assigned"
 #define ZM_ERR_VEC_DATA_NULL               "null container assigned to a set of vectors"
 #define ZM_ERR_VEC_DATA_EMPTY              "empty set of vectors"

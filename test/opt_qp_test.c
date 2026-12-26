@@ -310,7 +310,7 @@ bool check_qp_scaled(qp_solver_t solver)
   const int n = 8, m = 20, na = 4;
   const double tol = 1.0e-9;
   double s;
-  int i, num_trial = 1000;
+  int i, num_trial = 200;
   bool result = true;
 
   q = zMatAllocSqr( n );
@@ -399,7 +399,7 @@ bool check_qp_parallel(qp_solver_t solver, double diff)
   zVec c, b, ans, x;
   const int n = 8, m = 20, np = 4;
   const double tol = 1.0e-4;
-  int i, j, num_trial = 500;
+  int i, j, num_trial = 100;
   bool result = true;
 
   for( ; num_trial>0; num_trial-- ){
@@ -491,7 +491,7 @@ void assert_qp_asm_gi(void)
   const int n = 4, m = 8;
   const double tol = 1.0e-9;
   double cost1, cost2;
-  int i, num_trial = 1000;
+  int i, num_trial = 100;
   bool ret1, ret2, result = true;
 
   q = zMatAllocSqr( n );

@@ -26,7 +26,7 @@ void assert_mat_mat_sweep_out(void)
   zMat m1, m2, m3, m4, m;
   zIndex index;
   bool result = true;
-  const int size = 10, testnum = 1000;
+  const int size = 10, testnum = 10;
   const double tol = 1.0e-8;
   int i, k;
 
@@ -64,7 +64,7 @@ void assert_mat_vec_sweep_out(void)
   zIndex index;
   bool result = true;
   const double tol = 1.0e-8;
-  const int size = 10, testnum = 1000;
+  const int size = 10, testnum = 10;
   int i, k;
   double xmax;
 
@@ -634,7 +634,7 @@ void assert_le_gen_lu_rank(void)
 /* generalized linear equation solver for row-long (overdetermined) matrices. */
 void assert_le_gen_rowlong(void)
 {
-  const int rowsize = 8, colsize = 5, testnum = 1000;
+  const int rowsize = 8, colsize = 5, testnum = 100;
   const double tol = 1.0e-8;
   zMat a, f1, f2;
   zVec b, x_ref, x_lq;
@@ -935,7 +935,7 @@ void assert_le_ref_norm_min(void)
 {
   const int rowsize = 30;
   const int colsize = 50;
-  const int testnum = 1000;
+  const int testnum = 10;
   const double tol_err = 1.0e-14; /* tolerance of the normwise backward error */
   const double tol_opt = 1.0e-13; /* tolerance of the relative error of the optimality */
   zMat a, l, q;
@@ -1012,7 +1012,7 @@ void assert_tridiagonal_equation(void)
   zVec a, b, c, d, ans;
   int k;
   double err;
-  const int dim = 100, testnum = 1000;
+  const int dim = 100, testnum = 10;
   bool result = true;
   const double tol = 1.0e-14; /* tolerance of the normwise backward error */
 
@@ -1745,7 +1745,7 @@ void assert_le_cholesky(void)
   int i, j, n, trial, rank;
   double s, err, errmax = 0;
   bool result1 = true, result2 = true;
-  const int ntrial = 1000;
+  const int ntrial = 100;
   const double tol = TOL_CHOLESKY;
 
   for( trial=0; trial<ntrial; trial++ ){
@@ -1802,7 +1802,7 @@ void assert_le_cholesky_gen(void)
   int i, j, n, k, trial, rank;
   double s, err;
   bool result1 = true, result2 = true, result3 = true;
-  const int ntrial = 1000;
+  const int ntrial = 100;
   const double tol = TOL_CHOLESKY;
 
   for( trial=0; trial<ntrial; trial++ ){

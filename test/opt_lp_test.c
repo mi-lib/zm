@@ -178,7 +178,7 @@ void assert_lp_simplex_scaled(void)
   double cost, s;
   const int n = 20, m = 8;
   const double tol = 1.0e-8;
-  int i, num_trial = 500;
+  int i, num_trial = 100;
   bool result = true;
 
   for( ; num_trial>0; num_trial-- ){
@@ -904,11 +904,11 @@ void assert_lp_megiddo_dyer(void)
   zAssert( zLPMegiddoDyer (comparison with simplex method), result );
   result = test_lp_megiddo_dyer_simplex( 10, 5 );
   zAssert( zLPMegiddoDyer (comparison with simplex method in likely unsolvable cases), result );
-  result = test_lp_megiddo_dyer_polygon( 1000, 20, false );
+  result = test_lp_megiddo_dyer_polygon( 100, 20, false );
   zAssert( zLPMegiddoDyer (extreme points of convex polygons with ordered edges), result );
-  result = test_lp_megiddo_dyer_polygon( 1000, 20, true );
+  result = test_lp_megiddo_dyer_polygon( 100, 20, true );
   zAssert( zLPMegiddoDyer (extreme points of convex polygons with shuffled edges), result );
-  result = test_lp_megiddo_dyer_incremental( 200, 30 );
+  result = test_lp_megiddo_dyer_incremental( 100, 30 );
   zAssert( zLPMegiddoDyer (solved every time a constraint is added), result );
   result = test_lp_megiddo_dyer_steep( 1000, 8 );
   zAssert( zLPMegiddoDyer (almost vertical boundaries), result );

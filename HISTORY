@@ -1,3 +1,8 @@
+2026.12.26. Added a test of zInterDiv to misc_test. [test]
+2026.12.26. Decreased the numbers of random trials in the tests based on the measured probabilities to detect errors, and modified the test of expansions to include products with powers of two. [test]
+2026.12.26. Added tests of zPhaseRetain to misc_test. [test]
+2026.12.25. Added zPhaseRetain and ZM_ERR_CANNOTRETAIN_PHASE. [zm_errmsg, zm_misc]
+2026.12.25. Added zInterDiv. [zm_misc]
 2026.12.24. Renamed Z_MAX_ITER_NUM, ZITERINIT, and ZITERWARN to ZM_MAX_ITER_NUM, ZM_ITER_INIT, ZM_ITER_WARN, respectively. [zm_misc, zm_le, zm_mat_decomp_schur, zm_mat_eig, zm_mat_eq, zm_mat_inv, zm_nle_dm, zm_nle_se, zm_ode, zm_opt_dm, zm_opt_qp, zm_pex_eq, zm_ip_clothoid, zm_mva_cluster, zm_mva_gmm, zm_nurbs, zm_ode_adams, zm_opt_lcp_ip, zm_opt_line, zm_opt_lp_pdip, zm_opt_nm, zm_opt_pso, zm_rrt, zm_sf_fresnel]
 2026.12.24. Added a test of zLPMegiddoDyerSolve for almost vertical boundaries to opt_lp_test. [test]
 2026.12.24. Debugged _zLPMegiddoDyerBoundaryArrayValGrad not to adopt inaccurate values of steep boundaries nor regard inactive constraints as active. [zm_opt_lp_megiddodyer]

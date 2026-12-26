@@ -27,9 +27,9 @@ __BEGIN_DECLS
 
 /*! \brief check if value is under the tolerance level.
  *
- * zIsTol() checks if the absolute value of a given
- * \a x is less than or equal to \a tol.
- * \note \a tol must be positive.
+ * zIsTol() checks if the absolute value of a given \a x is less than or equal to \a tol.
+ * \note
+ * \a tol must be positive.
  */
 #define zIsTol(x,tol) ( fabs(x) <= (tol) )
 
@@ -67,9 +67,10 @@ __ZM_EXPORT bool zEqual(double a, double b, double tol);
 
 /*! \brief a sine and cosine set.
  *
- * zSinCos() computes a set of sine and cosine values
- * of a given radian value \a angle. sin(\a angle) is
- * set for \a s, while cos(\a angle) for \a c.
+ * zSinCos() computes a set of sine and cosine values of a given radian value \a angle. sin(\a angle)
+ * is set for \a s, while cos(\a angle) for \a c.
+ * \return
+ * zSinCos() does not return any value.
  */
 #define _zSinCos(a,s,c) do{\
   *(s) = sin(a);\
@@ -79,12 +80,23 @@ __ZM_EXPORT void zSinCos(double angle, double *s, double *c);
 
 /*! \brief normalize phase within the range from minus pi to pi.
  *
- * zPhaseNormalize() normalizes a radian value \a angle
- * within the range from minus pi to pi. It returns a value
- * \a x that satisfies \a angle = \a x + 2*pi*n, where n is
- * an integer number which satisfies -pi<\a x<=pi.
+ * zPhaseNormalize() normalizes a radian value \a angle within the range from minus pi to pi. It returns
+ * a value \a x that satisfies \a angle = \a x + 2*pi*n, where n is an integer number which satisfies
+ * -pi<\a x<=pi.
  */
 __ZM_EXPORT double zPhaseNormalize(double angle);
+
+/*! \brief retain phase within the given range.
+ *
+ * zPhaseRetain() retains a radian value \a angle within the range from \a angle_min to \a angle_max.
+ * \return
+ * If \a angle is within the range, zPhaseRetain() returns \a angle. Otherwise, it returns a radian
+ * value within the range whose principal value is the same with that of \a angle, namely, a value
+ * \a x that satisfies \a angle = \a x + 2*pi*n, where n is an integer number which satisfies
+ * \a angle_min <= \a x <= \a angle_max.
+ * If there are two or more such values, the closest value to \a angle of them is returned.
+ */
+__ZM_EXPORT double zPhaseRetain(double angle, double angle_min, double angle_max);
 
 /*! \brief logarithmic function with an arbitrary base. */
 #define zLog(base,x) ( log(x) / log(base) )
@@ -125,19 +137,24 @@ __ZM_EXPORT double zCube(double x);
 /*! \brief a non-negative integer \a n power of \a x. */
 __ZM_EXPORT double zPowN(double x, unsigned int n);
 
+/*! \brief internal division. */
+__ZM_EXPORT double zInterDiv(double x0, double x1, double ratio);
+
 /*! \brief a line inter-extrapolation, connecting two
  * points on a plane, (\a x0, \a y0) and (\a x1, \a y1). */
 __ZM_EXPORT double zLine(double x, double x0, double y0, double x1, double y1);
 
-/*! \brief the x value of a cycloid curve with respect to \a phase,
- * which is mostly expected to be between 0 and 1.
- * \sa zCycloidY
+/*! \brief the x value of a cycloid curve with respect to \a phase, which is mostly expected to be
+ * between 0 and 1.
+ * \sa
+ * zCycloidY
  */
 __ZM_EXPORT double zCycloidX(double phase);
 
-/*! \brief the y value of a cycloid curve with respect to \a phase,
- * which is mostly expected to be between 0 and 1.
- * \sa zCycloidX
+/*! \brief the y value of a cycloid curve with respect to \a phase, which is mostly expected to be
+ * between 0 and 1.
+ * \sa
+ * zCycloidX
  */
 __ZM_EXPORT double zCycloidY(double phase);
 

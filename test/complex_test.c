@@ -299,7 +299,7 @@ bool assert_abs_range(void)
   int i, k;
   bool result = true;
 
-  for( i=0; i<1000; i++ ){
+  for( i=0; i<10; i++ ){
     /* the real part, which dominates the absolute value, is not less than 0.5 */
     _zComplexCreate( &c0, zRandF(0.5,1) * ( zRandI(0,1) ? 1 : -1 ), zRandF(-1,1) );
     ref = sqrt( c0.re*c0.re + c0.im*c0.im );

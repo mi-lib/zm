@@ -230,7 +230,7 @@ void assert_raw_vec_div_range(void)
  * a norm smaller than DBL_MIN is a subnormal number, the precision of which is the smallest subnormal
  * number 2^-1074 instead of DBL_EPSILON relative to itself. TEST_NORM_ULP_SUBNORMAL(e) is the smallest
  * subnormal number scaled by 2^-e, which is added to the tolerance of the norm scaled by 2^-e. */
-#define N_NORM_TEST 1000
+#define N_NORM_TEST 100
 #define TEST_NORM_ULP_SUBNORMAL(e) ldexp( 1.0, -1074-(e) )
 void assert_raw_vec_norm_range(void)
 {

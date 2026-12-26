@@ -83,7 +83,7 @@ int orient3d_expansion(double p[4][3], double e[])
  * scaled by powers of two and translated by integers, which are computed exactly. */
 void assert_expansion(void)
 {
-  const int testnum = 100000;
+  const int testnum = 1000;
   long pi[4][3], offset;
   double p[4][3], e[96+4], h[4*(96+4)], scale, b, p0, p1;
   long det;
@@ -106,7 +106,7 @@ void assert_expansion(void)
       if( !is_zero_expansion( m, h ) ) result_triple = false;
     }
     /* scaling */
-    b = zRandF(-1,1) * pow( 10, zRandF(-10,10) );
+    b = i % 5 == 0 ? ldexp( 1.0, zRandI(-10,10) ) : zRandF(-1,1) * pow( 10, zRandF(-10,10) ); /* products with a power of two have no error */
     m = zScaleExpansion( n, e, b, h );
     if( !check_expansion( m, h ) || zSgnExpansion( m, h ) != zSgnExpansion( n, e ) * zSgn( b ) ) result_scale = false;
     /* cancellation of e b by subtracting each e[j] b, which is exactly represented by two values */

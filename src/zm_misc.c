@@ -46,6 +46,23 @@ double zPhaseNormalize(double angle)
   return atan2( s, c );
 }
 
+/* retain phase within the given range. */
+double zPhaseRetain(double angle, double angle_min, double angle_max)
+{
+  double angle_normalized;
+  int nmin, nmax;
+
+  if( angle >= angle_min && angle <= angle_max ) return angle;
+  angle_normalized = zPhaseNormalize( angle );
+  nmax = floor( ( angle_max - angle_normalized ) / zPIx2 );
+  nmin = ceil ( ( angle_min - angle_normalized ) / zPIx2 );
+  if( nmax < nmin ){
+    ZRUNERROR( ZM_ERR_CANNOTRETAIN_PHASE, angle, angle_min, angle_max );
+    return _zLimit( angle, angle_min, angle_max );
+  }
+  return angle_normalized + zPIx2 * ( angle > angle_max ? nmax : nmin );
+}
+
 /* square a value. */
 double zSqr(double x){ return _zSqr(x); }
 
@@ -67,6 +84,12 @@ double zPowN(double x, unsigned int n)
     }
   }
   return ret;
+}
+
+/* internal division. */
+double zInterDiv(double x0, double x1, double ratio)
+{
+  return x0 + ( x1 - x0 ) * ratio;
 }
 
 /* planer line connecting two points. */

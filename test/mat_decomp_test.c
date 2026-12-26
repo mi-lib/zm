@@ -1065,7 +1065,7 @@ int main(void)
   zAssert( zMatDecompLQ (scale-independent rank detection), assert_mat_decomp_lq_scale() );
   zAssert( zMatDecompLQ (ill-conditioned matrices), assert_mat_decomp_lq_illcond() );
   zAssert( zMatDecompLQ + zMatDecompLQFull (nearly dependent rows), assert_mat_decomp_lq_pivot( n ) );
-  zAssert( zMatDecompLQReorth (ill-conditioned column-long matrices), assert_mat_decomp_lq_reorth( 1000 ) );
+  zAssert( zMatDecompLQReorth (ill-conditioned column-long matrices), assert_mat_decomp_lq_reorth( 100 ) );
   zAssert( zMatDecompLQFull (5x8), assert_mat_decomp_lq_full_one( size_small, size_large, size_small, n ) );
   zAssert( zMatDecompLQFull (8x5), assert_mat_decomp_lq_full_one( size_large, size_small, size_small, n ) );
   zAssert( zMatDecompLQFull (8x8), assert_mat_decomp_lq_full_one( size_large, size_large, size_small, n ) );

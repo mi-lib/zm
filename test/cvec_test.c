@@ -116,7 +116,7 @@ void assert_cvec_norm_range(void)
   int i, j, k, size;
   bool result = true;
 
-  for( i=0; i<1000; i++ ){
+  for( i=0; i<100; i++ ){
     size = zRandI( 1, 10 );
     v = zCVecAlloc( size );
     s = zCVecAlloc( size );

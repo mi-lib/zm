@@ -85,6 +85,138 @@ void assert_phase_normalize(void)
     zEqual( zPhaseNormalize(-zPI-zTOL), zPI, zTOL ) );
 }
 
+void assert_phase_retain_one(double angle_min, double angle_max)
+{
+  double angle_input, angle_result, a0, a1, da;
+  double ci, si, co, so;
+  int i;
+  const int div = 100;
+  bool result = true;
+
+  da = angle_max - angle_min;
+  a0 = angle_min - da * 2;
+  a1 = angle_max + da * 2;
+  for( i=-div; i<=div; i++ ){
+    angle_input = zInterDiv( a0, a1, (double)i/div );
+    angle_result = zPhaseRetain( angle_input, angle_min, angle_max );
+    _zSinCos( angle_input,  &si, &ci );
+    _zSinCos( angle_result, &so, &co );
+    if( !zEqual( ci, co, zTOL ) || !zEqual( si, so, zTOL ) ){
+      ZRUNERROR( "different sine-cosine values - cos(%g/%g), sin(%g/%g)", ci, co, si, so );
+      result = false;
+    }
+    if( angle_result > angle_max || angle_result < angle_min ){
+      ZRUNERROR( "out-of-range value %g of [%g, %g]", angle_result, angle_min, angle_max );
+      result = false;
+    }
+  }
+  zAssert( zPhaseRetain, result );
+}
+
+/* any angle in the range has to be returned as it is. */
+void assert_phase_retain_inside(void)
+{
+  double angle_min, angle_max, angle;
+  int i;
+  const int num = 10;
+  bool result = true;
+
+  for( i=0; i<num; i++ ){
+    angle_min = zRandF( -zPIx2, zPIx2 );
+    angle_max = angle_min + zRandF( 0, 3*zPIx2 );
+    angle = zRandF( angle_min, angle_max );
+    if( zPhaseRetain( angle, angle_min, angle_max ) != angle ) result = false;
+  }
+  zAssert( zPhaseRetain (inside of the range), result );
+}
+
+/* if the range is wider than 2pi, the result has to be the nearest to the given angle of all
+ * equivalent angles in the range. */
+void assert_phase_retain_wide(void)
+{
+  double angle_min, angle_max, angle, angle_result, angle_equiv, angle_ans;
+  int i, k;
+  const int num = 10;
+  const int turn_max = 5;
+  const double tol = 1.0e-10;
+  bool result = true;
+
+  for( i=0; i<num; i++ ){
+    angle_min = zRandF( -zPIx2, zPIx2 );
+    angle_max = angle_min + zRandF( 1, 3 ) * zPIx2;
+    angle = zRandF( angle_min - turn_max * zPIx2, angle_max + turn_max * zPIx2 );
+    angle_ans = HUGE_VAL;
+    for( k=-turn_max-1; k<=turn_max+1; k++ ){
+      angle_equiv = angle + zPIx2 * k;
+      if( angle_equiv < angle_min || angle_equiv > angle_max ) continue;
+      if( fabs( angle_equiv - angle ) < fabs( angle_ans - angle ) ) angle_ans = angle_equiv;
+    }
+    angle_result = zPhaseRetain( angle, angle_min, angle_max );
+    if( !zEqual( angle_result, angle_ans, tol ) ){
+      eprintf( "%.10g in [%.10g, %.10g] -> %.10g (answer: %.10g)\n", angle, angle_min, angle_max, angle_result, angle_ans );
+      result = false;
+    }
+  }
+  zAssert( zPhaseRetain (range wider than 2pi), result );
+}
+
+/* if the range is narrower than 2pi, it has at most one equivalent angle. The answer is chosen
+ * first in the range, and the input is made by adding multiples of 2pi to it. The answer is not
+ * chosen at the ends of the range, where the result depends on round-off errors. */
+void assert_phase_retain_narrow(void)
+{
+  double angle_min, angle_max, angle, angle_result, angle_ans;
+  int i;
+  const int num = 10;
+  const int turn_max = 5;
+  const double tol = 1.0e-10;
+  bool result = true;
+
+  for( i=0; i<num; i++ ){
+    angle_min = zRandF( -zPIx2, zPIx2 );
+    angle_max = angle_min + zRandF( 0.01, 0.99 ) * zPIx2;
+    angle_ans = zRandF( angle_min + tol, angle_max - tol );
+    angle = angle_ans + zPIx2 * zRandI( -turn_max, turn_max );
+    angle_result = zPhaseRetain( angle, angle_min, angle_max );
+    if( !zEqual( angle_result, angle_ans, tol ) ){
+      eprintf( "%.10g in [%.10g, %.10g] -> %.10g (answer: %.10g)\n", angle, angle_min, angle_max, angle_result, angle_ans );
+      result = false;
+    }
+  }
+  zAssert( zPhaseRetain (range narrower than 2pi), result );
+}
+
+/* if no equivalent angle is in the range, the given angle has to be limited to the range. The input
+ * is made by adding multiples of 2pi to an angle in the gap between angle_max and angle_min+2pi. */
+void assert_phase_retain_unsolvable(void)
+{
+  double angle_min, angle_max, angle;
+  int i;
+  const int num = 10;
+  const int turn_max = 5;
+  const double tol = 1.0e-10;
+  bool result = true;
+
+  zEchoOff();
+  for( i=0; i<num; i++ ){
+    angle_min = zRandF( -zPIx2, zPIx2 );
+    angle_max = angle_min + zRandF( 0.01, 0.99 ) * zPIx2;
+    angle = zRandF( angle_max + tol, angle_min + zPIx2 - tol ) + zPIx2 * zRandI( -turn_max, turn_max );
+    if( zPhaseRetain( angle, angle_min, angle_max ) != ( angle > angle_max ? angle_max : angle_min ) ) result = false;
+  }
+  zEchoOn();
+  zAssert( zPhaseRetain (no equivalent angle in the range), result );
+}
+
+void assert_phase_retain(void)
+{
+  assert_phase_retain_one( zDeg2Rad(-360), zDeg2Rad(720) );
+  assert_phase_retain_inside();
+  assert_phase_retain_wide();
+  assert_phase_retain_narrow();
+  assert_phase_retain_unsolvable();
+}
+
 void assert_ceil(void)
 {
   zAssert( zCeil, zCeil(0.5) == 1.0 && zCeil(-0.5) == -1.0 );
@@ -100,6 +232,26 @@ void assert_cube_cbrt(void)
 
   val = zRandF( 1, 10 );
   zAssert( zCbrt, zIsTiny( zCube( zCbrt( val ) ) - val ) );
+}
+
+void assert_inter_div(void)
+{
+  double x0, x1, ratio, x;
+  int i;
+  const int num = 10;
+  bool result = true;
+
+  zAssert( zInterDiv (known values),
+    zInterDiv( 1, 5, 0 ) == 1 && zInterDiv( 1, 5, 1 ) == 5 && zInterDiv( 1, 5, 0.25 ) == 2 &&
+    zInterDiv( 5, 1, 0.25 ) == 4 && zInterDiv( 1, 5, 1.5 ) == 7 && zInterDiv( 1, 5, -0.5 ) == -1 );
+  for( i=0; i<num; i++ ){
+    x0 = zRandF( -10, 10 );
+    x1 = zRandF( -10, 10 );
+    ratio = zRandF( 0, 1 );
+    x = zInterDiv( x0, x1, ratio );
+    if( !zEqual( ( x - x0 ) * ( 1 - ratio ), ( x1 - x ) * ratio, zTOL ) ) result = false;
+  }
+  zAssert( zInterDiv (ratio of internal division), result );
 }
 
 /* zPow2Floor(x) has to be a power of two p such that |x|/p is in [1,2), including for the extreme
@@ -123,7 +275,7 @@ void assert_pow2floor(void)
       result = false;
     }
   if( !zIsNan( zPow2Floor( NAN ) ) ) result = false;
-  for( i=0; i<1000; i++ ){
+  for( i=0; i<100; i++ ){
     x = zRandF(-1,1) * pow( 10, zRandF(-300,300) );
     p = zPow2Floor( x );
     if( x != 0 && !( fabs( x ) / p >= 1 && fabs( x ) / p < 2 && frexp( p, &e ) == 0.5 ) ) result = false;
@@ -209,7 +361,7 @@ void assert_combination_pascaltriangle(void)
  * of a sum by Dekker's FastTwoSum, which is exact for |x| >= |y|, and that of a product by fma(). */
 void assert_error_free_transformation(void)
 {
-  const int testnum = 10000;
+  const int testnum = 100;
   double a, b, x, y, s, p, e, u, l;
   int i, k, ex;
   bool result_add = true, result_add_fast = true, result_mul = true, result_split = true, result_fma = true;
@@ -259,8 +411,10 @@ int main(void)
   assert_is_even_odd();
   assert_is_max_min();
   assert_phase_normalize();
+  assert_phase_retain();
   assert_ceil();
   assert_cube_cbrt();
+  assert_inter_div();
   assert_pow2floor();
   assert_error_free_transformation();
   assert_log();

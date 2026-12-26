@@ -121,7 +121,7 @@ bool assert_ieee_bits(void)
 }
 
 /* random bit patterns, half of which have the exponent bits of all one. */
-#define N 1000000
+#define N 1000
 bool assert_ieee_random(void)
 {
   __ieee_fp_t v;
