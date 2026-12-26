@@ -66,7 +66,7 @@ struct zPexStruct : public zVecStruct {
   zPexStruct &operator*=(double k);
   zPexStruct &operator/=(double k);
   int dim() const;
-  zPex copy(const zPex src);
+  zPex copy(zPex dest) const;
   zPex copyArray(int _dim, const double array[]);
   zPex clone() const;
   template<typename... Args> zPex setCoeffList(Args... args);
@@ -321,7 +321,7 @@ inline zPexStruct::zPexStruct(int _dim) : zVecStruct( _dim + 1 ){
 }
 inline zPex zPexStruct::_takeOver(zPex p){
   if( !p ) return NULL;
-  move( *p );
+  p->moveto( this );
   zPexFree( p );
   return this;
 }
@@ -342,11 +342,11 @@ inline zPexStruct &zPexStruct::operator=(const zPexStruct &src){
   }
   zPexStruct tmp( src.dim() );
   zVecCopyNC( const_cast<zPex>(&src), &tmp );
-  move( tmp );
+  tmp.moveto( *this );
   return *this;
 }
 inline zPexStruct &zPexStruct::operator=(zPexStruct &&src) noexcept{
-  if( this != &src ) move( src );
+  if( this != &src ) src.moveto( *this );
   return *this;
 }
 inline zPexStruct operator+(const zPexStruct &p1, const zPexStruct &p2){
@@ -424,7 +424,7 @@ inline zPexStruct operator/(const zPexStruct &p, double k){
 inline bool operator==(const zPexStruct &p1, const zPexStruct &p2){ return zPexMatch( const_cast<zPex>(&p1), const_cast<zPex>(&p2) ); }
 inline bool operator!=(const zPexStruct &p1, const zPexStruct &p2){ return !( p1 == p2 ); }
 inline int zPexStruct::dim() const { return zPexDim( this ); }
-inline zPex zPexStruct::copy(const zPex src){ return zPexCopy( src, this ); }
+inline zPex zPexStruct::copy(zPex dest) const { return zPexCopy( const_cast<zPex>(this), dest ); }
 inline zPex zPexStruct::copyArray(int _dim, const double array[]){ return zPexCopyArray( array, _dim, this ); }
 inline zPex zPexStruct::clone() const { return zPexClone( const_cast<zPex>(this) ); }
 template<typename... Args> inline zPex zPexStruct::setCoeffList(Args... args){ return zm::vec::setElemList( this, args... ) ? this : NULL; }

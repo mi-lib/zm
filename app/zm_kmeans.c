@@ -75,7 +75,7 @@ double kmeans_try_k(zVecMultiCluster *mc, zVecList *sample, int k, int testnum)
     score[i] = zVecMultiClusterMeanSilhouette( &test_mc[i] );
   }
   score_min = zDataMax( score, testnum, &selected );
-  zVecMultiClusterMove( &test_mc[selected], mc );
+  zVecMultiClusterMoveTo( &test_mc[selected], mc );
 
  TERMINATE:
   for( i=0; i<testnum; i++ )
@@ -120,7 +120,7 @@ int kmeans_try(zVecMultiCluster *mc, zVecList *sample, int kmin, int kmax, int t
     }
     if( option[ZM_KMEANS_VERBOSE].flag ) printf( "evenness = %g\n", evenness );
   }
-  zVecMultiClusterMove( &test_mc[ik], mc );
+  zVecMultiClusterMoveTo( &test_mc[ik], mc );
 
  TERMINATE:
   for( i=0; i<testnum; i++ )

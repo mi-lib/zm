@@ -71,7 +71,7 @@ struct zTensorStruct : public _zTensorStruct {
   zTensorStruct() {}
   zTensorStruct(int _rank, const int _size[]);
   zTensorStruct(int _rank, const int _size[], const int _stride[], double *_buf);
-  zTensorStruct(zTensorStruct &&src) noexcept { move( src ); }
+  zTensorStruct(zTensorStruct &&src) noexcept { src.moveto( *this ); }
   ~zTensorStruct() {}
   static void *operator new(size_t size);
   static void *operator new(size_t size, void *ptr) noexcept;
@@ -97,8 +97,8 @@ struct zTensorStruct : public _zTensorStruct {
   zTensor zero();
   zTensor setAll(double val);
   zTensor randUniform(double min, double max);
-  zTensor copy(const zTensorStruct *src);
-  zTensor copy(const zTensorStruct &src);
+  zTensor copy(zTensorStruct *dest) const;
+  zTensor copy(zTensorStruct &dest) const;
   zTensor clone() const;
   zTensor mulElem(const zTensorStruct &t);
   zTensor cat(double k, const zTensorStruct &t);
@@ -553,7 +553,7 @@ inline zTensorStruct &zTensorStruct::operator=(const zTensorStruct &src){
   if( mode == ZEDA_ARRAY_NONE ){
     zTensorStruct tmp = _zTensorStructAllocSize( src );
     zTensorCopyNC( &src, &tmp );
-    move( tmp );
+    tmp.moveto( *this );
   } else{
     _zTensorStructCheckSize( *this, src, "=" );
     zTensorCopyNC( &src, this );
@@ -563,7 +563,7 @@ inline zTensorStruct &zTensorStruct::operator=(const zTensorStruct &src){
 inline zTensorStruct &zTensorStruct::operator=(zTensorStruct &&src){
   if( this == &src ) return *this;
   if( mode == ZEDA_ARRAY_NONE )
-    move( src );
+    src.moveto( *this );
   else{
     _zTensorStructCheckSize( *this, src, "=" );
     zTensorCopyNC( &src, this );
@@ -674,8 +674,8 @@ inline zMat zTensorStruct::toMat(zMat m) const { return zTensorToMat( this, m );
 inline zTensor zTensorStruct::zero(){ return zTensorZero( this ); }
 inline zTensor zTensorStruct::setAll(double val){ return zTensorSetAll( this, val ); }
 inline zTensor zTensorStruct::randUniform(double min, double max){ return zTensorRandUniform( this, min, max ); }
-inline zTensor zTensorStruct::copy(const zTensorStruct *src){ return zTensorCopy( src, this ); }
-inline zTensor zTensorStruct::copy(const zTensorStruct &src){ return zTensorCopy( &src, this ); }
+inline zTensor zTensorStruct::copy(zTensorStruct *dest) const { return zTensorCopy( this, dest ); }
+inline zTensor zTensorStruct::copy(zTensorStruct &dest) const { return zTensorCopy( this, &dest ); }
 inline zTensor zTensorStruct::clone() const { return zTensorClone( this ); }
 inline zTensor zTensorStruct::mulElem(const zTensorStruct &t){ return zTensorMulElem( this, &t, this ); }
 inline zTensor zTensorStruct::cat(double k, const zTensorStruct &t){ return zTensorCatDRC( this, k, &t ); }
@@ -692,7 +692,7 @@ inline zTensor zTensorStruct::copyFromZTK(ZTK *ztk){ return zTensorCopyFromZTK( 
 inline zTensor zTensorStruct::fscan(FILE *fp){
   zTensor t;
   if( !( t = zTensorFScan( fp ) ) ) return NULL;
-  move( t );
+  t->moveto( this );
   zTensorFree( t );
   return this;
 }

@@ -35,7 +35,7 @@ struct zCVecStruct : public _zCVecStruct {
   explicit zCVecStruct(int _size) : _zCVecStruct( _size ) { if( _size > 0 && !buf ) throw std::bad_alloc(); }
   zCVecStruct(int _size, zComplex *_buf) : _zCVecStruct( _size, _buf ) {}
   explicit zCVecStruct(const zVecStruct &v);
-  zCVecStruct(zCVecStruct &&src) noexcept : _zCVecStruct() { move( src ); }
+  zCVecStruct(zCVecStruct &&src) noexcept : _zCVecStruct() { src.moveto( *this ); }
   ~zCVecStruct() {}
   static void *operator new(size_t size);
   static void *operator new(size_t size, void *ptr) noexcept;
@@ -410,7 +410,7 @@ inline zCVecStruct &zCVecStruct::operator=(const zCVecStruct &src){
   if( mode == ZEDA_ARRAY_NONE ){
     zCVecStruct tmp( src.size );
     zCVecCopyNC( const_cast<zCVec>(&src), &tmp );
-    move( tmp );
+    tmp.moveto( *this );
   } else{
     _zCVecStructCheckSize( *this, src, "operator=" );
     zCVecCopyNC( const_cast<zCVec>(&src), this );
@@ -420,7 +420,7 @@ inline zCVecStruct &zCVecStruct::operator=(const zCVecStruct &src){
 inline zCVecStruct &zCVecStruct::operator=(zCVecStruct &&src){
   if( this == &src ) return *this;
   if( mode == ZEDA_ARRAY_NONE )
-    move( src );
+    src.moveto( *this );
   else{
     _zCVecStructCheckSize( *this, src, "operator=" );
     zCVecCopyNC( &src, this );

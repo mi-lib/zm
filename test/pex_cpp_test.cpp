@@ -97,7 +97,7 @@ void assert_method()
   result = result && pc && zPexDim(pc) == 2 && zPexCoeff(pc,2) == 3;
   zPexFree( pc );
   pc = p.clone();
-  result = result && zPexMatch( pc, &p ) && q.copy( pc ) && q == p;
+  result = result && zPexMatch( pc, &p ) && pc->copy( &q ) && q == p;
   zPexFree( pc );
   pc = zm::pex::alloc( 2 );
   result = result && pc && zPexDim(pc) == 2 && zPexCoeff(pc,0) == 0 && zPexCoeff(pc,2) == 0;

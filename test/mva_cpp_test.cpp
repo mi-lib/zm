@@ -139,11 +139,11 @@ void assert_multi_cluster()
   {
     zVecMultiCluster mc3{ std::move( mc ) }, mc4{ 2 };
     result = mc.size() == 0 && mc.kmeans( &points, 3 ) == -1 && mc3.size() == 3 && total_size( mc3 ) == 3*n; /* methods are moved */
-    result = result && mc4.kmeans( &points, 2 ) >= 0 && mc4.move( mc3 ) && mc3.size() == 0 && mc4.size() == 3 && total_size( mc4 ) == 3*n;
-    result = result && mc4.move( &mc4 ) && mc4.size() == 3 && mc4.kmeansKKZ( &points, 3 ) >= 0 && check_blobs( mc4, n, false );
-    result = result && mc.move( mc4 ) && mc.size() == 3 && mc4.size() == 0;
+    result = result && mc4.kmeans( &points, 2 ) >= 0 && mc3.moveto( mc4 ) && mc3.size() == 0 && mc4.size() == 3 && total_size( mc4 ) == 3*n;
+    result = result && mc4.moveto( &mc4 ) && mc4.size() == 3 && mc4.kmeansKKZ( &points, 3 ) >= 0 && check_blobs( mc4, n, false );
+    result = result && mc4.moveto( mc ) && mc.size() == 3 && mc4.size() == 0;
   }
-  zAssert( C++::zVecMultiCluster (move), result );
+  zAssert( C++::zVecMultiCluster (moveto), result );
   mc.destroy();
   mc.destroy();
   zVecMultiCluster mc2;

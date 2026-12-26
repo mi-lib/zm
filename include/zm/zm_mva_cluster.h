@@ -137,7 +137,7 @@ ZEDA_DEF_LIST_CLASS( zVecClusterList, zVecClusterListCell, zVecCluster );
  * zVecMultiClusterInit()), and the destructor destroys them. It throws std::invalid_argument if \a size
  * is not positive, and std::bad_alloc if it fails to allocate memory. zVecMultiCluster() makes empty
  * clusters without methods, which have to be initialized by init(). Multiple clusters can be moved
- * by the move constructor or move(), but cannot be copied. size() is the number of clusters. The other
+ * by the move constructor or moveto(), but cannot be copied. size() is the number of clusters. The other
  * methods return the same with the corresponding functions, where init() destroys the previous
  * clusters and methods in advance. valueFPrint() and coreFPrint() correspond to
  * zVecMultiClusterValueFPrint() and zVecMultiClusterCoreFPrint().
@@ -154,8 +154,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zVecMultiCluster ){
   ~zVecMultiCluster();
   zVecMultiCluster *init(int size);
   void destroy();
-  bool move(zVecMultiCluster *src);
-  bool move(zVecMultiCluster &src);
+  bool moveto(zVecMultiCluster *dest);
+  bool moveto(zVecMultiCluster &dest);
   zVecClusterMethod *setErrorFunc(int error_size, zVec (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util);
   zVecClusterMethod *setDistFunc(double (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util);
   zVecClusterMethod *setCoreFunc(int core_size, zVec (* fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util);
@@ -222,13 +222,13 @@ __ZM_EXPORT zVecMultiCluster *zVecMultiClusterAlloc(zVecMultiCluster *mc, int n)
 
 /*! \brief move a multiple cluster to another.
  *
- * zVecMultiClusterMove() moves clusters and methods of \a src to \a dest. The clusters and methods
+ * zVecMultiClusterMoveTo() moves clusters and methods of \a src to \a dest. The clusters and methods
  * that \a dest already has are destroyed in advance, and \a src becomes empty without methods.
  * \a dest has to be initialized in advance. No memory is allocated.
  * \return
- * zVecMultiClusterMove() returns the true value.
+ * zVecMultiClusterMoveTo() returns the true value.
  */
-__ZM_EXPORT bool zVecMultiClusterMove(zVecMultiCluster *src, zVecMultiCluster *dest);
+__ZM_EXPORT bool zVecMultiClusterMoveTo(zVecMultiCluster *src, zVecMultiCluster *dest);
 
 /*! \brief destroy a set of vector clusters. */
 __ZM_EXPORT void zVecMultiClusterDestroy(zVecMultiCluster *mc);
@@ -345,15 +345,15 @@ inline zVecMultiCluster::zVecMultiCluster(int size) : zVecMultiCluster(){
   if( size < 1 ) throw std::invalid_argument( "zVecMultiCluster: invalid size" );
   if( !zVecMultiClusterInit( this, size ) ) throw std::bad_alloc();
 }
-inline zVecMultiCluster::zVecMultiCluster(zVecMultiCluster &&src) noexcept : zVecMultiCluster(){ zVecMultiClusterMove( &src, this ); }
+inline zVecMultiCluster::zVecMultiCluster(zVecMultiCluster &&src) noexcept : zVecMultiCluster(){ zVecMultiClusterMoveTo( &src, this ); }
 inline zVecMultiCluster::~zVecMultiCluster(){ zVecMultiClusterDestroy( this ); }
 inline zVecMultiCluster *zVecMultiCluster::init(int size){
   zVecMultiClusterDestroy( this );
   return zVecMultiClusterInit( this, size );
 }
 inline void zVecMultiCluster::destroy(){ zVecMultiClusterDestroy( this ); }
-inline bool zVecMultiCluster::move(zVecMultiCluster *src){ return zVecMultiClusterMove( src, this ); }
-inline bool zVecMultiCluster::move(zVecMultiCluster &src){ return zVecMultiClusterMove( &src, this ); }
+inline bool zVecMultiCluster::moveto(zVecMultiCluster *dest){ return zVecMultiClusterMoveTo( this, dest ); }
+inline bool zVecMultiCluster::moveto(zVecMultiCluster &dest){ return zVecMultiClusterMoveTo( this, &dest ); }
 inline zVecClusterMethod *zVecMultiCluster::setErrorFunc(int error_size, zVec (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*,zVec), void *util){ return zVecMultiClusterSetErrorFunc( this, error_size, fp, util ); }
 inline zVecClusterMethod *zVecMultiCluster::setDistFunc(double (* fp)(const zVecClusterMethod*,const zVec,const zVec,void*), void *util){ return zVecMultiClusterSetDistFunc( this, fp, util ); }
 inline zVecClusterMethod *zVecMultiCluster::setCoreFunc(int core_size, zVec (* fp)(const zVecClusterMethod*,zVecData*,void*,zVec), void *util){ return zVecMultiClusterSetCoreFunc( this, core_size, fp, util ); }

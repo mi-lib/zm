@@ -25,7 +25,7 @@
 ZEDA_DEF_LIST_CLASS( _zVecList, zVecListCell, zVec );
 struct zVecList : public _zVecList {
   zVecList() {}
-  zVecList(zVecList &&src) noexcept { zListMove( &src, this ); }
+  zVecList(zVecList &&src) noexcept { zListMoveTo( &src, this ); }
   zVecList(const zVecList &) = delete;
   zVecList &operator=(const zVecList &) = delete;
   ~zVecList();
@@ -131,7 +131,7 @@ __ZM_EXPORT void zVecListFPrint(FILE *fp, const zVecList *list);
 ZEDA_DEF_LIST_CLASS( _zVecAddrList, zVecAddrListCell, zVec );
 struct zVecAddrList : public _zVecAddrList {
   zVecAddrList() {}
-  zVecAddrList(zVecAddrList &&src) noexcept { zListMove( &src, this ); }
+  zVecAddrList(zVecAddrList &&src) noexcept { zListMoveTo( &src, this ); }
   zVecAddrList(const zVecAddrList &) = delete;
   zVecAddrList &operator=(const zVecAddrList &) = delete;
   ~zVecAddrList();

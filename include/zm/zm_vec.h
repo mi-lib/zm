@@ -53,7 +53,7 @@ struct zVecStruct : public _zVecStruct {
   zVecStruct() {}
   explicit zVecStruct(int _size) : _zVecStruct( _size ) { if( _size > 0 && !buf ) throw std::bad_alloc(); }
   zVecStruct(int _size, double *_buf) : _zVecStruct( _size, _buf ) {}
-  zVecStruct(zVecStruct &&src) noexcept : _zVecStruct() { move( src ); }
+  zVecStruct(zVecStruct &&src) noexcept : _zVecStruct() { src.moveto( *this ); }
   ~zVecStruct() {}
   static void *operator new(size_t size);
   static void *operator new(size_t size, void *ptr) noexcept;
@@ -827,7 +827,7 @@ inline zVecStruct &zVecStruct::operator=(const zVecStruct &src){
   if( mode == ZEDA_ARRAY_NONE ){
     zVecStruct tmp( src.size );
     zVecCopyNC( const_cast<zVec>(&src), &tmp );
-    move( tmp );
+    tmp.moveto( *this );
   } else{
     _zVecStructCheckSize( *this, src, "=" );
     zVecCopyNC( const_cast<zVec>(&src), this );
@@ -837,7 +837,7 @@ inline zVecStruct &zVecStruct::operator=(const zVecStruct &src){
 inline zVecStruct &zVecStruct::operator=(zVecStruct &&src){
   if( this == &src ) return *this;
   if( mode == ZEDA_ARRAY_NONE )
-    move( src );
+    src.moveto( *this );
   else{
     _zVecStructCheckSize( *this, src, "=" );
     zVecCopyNC( &src, this );

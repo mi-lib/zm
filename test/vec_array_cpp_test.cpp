@@ -30,7 +30,7 @@ void assert_vec_array()
     } /* vectors are not freed */
     result = result && zVecSizeNC(buf[0]) == DIM;
     dest.alloc( DIM+1, 2 );
-    dest.move( array ); /* the previous vectors of dest are freed */
+    array.moveto( dest ); /* the previous vectors of dest are freed */
     result = result && dest.size == N && array.size == 0 && !array.buf && *dest.get(0) == buf[0];
     zVecArray moved( std::move( dest ) );
     result = result && moved.size == N && dest.size == 0 && *moved.get(N-1) == buf[N-1];
@@ -40,7 +40,7 @@ void assert_vec_array()
     result = result && moved.size == 0 && !moved.buf;
     moved._free();
   }
-  zAssert( C++::zVecArray (referred array + move + alloc + assign + free), result );
+  zAssert( C++::zVecArray (referred array + moveto + alloc + assign + free), result );
 
   try{ zVecArray a( 0, N ); } catch( std::invalid_argument & ){ result_size = true; }
   try{ zVecArray a( DIM, -1 ); } catch( std::invalid_argument & ){ result_num = true; }

@@ -19,7 +19,7 @@
  * and zVecArray(num, buf) refers to an existing buffer \a buf of \a num pointers to vectors. The
  * destructor frees the array by zVecArrayFree(). It throws std::invalid_argument if \a dim is not
  * positive or \a num is negative, and std::bad_alloc if it fails to allocate memory. An array can be
- * moved, but not copied. alloc(), assign() and move() free the current vectors in advance, and
+ * moved, but not copied. alloc() and assign() free the current vectors in advance, moveto() frees those of the destination, and
  * _free() frees the array in the same way with zVecArrayFree(). The methods that would make vectors
  * shared or lost, namely, those which add, insert, delete or set a pointer to a vector, clone an
  * array of pointers or allocate only pointers, are not available.
@@ -30,19 +30,19 @@ struct zVecArray : public _zVecArray {
   zVecArray() {}
   zVecArray(int dim, int num);
   zVecArray(int num, zVec *buf) : _zVecArray( num, buf ) {}
-  zVecArray(zVecArray &&src) noexcept { _zVecArray::move( src ); }
+  zVecArray(zVecArray &&src) noexcept { src._zVecArray::moveto( *this ); }
   ~zVecArray();
   zVecArray *alloc(int dim, int num);
   void assign(int num, zVec *buf);
   void _free();
-  void move(zVecArray *src);
-  void move(zVecArray &src);
+  void moveto(zVecArray *dest);
+  void moveto(zVecArray &dest);
   zVec fill(zVec v);
   /* methods that would make vectors shared or lost */
   zVecArray *init() = delete;
   zVecArray *alloc(int) = delete;
-  zVecArray *clone(const _zVecArray *) = delete;
-  zVecArray *clone(const _zVecArray &) = delete;
+  zVecArray *clone(_zVecArray *) const = delete;
+  zVecArray *clone(_zVecArray &) const = delete;
   zVec *set(int, const zVec *) = delete;
   zVec *add(zVec *) = delete;
   zVec *insert(int, zVec *) = delete;
@@ -101,8 +101,8 @@ inline zVecArray::~zVecArray(){ zVecArrayFree( this ); }
 inline zVecArray *zVecArray::alloc(int dim, int num){ zVecArrayFree( this ); return zVecArrayAlloc( this, dim, num ) ? this : NULL; }
 inline void zVecArray::assign(int num, zVec *buf){ zVecArrayFree( this ); _zVecArray::assign( num, buf ); }
 inline void zVecArray::_free(){ zVecArrayFree( this ); }
-inline void zVecArray::move(zVecArray *src){ zVecArrayFree( this ); _zVecArray::move( src ); }
-inline void zVecArray::move(zVecArray &src){ move( &src ); }
+inline void zVecArray::moveto(zVecArray *dest){ zVecArrayFree( dest ); _zVecArray::moveto( dest ); }
+inline void zVecArray::moveto(zVecArray &dest){ moveto( &dest ); }
 inline zVec zVecArray::fill(zVec v){ return zVecArrayFill( this, v ); }
 #endif /* __cplusplus */
 

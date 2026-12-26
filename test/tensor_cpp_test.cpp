@@ -229,12 +229,12 @@ void assert_tensor_methods()
   c = u.clone();
   result = c && *c == u && c != &u;
   delete c;
-  result = result && t.copy( u ) == &t && t == u && t.copy( &u ) == &t && !w.copy( u );
+  result = result && u.copy( t ) == &t && t == u && u.copy( &t ) == &t && !u.copy( w );
   zAssert( C++::zTensorStruct (clone + copy), result );
 
   zTensorMulElem( &u, &u, &ref );
-  result = t.copy( u ) && t.mulElem( u ) == &t && t == ref;
-  result = result && t.copy( u ) && t.cat( 2, u ) == &t && t.equal( u * 3 ) && !t.equal( u ) && t.equal( u, 10 );
+  result = u.copy( t ) && t.mulElem( u ) == &t && t == ref;
+  result = result && u.copy( t ) && t.cat( 2, u ) == &t && t.equal( u * 3 ) && !t.equal( u ) && t.equal( u, 10 );
   result = result && zIsTiny( u.dot( u ) - u.sqrSum() ) && u.dot( w ) == 0;
   zAssert( C++::zTensorStruct (mulElem + cat + dot + equal), result );
 
@@ -251,7 +251,7 @@ void assert_tensor_methods()
   result = result && !sl.toVec( &v ); /* sl is of rank 2 */
   zAssert( C++::zTensorStruct (select + slice + toVec + toMat), result );
 
-  t.copy( u );
+  u.copy( t );
   result = !t.insert( 0, 2, 1, 5.0 ) && t.reserve( 0, 3 ) && t.insert( 0, 2, 1, 5.0 ) && t.size[0] == 3 && zTensorElem2NC( &t, 2, 1 ) == 5.0;
   result = result && t._delete( 0, 2, 1 ) && t == u && !t._delete( 0, 2, 1 );
   result = result && t.shrink() && t.capacity[0] == 2 && t == u;
