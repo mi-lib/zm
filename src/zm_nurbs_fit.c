@@ -12,7 +12,9 @@
  * The control points and the logarithms of the weights are arranged alternately, so that the reduced
  * equation has a symmetric band matrix because of the local support of the basis functions. The interior
  * knots of a curve are also inserted between the control points, which widens the band. Those of a surface
- * are eliminated separately. */
+ * and those of a curve with control points to coincide with others are eliminated separately.
+ * The control points to coincide with others share the variables with them. The independent ones are numbered
+ * so that the band is as narrow as possible, where closed curves and surfaces are folded, if necessary. */
 
 #define ZM_NURBS_FIT_DAMP_INIT  ( 1.0e-3 )  /* initial damping coefficient */
 #define ZM_NURBS_FIT_DAMP_MIN   ( 1.0e-12 ) /* minimum damping coefficient */
@@ -31,10 +33,13 @@ zNURBSFitter *zNURBSFitterInit(zNURBSFitter *fitter)
   zBSplineParamInit( &fitter->param[1] );
   fitter->dim = fitter->cp_num = fitter->point_num = 0;
   fitter->cp = fitter->weight = fitter->point = fitter->t = NULL;
-  fitter->cp_is_fixed = fitter->_t_is_fixed = NULL;
+  fitter->cp_is_fixed = fitter->weight_is_fixed = fitter->_t_is_fixed = NULL;
+  fitter->cp_same = NULL;
   fitter->_basis_num = fitter->_band = 0;
   fitter->_cp_prev = fitter->_weight_prev = fitter->_t_prev = NULL;
-  fitter->_index = NULL;
+  fitter->_var_num = fitter->_cp_basis_num = 0;
+  fitter->_var = fitter->_var_cp = fitter->_cp_index = fitter->_cp_slot = fitter->_index = NULL;
+  fitter->_cp_basis = NULL;
   fitter->_basis = fitter->_err = fitter->_tan = fitter->_proj = fitter->_arm = fitter->_proj_arm = NULL;
   fitter->_knot_num = 0;
   fitter->_knot_index = NULL;
@@ -64,21 +69,27 @@ zNURBSFitter *zNURBSFitterAlloc(zNURBSFitter *fitter, const zBSplineParam *param
   }
   fitter->dim = dim;
   fitter->point_num = point_num;
-  for( fitter->cp_num=1, fitter->_basis_num=1, fitter->_band=0, i=0; i<param_num; i++ ){
-    fitter->_band = fitter->_band * zBSplineParamCPNum(&fitter->param[i]) + fitter->param[i].order;
+  for( fitter->cp_num=1, fitter->_cp_basis_num=1, i=0; i<param_num; i++ ){
     fitter->cp_num *= zBSplineParamCPNum(&fitter->param[i]);
-    fitter->_basis_num *= fitter->param[i].order + 1;
+    fitter->_cp_basis_num *= fitter->param[i].order + 1;
   }
-  fitter->_band++;
+  fitter->_basis_num = fitter->_cp_basis_num;
   result = ( fitter->cp = zAlloc( double, fitter->cp_num * dim ) ) &&
            ( fitter->cp_is_fixed = zAlloc( bool, fitter->cp_num ) ) &&
+           ( fitter->cp_same = zAlloc( int, fitter->cp_num ) ) &&
            ( fitter->weight = zAlloc( double, fitter->cp_num ) ) &&
+           ( fitter->weight_is_fixed = zAlloc( bool, fitter->cp_num ) ) &&
            ( fitter->point = zAlloc( double, point_num * dim ) ) &&
            ( fitter->t = zAlloc( double, point_num * param_num ) ) &&
            ( fitter->_t_is_fixed = zAlloc( bool, point_num * param_num ) ) &&
            ( fitter->_cp_prev = zAlloc( double, fitter->cp_num * dim ) ) &&
            ( fitter->_weight_prev = zAlloc( double, fitter->cp_num ) ) &&
            ( fitter->_t_prev = zAlloc( double, point_num * param_num ) ) &&
+           ( fitter->_var = zAlloc( int, fitter->cp_num ) ) &&
+           ( fitter->_var_cp = zAlloc( int, fitter->cp_num ) ) &&
+           ( fitter->_cp_index = zAlloc( int, fitter->_basis_num ) ) &&
+           ( fitter->_cp_basis = zAlloc( double, fitter->_basis_num ) ) &&
+           ( fitter->_cp_slot = zAlloc( int, fitter->_basis_num ) ) &&
            ( fitter->_index = zAlloc( int, fitter->_basis_num ) ) &&
            ( fitter->_basis = zAlloc( double, fitter->_basis_num ) ) &&
            ( fitter->_err = zAlloc( double, dim ) ) &&
@@ -102,7 +113,11 @@ zNURBSFitter *zNURBSFitterAlloc(zNURBSFitter *fitter, const zBSplineParam *param
     zNURBSFitterFree( fitter );
     return NULL;
   }
-  for( i=0; i<fitter->cp_num; i++ ) fitter->weight[i] = 1;
+  for( i=0; i<fitter->cp_num; i++ ){
+    fitter->weight[i] = 1;
+    fitter->cp_same[i] = fitter->_var[i] = fitter->_var_cp[i] = i;
+  }
+  fitter->_var_num = fitter->cp_num;
   return fitter;
 }
 
@@ -120,6 +135,13 @@ void zNURBSFitterFree(zNURBSFitter *fitter)
   zFree( fitter->_cp_prev );
   zFree( fitter->_weight_prev );
   zFree( fitter->_t_prev );
+  zFree( fitter->cp_same );
+  zFree( fitter->weight_is_fixed );
+  zFree( fitter->_var );
+  zFree( fitter->_var_cp );
+  zFree( fitter->_cp_index );
+  zFree( fitter->_cp_basis );
+  zFree( fitter->_cp_slot );
   zFree( fitter->_index );
   zFree( fitter->_basis );
   zFree( fitter->_err );
@@ -141,6 +163,27 @@ void zNURBSFitterFree(zNURBSFitter *fitter)
 
 #define _zNURBSFitTan(fitter,i)   ( (fitter)->_tan + (i) * (fitter)->dim )
 
+/* put the basis functions of the control points which share variables together, and arrange them in the order
+ * of the variables. */
+static void _zNURBSFitMergeBasis(zNURBSFitter *fitter)
+{
+  int i, j, k, v;
+
+  for( fitter->_basis_num=0, i=0; i<fitter->_cp_basis_num; i++ ){
+    v = fitter->_var[fitter->_cp_index[i]];
+    for( j=fitter->_basis_num; j>0 && fitter->_index[j-1]>v; j-- );
+    if( j == 0 || fitter->_index[j-1] != v ){
+      for( k=fitter->_basis_num++; k>j; k-- ){
+        fitter->_index[k] = fitter->_index[k-1];
+        fitter->_basis[k] = fitter->_basis[k-1];
+      }
+      fitter->_index[j] = v;
+      fitter->_basis[j++] = 0;
+    }
+    fitter->_basis[j-1] += fitter->_cp_basis[i] / fitter->_den;
+  }
+}
+
 /* compute the rational basis functions, the error and the tangent vectors at the i-th point. The tangent
  * vectors for the fixed parameters are zero. */
 static void _zNURBSFitEvalPoint(zNURBSFitter *fitter, int i, bool with_tan)
@@ -157,22 +200,22 @@ static void _zNURBSFitEvalPoint(zNURBSFitter *fitter, int i, bool with_tan)
   zRawVecZero( fitter->_tan, fitter->param_num * fitter->dim );
   for( den=dden[0]=dden[1]=0, m=0, j=0; j<n1; j++ )
     for( k=0; k<n2; k++, m++ ){
-      fitter->_index[m] = ( seg[0] - n1 + 1 + j ) * o2 + ( fitter->param_num == 1 ? 0 : seg[1] - n2 + 1 + k );
-      b = fitter->weight[fitter->_index[m]];
-      fitter->_basis[m] = b * fitter->_b[0][j] * ( fitter->param_num == 1 ? 1 : fitter->_b[1][k] );
-      den += fitter->_basis[m];
-      zRawVecCatDRC( fitter->_err, fitter->_basis[m], zNURBSFitterCP(fitter,fitter->_index[m]), fitter->dim );
+      fitter->_cp_index[m] = ( seg[0] - n1 + 1 + j ) * o2 + ( fitter->param_num == 1 ? 0 : seg[1] - n2 + 1 + k );
+      b = fitter->weight[fitter->_cp_index[m]];
+      fitter->_cp_basis[m] = b * fitter->_b[0][j] * ( fitter->param_num == 1 ? 1 : fitter->_b[1][k] );
+      den += fitter->_cp_basis[m];
+      zRawVecCatDRC( fitter->_err, fitter->_cp_basis[m], zNURBSFitterCP(fitter,fitter->_cp_index[m]), fitter->dim );
       if( !with_tan ) continue;
       for( l=0; l<fitter->param_num; l++ ){
         if( fitter->_t_is_fixed[i*fitter->param_num+l] ) continue;
-        b = fitter->weight[fitter->_index[m]] * ( l == 0 ? fitter->_db[0][j] : fitter->_b[0][j] );
+        b = fitter->weight[fitter->_cp_index[m]] * ( l == 0 ? fitter->_db[0][j] : fitter->_b[0][j] );
         if( fitter->param_num == 2 ) b *= l == 0 ? fitter->_b[1][k] : fitter->_db[1][k];
         dden[l] += b;
-        zRawVecCatDRC( _zNURBSFitTan(fitter,l), b, zNURBSFitterCP(fitter,fitter->_index[m]), fitter->dim );
+        zRawVecCatDRC( _zNURBSFitTan(fitter,l), b, zNURBSFitterCP(fitter,fitter->_cp_index[m]), fitter->dim );
       }
     }
   fitter->_den = den;
-  for( m=0; m<fitter->_basis_num; m++ ) fitter->_basis[m] /= den;
+  _zNURBSFitMergeBasis( fitter );
   for( j=0; j<fitter->dim; j++ ){
     fitter->_err[j] /= den;
     for( l=0; l<fitter->param_num; l++ ){
@@ -181,6 +224,93 @@ static void _zNURBSFitEvalPoint(zNURBSFitter *fitter, int i, bool with_tan)
     }
     fitter->_err[j] -= zNURBSFitterPoint(fitter,i)[j];
   }
+}
+
+/* bandwidth of the normal equation in terms of the control points, where var is a list of the variables
+ * corresponding to the control points. */
+static int _zNURBSFitBand(const zNURBSFitter *fitter, const int *var)
+{
+  int order[2] = { 0, 0 }, num[2] = { 1, 1 };
+  int s0, s1, i, j, v, vmin, vmax, band = 0;
+
+  for( i=0; i<fitter->param_num; i++ ){
+    num[i] = zBSplineParamCPNum(&fitter->param[i]);
+    order[i] = fitter->param[i].order;
+    if( order[i] == 0 && num[i] > 1 ) order[i] = 1; /* to connect adjacent control points */
+  }
+  for( s0=0; s0+order[0]<num[0]; s0++ )
+    for( s1=0; s1+order[1]<num[1]; s1++ ){
+      for( vmin=fitter->cp_num, vmax=0, i=s0; i<=s0+order[0]; i++ )
+        for( j=s1; j<=s1+order[1]; j++ ){
+          v = var[i*num[1]+j];
+          if( v < vmin ) vmin = v;
+          if( v > vmax ) vmax = v;
+        }
+      if( vmax - vmin >= band ) band = vmax - vmin + 1;
+    }
+  return band;
+}
+
+/* number the independent control points, where those along an axis (outer) are chosen in the outer loop, and
+ * are folded so as to choose them from the both ends alternately if fold is the true value. root is a list of
+ * the independent control points corresponding to all the control points. It returns the number of the
+ * independent control points. */
+static int _zNURBSFitNumber(const zNURBSFitter *fitter, const int *root, int outer, bool fold, int *var)
+{
+  int i, j, k, n1, n2, step, count = 0;
+
+  n1 = zBSplineParamCPNum(&fitter->param[outer]);
+  n2 = fitter->cp_num / n1;
+  step = outer == 0 ? n2 : 1;
+  for( i=0; i<fitter->cp_num; i++ ) var[i] = -1;
+  for( i=0; i<n1; i++ )
+    for( j=0; j<n2; j++ ){
+      k = !fold ? i : ( i % 2 == 0 ? i / 2 : n1 - 1 - i / 2 );
+      k = root[k * step + j * ( outer == 0 ? 1 : n1 )];
+      if( var[k] < 0 ) var[k] = count++;
+    }
+  for( i=0; i<fitter->cp_num; i++ ) var[i] = var[root[i]];
+  return count;
+}
+
+/* assign variables to the control points so that the band is the narrowest, and make the control points and
+ * the weights to coincide with others equal to them. */
+static bool _zNURBSFitArrange(zNURBSFitter *fitter)
+{
+  int i, k, band, *root, *var;
+  bool result = false;
+
+  root = zAlloc( int, fitter->cp_num );
+  var = zAlloc( int, fitter->cp_num );
+  if( !root || !var ){
+    ZALLOCERROR();
+    goto TERMINATE;
+  }
+  for( i=0; i<fitter->cp_num; i++ ){
+    if( ( k = fitter->cp_same[i] ) < 0 || k > i ){
+      ZRUNERROR( ZM_ERR_NURBS_FIT_INVALID_SAME, i, k );
+      goto TERMINATE;
+    }
+    root[i] = k == i ? i : root[k];
+  }
+  for( fitter->_band=0, i=0; i<2*fitter->param_num; i++ ){
+    fitter->_var_num = _zNURBSFitNumber( fitter, root, i / 2, i % 2 == 1, var );
+    band = _zNURBSFitBand( fitter, var );
+    if( fitter->_band > 0 && band >= fitter->_band ) continue;
+    fitter->_band = band;
+    memcpy( fitter->_var, var, sizeof(int)*fitter->cp_num );
+  }
+  for( i=0; i<fitter->cp_num; i++ ){
+    fitter->_var_cp[fitter->_var[i]] = root[i];
+    if( root[i] == i ) continue;
+    zRawVecCopy( zNURBSFitterCP(fitter,root[i]), zNURBSFitterCP(fitter,i), fitter->dim );
+    fitter->weight[i] = fitter->weight[root[i]];
+  }
+  result = true;
+ TERMINATE:
+  zFree( root );
+  zFree( var );
+  return result;
 }
 
 /* check if all the parameters of the points are in the range of the knots. */
@@ -279,13 +409,15 @@ static void _zNURBSFitArm(zNURBSFitter *fitter, int i)
 
   for( j=0; j<fitter->_basis_num; j++ )
     for( k=0; k<fitter->dim; k++ )
-      fitter->_arm[j*fitter->dim+k] = zNURBSFitterCP(fitter,fitter->_index[j])[k] - ( zNURBSFitterPoint(fitter,i)[k] + fitter->_err[k] );
+      fitter->_arm[j*fitter->dim+k] = zNURBSFitterCP(fitter,fitter->_var_cp[fitter->_index[j]])[k] - ( zNURBSFitterPoint(fitter,i)[k] + fitter->_err[k] );
 }
 
 /* normal equation. The variables with respect to the control points and the weights have a symmetric band
  * matrix. The knots of a curve are inserted between them, while those of a surface are arranged after them,
- * since they affect too many control points to be included in the band. */
+ * since they affect too many control points to be included in the band. Those of a curve are also arranged
+ * after them if any control points share variables. */
 typedef struct{
+  bool with_knot; /* true if the knots are included in the band matrix */
   int unit;     /* number of variables for a control point */
   int size;     /* number of variables in the band matrix */
   int knot_num; /* number of the knots out of the band matrix */
@@ -321,16 +453,18 @@ static bool _zNURBSFitEqAlloc(_zNURBSFitEq *eq, const zNURBSFitter *fitter, int 
   band = fitter->_band;
   eq->unit = fitter->dim + ( flag & ZM_NURBS_FIT_WEIGHT ? 1 : 0 );
   eq->knot_num = 0;
+  eq->with_knot = false;
   eq->b = eq->hb = eq->d = NULL;
   if( flag & ZM_NURBS_FIT_KNOT ){
-    if( fitter->param_num == 1 ){
+    if( fitter->param_num == 1 && fitter->_var_num == fitter->cp_num ){
+      eq->with_knot = true;
       eq->unit++;
       band = 2 * fitter->param[0].order;
       if( band > fitter->cp_num ) band = fitter->cp_num;
     } else
       eq->knot_num = _zNURBSFitKnotNum(fitter,0) + _zNURBSFitKnotNum(fitter,1);
   }
-  eq->size = fitter->cp_num * eq->unit;
+  eq->size = fitter->_var_num * eq->unit;
   eq->h = zMatAlloc( eq->size, band * eq->unit );
   eq->x = zVecAlloc( eq->size + eq->knot_num );
   if( eq->knot_num > 0 ){
@@ -390,7 +524,7 @@ static bool _zNURBSFitEqSolve(_zNURBSFitEq *eq)
  * (k-1)-th control point. */
 static int _zNURBSFitKnotVar(const zNURBSFitter *fitter, const _zNURBSFitEq *eq, int axis, int k)
 {
-  if( fitter->param_num == 1 ) return k * eq->unit - 1;
+  if( eq->with_knot ) return k * eq->unit - 1;
   k += eq->size - fitter->param[axis].order - 1;
   return axis == 0 ? k : k + _zNURBSFitKnotNum(fitter,0);
 }
@@ -403,6 +537,8 @@ static void _zNURBSFitKnotTan(zNURBSFitter *fitter, const _zNURBSFitEq *eq, int 
   int axis, seg, order, j, k, l, m;
   double *diff, *kt, b;
 
+  for( j=0; j<fitter->_cp_basis_num; j++ ) /* correspondence of the control points to the merged ones */
+    for( fitter->_cp_slot[j]=0; fitter->_index[fitter->_cp_slot[j]]!=fitter->_var[fitter->_cp_index[j]]; fitter->_cp_slot[j]++ );
   zRawVecZero( fitter->_knot_tan, fitter->_knot_num * fitter->dim );
   for( m=0, axis=0; axis<fitter->param_num; axis++ ){
     order = fitter->param[axis].order;
@@ -417,14 +553,15 @@ static void _zNURBSFitKnotTan(zNURBSFitter *fitter, const _zNURBSFitEq *eq, int 
       fitter->_knot_index[m] = _zNURBSFitKnotVar( fitter, eq, axis, l );
       diff = fitter->_knot_diff + k * ( order + 1 );
       kt = fitter->_knot_tan + m * fitter->dim;
-      for( j=0; j<fitter->_basis_num; j++ ){
+      for( j=0; j<fitter->_cp_basis_num; j++ ){
         if( fitter->param_num == 1 )
           b = diff[j];
         else{
           l = fitter->param[1].order + 1;
           b = axis == 0 ? diff[j/l] * fitter->_b[1][j%l] : fitter->_b[0][j/l] * diff[j%l];
         }
-        zRawVecCatDRC( kt, b * fitter->weight[fitter->_index[j]] / fitter->_den, fitter->_arm+j*fitter->dim, fitter->dim );
+        zRawVecCatDRC( kt, b * fitter->weight[fitter->_cp_index[j]] / fitter->_den,
+          fitter->_arm+fitter->_cp_slot[j]*fitter->dim, fitter->dim );
       }
     }
   }
@@ -526,7 +663,7 @@ static void _zNURBSFitDamp(const zNURBSFitter *fitter, double damp, _zNURBSFitEq
   int i;
 
   for( i=0; i<eq->unit; i++ )
-    _zNURBSFitDampDiag( eq->h, i, fitter->cp_num, eq->unit, damp );
+    _zNURBSFitDampDiag( eq->h, i, fitter->_var_num, eq->unit, damp );
   if( eq->knot_num == 0 ) return;
   _zNURBSFitDampDiag( eq->d, 0, _zNURBSFitKnotNum(fitter,0), 1, damp );
   _zNURBSFitDampDiag( eq->d, _zNURBSFitKnotNum(fitter,0), _zNURBSFitKnotNum(fitter,1), 1, damp );
@@ -558,7 +695,7 @@ static void _zNURBSFitCorrectKnotStep(zNURBSFitter *fitter, int axis, _zNURBSFit
   n = zBSplineParamCPNum(&fitter->param[axis]);
   u = zVecBufNC(fitter->param[axis].knot);
   x = zVecBufNC(eq->x) + _zNURBSFitKnotVar( fitter, eq, axis, p+1 );
-  step = fitter->param_num == 1 ? eq->unit : 1;
+  step = eq->with_knot ? eq->unit : 1;
   ts = u[p];
   te = u[n];
   span = ZM_NURBS_FIT_KNOT_SPAN_MIN * ( te - ts ) / ( n - p );
@@ -615,6 +752,7 @@ static void _zNURBSFitUpdateParam(zNURBSFitter *fitter, int i, int flag, double 
 static bool _zNURBSFitUpdate(zNURBSFitter *fitter, int flag, double damp, _zNURBSFitEq *eq)
 {
   int i, j, k;
+  bool *is_fixed;
   double *xp;
 
   zMatZero( eq->h );
@@ -626,22 +764,25 @@ static bool _zNURBSFitUpdate(zNURBSFitter *fitter, int flag, double damp, _zNURB
   for( i=0; i<fitter->point_num; i++ )
     _zNURBSFitAddPoint( fitter, i, flag, damp, eq );
   _zNURBSFitDamp( fitter, damp, eq );
-  for( i=0; i<fitter->cp_num; i++ )
-    for( j=0; fitter->cp_is_fixed[i] && j<fitter->dim; j++ ){
+  for( i=0; i<fitter->_var_num; i++ )
+    for( j=0; j<fitter->dim+(flag&ZM_NURBS_FIT_WEIGHT?1:0); j++ ){
+      is_fixed = j < fitter->dim ? fitter->cp_is_fixed : fitter->weight_is_fixed;
+      if( !is_fixed[fitter->_var_cp[i]] ) continue;
       _zNURBSFitFix( eq->h, i*eq->unit+j );
       zVecSetElemNC( eq->x, i*eq->unit+j, 0 );
       for( k=0; k<eq->knot_num; k++ ) zMatSetElemNC( eq->b, k, i*eq->unit+j, 0 );
     }
   if( !_zNURBSFitEqSolve( eq ) ) return false;
   if( flag & ZM_NURBS_FIT_WEIGHT )
-    for( xp=zVecBufNC(eq->x)+fitter->dim, i=0; i<fitter->cp_num; i++, xp+=eq->unit )
+    for( xp=zVecBufNC(eq->x)+fitter->dim, i=0; i<fitter->_var_num; i++, xp+=eq->unit )
       *xp = zLimit( *xp, -ZM_NURBS_FIT_WEIGHT_STEP_MAX, ZM_NURBS_FIT_WEIGHT_STEP_MAX );
   if( flag & ZM_NURBS_FIT_KNOT )
     for( i=0; i<fitter->param_num; i++ ) _zNURBSFitCorrectKnotStep( fitter, i, eq );
   if( flag & ZM_NURBS_FIT_PARAM ) /* the other variables before being updated are used. */
     for( i=0; i<fitter->point_num; i++ )
       _zNURBSFitUpdateParam( fitter, i, flag, damp, eq );
-  for( xp=zVecBufNC(eq->x), i=0; i<fitter->cp_num; i++, xp+=eq->unit ){
+  for( i=0; i<fitter->cp_num; i++ ){
+    xp = zVecBufNC(eq->x) + fitter->_var[i] * eq->unit;
     zRawVecAddDRC( zNURBSFitterCP(fitter,i), xp, fitter->dim );
     if( flag & ZM_NURBS_FIT_WEIGHT ) fitter->weight[i] *= exp( xp[fitter->dim] );
   }
@@ -657,16 +798,19 @@ static bool _zNURBSFitUpdate(zNURBSFitter *fitter, int flag, double damp, _zNURB
 /* add a term to the coefficient matrix to make adjacent control points closer to each other. */
 static void _zNURBSFitAddRidge(const zNURBSFitter *fitter, double ridge, zMat a)
 {
-  int i, j, n, d;
+  int i, j, n, d, v1, v2;
 
   n = zBSplineParamCPNum(&fitter->param[fitter->param_num-1]);
   for( i=0; i<fitter->cp_num; i++ )
     for( j=0; j<fitter->param_num; j++ ){
       d = j == 0 && fitter->param_num == 2 ? n : 1; /* distance to the next control point */
       if( d == 1 ? i % n == n - 1 : i + d >= fitter->cp_num ) continue;
-      zMatElemNC(a,i,0) += ridge;
-      zMatElemNC(a,i+d,0) += ridge;
-      zMatElemNC(a,i,d) -= ridge;
+      v1 = fitter->_var[i];
+      v2 = fitter->_var[i+d];
+      if( v1 == v2 ) continue;
+      zMatElemNC(a,v1,0) += ridge;
+      zMatElemNC(a,v2,0) += ridge;
+      zMatElemNC(a,v1<v2?v1:v2,abs(v1-v2)) -= ridge;
     }
 }
 
@@ -676,8 +820,8 @@ static bool _zNURBSFitLinearDecomp(const zNURBSFitter *fitter, const zMat a, zMa
   int i;
 
   zMatCopyNC( a, u );
-  for( i=0; i<fitter->cp_num; i++ )
-    if( fitter->cp_is_fixed[i] ) _zNURBSFitFix( u, i );
+  for( i=0; i<fitter->_var_num; i++ )
+    if( fitter->cp_is_fixed[fitter->_var_cp[i]] ) _zNURBSFitFix( u, i );
   return zMatBandDecompCholesky( u, u );
 }
 
@@ -691,11 +835,11 @@ static bool _zNURBSFitLinear(zNURBSFitter *fitter)
   zVec x;
   bool result = false;
 
-  a = zMatAlloc( fitter->cp_num, fitter->_band );
-  u = zMatAlloc( fitter->cp_num, fitter->_band );
-  x = zVecAlloc( fitter->cp_num );
+  a = zMatAlloc( fitter->_var_num, fitter->_band );
+  u = zMatAlloc( fitter->_var_num, fitter->_band );
+  x = zVecAlloc( fitter->_var_num );
   if( !a || !u || !x ) goto TERMINATE;
-  zRawVecZero( ( b = fitter->_cp_prev ), fitter->cp_num * fitter->dim ); /* used for the right-hand side vectors */
+  zRawVecZero( ( b = fitter->_cp_prev ), fitter->_var_num * fitter->dim ); /* used for the right-hand side vectors */
   for( i=0; i<fitter->point_num; i++ ){
     _zNURBSFitEvalPoint( fitter, i, false );
     for( j=0; j<fitter->_basis_num; j++ ){
@@ -704,28 +848,28 @@ static bool _zNURBSFitLinear(zNURBSFitter *fitter)
         zMatElemNC(a,fitter->_index[j],fitter->_index[k]-fitter->_index[j]) += fitter->_basis[j] * fitter->_basis[k];
     }
   }
-  for( i=0; i<fitter->cp_num; i++ ) dmax = zMax( dmax, zMatElemNC(a,i,0) );
+  for( i=0; i<fitter->_var_num; i++ ) dmax = zMax( dmax, zMatElemNC(a,i,0) );
   for( ridge=0; !( result = _zNURBSFitLinearDecomp( fitter, a, u ) ); ridge=ridge*ZM_NURBS_FIT_DAMP_RATIO ){
     if( ridge == 0 ) ridge = ZM_NURBS_FIT_RIDGE_INIT * dmax;
     if( !( ridge < dmax ) ) break; /* including not-a-number */
     _zNURBSFitAddRidge( fitter, ridge, a );
   }
   if( !result ) goto TERMINATE;
-  for( i=0; i<fitter->cp_num; i++ ){ /* move the terms of the fixed control points to the right-hand side */
-    if( !fitter->cp_is_fixed[i] ) continue;
+  for( i=0; i<fitter->_var_num; i++ ){ /* move the terms of the fixed control points to the right-hand side */
+    if( !fitter->cp_is_fixed[fitter->_var_cp[i]] ) continue;
     for( k=1; k<fitter->_band; k++ ){
-      if( i + k < fitter->cp_num )
-        zRawVecCatDRC( b+(i+k)*fitter->dim, -zMatElemNC(a,i,k), zNURBSFitterCP(fitter,i), fitter->dim );
+      if( i + k < fitter->_var_num )
+        zRawVecCatDRC( b+(i+k)*fitter->dim, -zMatElemNC(a,i,k), zNURBSFitterCP(fitter,fitter->_var_cp[i]), fitter->dim );
       if( k <= i )
-        zRawVecCatDRC( b+(i-k)*fitter->dim, -zMatElemNC(a,i-k,k), zNURBSFitterCP(fitter,i), fitter->dim );
+        zRawVecCatDRC( b+(i-k)*fitter->dim, -zMatElemNC(a,i-k,k), zNURBSFitterCP(fitter,fitter->_var_cp[i]), fitter->dim );
     }
   }
-  for( i=0; i<fitter->cp_num; i++ )
-    if( fitter->cp_is_fixed[i] ) zRawVecCopy( zNURBSFitterCP(fitter,i), b+i*fitter->dim, fitter->dim );
+  for( i=0; i<fitter->_var_num; i++ )
+    if( fitter->cp_is_fixed[fitter->_var_cp[i]] ) zRawVecCopy( zNURBSFitterCP(fitter,fitter->_var_cp[i]), b+i*fitter->dim, fitter->dim );
   for( k=0; k<fitter->dim; k++ ){
-    for( i=0; i<fitter->cp_num; i++ ) zVecSetElemNC( x, i, b[i*fitter->dim+k] );
+    for( i=0; i<fitter->_var_num; i++ ) zVecSetElemNC( x, i, b[i*fitter->dim+k] );
     zLEBandSolveCholesky( u, x, x );
-    for( i=0; i<fitter->cp_num; i++ ) fitter->cp[i*fitter->dim+k] = zVecElemNC(x,i);
+    for( i=0; i<fitter->cp_num; i++ ) fitter->cp[i*fitter->dim+k] = zVecElemNC(x,fitter->_var[i]);
   }
  TERMINATE:
   zMatFreeAtOnce( 2, a, u );
@@ -762,7 +906,7 @@ int zNURBSFitterSolve(zNURBSFitter *fitter, int flag, double tol, int iter)
   double damp = ZM_NURBS_FIT_DAMP_INIT, e, e_prev, e_min;
   _zNURBSFitEq eq;
 
-  if( !_zNURBSFitCheckParam( fitter ) ) return -1;
+  if( !_zNURBSFitCheckParam( fitter ) || !_zNURBSFitArrange( fitter ) ) return -1;
   if( _zNURBSFitKnotNum(fitter,0) + _zNURBSFitKnotNum(fitter,1) == 0 ) flag &= ~ZM_NURBS_FIT_KNOT;
   _zNURBSFitInitParam( fitter, flag );
   if( !_zNURBSFitLinear( fitter ) ) return -1;

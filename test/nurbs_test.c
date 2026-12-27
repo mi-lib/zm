@@ -718,6 +718,244 @@ void assert_bspline_basis_knot_diff(void)
   zAssert( zBSplineParamBasisKnotDiff, result );
 }
 
+/* set random points on a NURBS defined by a fitter to another */
+static void _nurbs_fitter_points(const zNURBSFitter *org, zNURBSFitter *prob)
+{
+  int i, j, k, l, s[2], n1, p0, p1;
+  double b[2][5], den, w;
+
+  p0 = org->param[0].order;
+  p1 = org->param_num == 1 ? 0 : org->param[1].order;
+  n1 = org->param_num == 1 ? 1 : zBSplineParamCPNum(&org->param[1]);
+  b[1][0] = 1;
+  s[1] = 0;
+  for( k=0; k<org->point_num; k++ ){
+    for( i=0; i<org->param_num; i++ )
+      s[i] = zBSplineParamBasisAll( &org->param[i], zNURBSFitterParam(org,k)[i], b[i], NULL );
+    zRawVecZero( zNURBSFitterPoint(prob,k), org->dim );
+    for( den=0, i=0; i<=p0; i++ )
+      for( j=0; j<=p1; j++ ){
+        l = ( s[0] - p0 + i ) * n1 + s[1] - p1 + j;
+        den += ( w = org->weight[l] * b[0][i] * b[1][j] );
+        zRawVecCatDRC( zNURBSFitterPoint(prob,k), w, zNURBSFitterCP(org,l), org->dim );
+      }
+    zRawVecDivDRC( zNURBSFitterPoint(prob,k), den, org->dim );
+  }
+}
+
+/* prepare a pair of fitters of a closed curve or a closed surface. wrap[i] is the number of control points to
+ * coincide along the i-th axis, and the knots are periodic if it is equal to the order. */
+static void _nurbs_fitter_closed(const int order[2], const int num[2], const int wrap[2], int point_num, zNURBSFitter *org, zNURBSFitter *prob)
+{
+  zBSplineParam param[2];
+  int i, j, i0, j0, k, dim, n1;
+
+  dim = num[1] > 1 ? 3 : 2;
+  n1 = num[1];
+  for( i=0; i<2; i++ ){
+    zBSplineParamAlloc( &param[i], order[i], num[i], 0 );
+    zBSplineParamKnotInit( &param[i] );
+    if( wrap[i] > 1 )
+      for( j=0; j<zBSplineParamKnotNum(&param[i]); j++ ) zBSplineParamKnot(&param[i],j) = j - order[i];
+  }
+  zNURBSFitterAlloc( org, &param[0], n1 > 1 ? &param[1] : NULL, dim, point_num );
+  zNURBSFitterAlloc( prob, &param[0], n1 > 1 ? &param[1] : NULL, dim, point_num );
+  for( k=0, i=0; i<num[0]; i++ )
+    for( j=0; j<num[1]; j++, k++ ){
+      i0 = i >= num[0] - wrap[0] ? i - num[0] + wrap[0] : i;
+      j0 = j >= num[1] - wrap[1] ? j - num[1] + wrap[1] : j;
+      if( ( prob->cp_same[k] = i0 * n1 + j0 ) == k ){
+        org->weight[k] = zRandF(1,2);
+        org->cp[k*dim  ] = 5 * cos(zPIx2*i/(num[0]-wrap[0])) + zRandF(-0.3,0.3);
+        org->cp[k*dim+1] = 5 * sin(zPIx2*i/(num[0]-wrap[0])) + zRandF(-0.3,0.3);
+        if( dim == 3 ) org->cp[k*dim+2] = ( wrap[1] > 0 ? 3 * sin(zPIx2*j/(n1-wrap[1])) : j ) + zRandF(-0.3,0.3);
+        if( wrap[1] > 0 ) zRawVecMulDRC( &org->cp[k*dim], 1 + 0.4 * cos(zPIx2*j/(n1-wrap[1])), 2 );
+      } else{
+        org->weight[k] = org->weight[prob->cp_same[k]];
+        zRawVecCopy( zNURBSFitterCP(org,prob->cp_same[k]), zNURBSFitterCP(org,k), dim );
+      }
+    }
+  for( k=0; k<point_num; k++ )
+    for( i=0; i<org->param_num; i++ )
+      zNURBSFitterParam(org,k)[i] = zRandF( zBSplineParamKnotS(&param[i])+0.02, zBSplineParamKnotE(&param[i])-0.02 );
+  memcpy( prob->t, org->t, sizeof(double)*point_num*org->param_num );
+  _nurbs_fitter_points( org, prob );
+  zBSplineParamFree( &param[0] );
+  zBSplineParamFree( &param[1] );
+}
+
+/* check if the control points and the weights to coincide are exactly the same */
+static bool _nurbs_fitter_is_same(const zNURBSFitter *fitter)
+{
+  int i;
+
+  for( i=0; i<fitter->cp_num; i++ )
+    if( fitter->weight[i] != fitter->weight[fitter->cp_same[i]] ||
+        memcmp( zNURBSFitterCP(fitter,i), zNURBSFitterCP(fitter,fitter->cp_same[i]), sizeof(double)*fitter->dim ) != 0 ) return false;
+  return true;
+}
+
+/* fitting of closed curves and surfaces */
+void assert_nurbs_fit_closed(void)
+{
+  static const int order[] = { 3, 2 };
+  static const int num[][2] = { { 9, 1 }, { 8, 6 }, { 8, 6 }, { 8, 6 } };
+  static const int closed[][2] = { { 1, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+  zNURBSFitter org, prob;
+  int i, j, k, flag, periodic, ord[2], wrap[2], point_num, ret;
+  double e;
+  bool result = true;
+
+  for( k=0; k<4; k++ )
+    for( periodic=0; periodic<2; periodic++ )
+      for( flag=0; flag<8; flag++ ){
+        if( periodic && ( flag & ZM_NURBS_FIT_KNOT ) ) continue;
+        for( i=0; i<2; i++ ){
+          ord[i] = num[k][i] == 1 ? 0 : order[i];
+          wrap[i] = closed[k][i] ? ( periodic ? order[i] : 1 ) : 0;
+        }
+        point_num = k == 0 ? 60 : 250;
+        _nurbs_fitter_closed( ord, num[k], wrap, point_num, &org, &prob );
+        for( i=0; i<prob.cp_num; i++ )
+          prob.weight[i] = org.weight[i] * ( flag & ZM_NURBS_FIT_WEIGHT ? zRandF(0.95,1.05) : 1 );
+        if( flag & ZM_NURBS_FIT_PARAM )
+          for( i=0; i<point_num*prob.param_num; i++ ) prob.t[i] += zRandF(-0.01,0.01);
+        if( flag & ZM_NURBS_FIT_KNOT )
+          for( j=0; j<prob.param_num; j++ )
+            for( i=ord[j]+1; i<num[k][j]; i++ ) zBSplineParamKnot(&prob.param[j],i) += zRandF(-0.05,0.05);
+        ret = zNURBSFitterSolve( &prob, flag, 1.0e-6, 200 );
+        e = ret < 0 ? HUGE_VAL : zNURBSFitterEval( &prob );
+        if( !( e < 1.0e-6 ) || !_nurbs_fitter_is_same( &prob ) ){
+          eprintf( "closed: case = %d, periodic = %d, flag = %d: count = %d, error = %g\n", k, periodic, flag, ret, e );
+          result = false;
+        }
+        zNURBSFitterFree( &org );
+        zNURBSFitterFree( &prob );
+      }
+  zAssert( zNURBSFitterSolve (closed curves and surfaces), result );
+}
+
+/* fitting to noisy points with control points which coincide in an arbitrary way, where some control points
+ * and weights are fixed. The error must not be decreased by any small change of the variables. */
+void assert_nurbs_fit_same(void)
+{
+  static const int order[] = { 3, 2 }, num[] = { 7, 6 }, wrap[] = { 0, 0 };
+  zNURBSFitter org, prob;
+  int i, j, k, l, flag, ret;
+  double e, d, cp[3], w[2];
+  bool result = true;
+
+  for( flag=0; flag<2; flag++ ){ /* without and with ZM_NURBS_FIT_WEIGHT */
+    _nurbs_fitter_closed( order, num, wrap, 400, &org, &prob );
+    for( i=0; i<1200; i++ ) prob.point[i] += zRandF(-0.02,0.02);
+    memcpy( prob.weight, org.weight, sizeof(double)*42 );
+    for( i=1; i<6; i++ ) prob.cp_same[i] = i - 1; /* a pole */
+    prob.cp_same[41] = 36;
+    prob.cp_same[20] = 14;
+    zRawVecCopy( zNURBSFitterCP(&org,25), zNURBSFitterCP(&prob,25), 3 );
+    zRawVecCopy( zNURBSFitterCP(&org,25), cp, 3 );
+    prob.cp_is_fixed[25] = true;
+    prob.weight_is_fixed[14] = prob.weight_is_fixed[30] = true;
+    w[0] = prob.weight[14];
+    w[1] = prob.weight[30];
+    ret = zNURBSFitterSolve( &prob, flag, 1.0e-12, 300 );
+    e = zNURBSFitterEval( &prob );
+    if( ret < 0 || !_nurbs_fitter_is_same( &prob ) || memcmp( cp, zNURBSFitterCP(&prob,25), sizeof(double)*3 ) != 0 ||
+        prob.weight[14] != w[0] || prob.weight[20] != w[0] || prob.weight[30] != w[1] ){
+      eprintf( "constraints are not satisfied: flag = %d, count = %d\n", flag, ret );
+      result = false;
+    }
+    for( i=0; i<42; i++ )
+      for( j=0; j<(flag?4:3); j++ )
+        for( d=-1.0e-3; d<2.0e-3; d+=2.0e-3 ){
+          if( prob.cp_same[i] != i || ( j < 3 ? prob.cp_is_fixed[i] : prob.weight_is_fixed[i] ) ) continue;
+          for( k=i; k<42; k++ ){
+            for( l=k; prob.cp_same[l]!=l; l=prob.cp_same[l] );
+            if( l != i ) continue;
+            if( j < 3 ) zNURBSFitterCP(&prob,k)[j] += d; else prob.weight[k] *= 1 + d;
+          }
+          if( zNURBSFitterEval( &prob ) < e * ( 1 - 1.0e-6 ) ){
+            eprintf( "not optimal: flag = %d, control point #%d, component %d\n", flag, i, j );
+            result = false;
+          }
+          for( k=i; k<42; k++ ){
+            for( l=k; prob.cp_same[l]!=l; l=prob.cp_same[l] );
+            if( l != i ) continue;
+            if( j < 3 ) zNURBSFitterCP(&prob,k)[j] -= d; else prob.weight[k] /= 1 + d;
+          }
+        }
+    zNURBSFitterFree( &org );
+    zNURBSFitterFree( &prob );
+  }
+  zAssert( zNURBSFitterSolve (coincident control points and fixed weights), result );
+}
+
+/* invalid control points to coincide with are rejected */
+void assert_nurbs_fit_same_invalid(void)
+{
+  static const int order[] = { 3, 2 }, num[] = { 6, 5 }, wrap[] = { 0, 0 };
+  zNURBSFitter org, prob;
+  bool result = true;
+
+  _nurbs_fitter_closed( order, num, wrap, 200, &org, &prob );
+  zEchoOff();
+  prob.cp_same[3] = 4;
+  if( zNURBSFitterSolve( &prob, 0, 0, 0 ) != -1 ) result = false;
+  prob.cp_same[3] = -1;
+  if( zNURBSFitterSolve( &prob, 0, 0, 0 ) != -1 ) result = false;
+  zEchoOn();
+  prob.cp_same[3] = 0;
+  if( zNURBSFitterSolve( &prob, 0, 0, 0 ) != 0 ) result = false;
+  zNURBSFitterFree( &org );
+  zNURBSFitterFree( &prob );
+  zAssert( zNURBSFitterSolve (invalid control points to coincide with), result );
+}
+
+/* fitting of a curve to points only at the both ends, where coincident control points are adjacent */
+void assert_nurbs_fit_same_lack(void)
+{
+  zNURBSFitter prob;
+  zBSplineParam param;
+  int i;
+  bool result;
+
+  zBSplineParamAlloc( &param, 1, 8, 0 );
+  zBSplineParamKnotInit( &param );
+  zNURBSFitterAlloc( &prob, &param, NULL, 1, 2 );
+  prob.t[1] = zBSplineParamKnotE(&param);
+  prob.point[0] = prob.point[1] = 5;
+  prob.cp_same[4] = 3;
+  result = zNURBSFitterSolve( &prob, 0, 0, 0 ) == 0;
+  for( i=0; i<8; i++ )
+    if( !zEqual( prob.cp[i], 5, 1.0e-6 ) ) result = false;
+  zNURBSFitterFree( &prob );
+  zBSplineParamFree( &param );
+  zAssert( zNURBSFitterSolve (coincident control points, lack of points), result );
+}
+
+/* piecewise constant curve with intervals without any points, which are linearly interpolated */
+void assert_nurbs_fit_order0(void)
+{
+  zNURBSFitter prob;
+  zBSplineParam param;
+  int i;
+  bool result;
+
+  zBSplineParamAlloc( &param, 0, 6, 0 );
+  zBSplineParamKnotInit( &param );
+  zNURBSFitterAlloc( &prob, &param, NULL, 1, 2 );
+  prob.t[0] = 0.5;
+  prob.t[1] = 4.5;
+  prob.point[0] = 1;
+  prob.point[1] = 5;
+  result = zNURBSFitterSolve( &prob, 0, 0, 0 ) == 0;
+  for( i=0; i<6; i++ )
+    if( !zEqual( prob.cp[i], zMin( i + 1, 5 ), 1.0e-6 ) ) result = false;
+  zNURBSFitterFree( &prob );
+  zBSplineParamFree( &param );
+  zAssert( zNURBSFitterSolve (order 0, lack of points), result );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
@@ -737,5 +975,10 @@ int main(int argc, char *argv[])
   assert_nurbs_fit_surface();
   assert_nurbs_fit_surface_ridge();
   assert_nurbs_fit_surface_lack();
+  assert_nurbs_fit_closed();
+  assert_nurbs_fit_same();
+  assert_nurbs_fit_same_invalid();
+  assert_nurbs_fit_same_lack();
+  assert_nurbs_fit_order0();
   return 0;
 }

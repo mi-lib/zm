@@ -1,3 +1,8 @@
+2026.12.27. Added tests of coincident control points, fixed weights and closed curves and surfaces by zNURBSFitterSolve. [test]
+2026.12.27. Fixed a bug of _zNURBSFitAddRidge that wrongly connected control points along an axis of order 0. [zm_nurbs_fit]
+2026.12.27. Modified zNURBSFitterSolve to number the variables for minimizing the bandwidth. [zm_nurbs_fit]
+2026.12.27. Added weight_is_fixed to zNURBSFitter to fix weights. [zm_nurbs_fit]
+2026.12.27. Added cp_same to zNURBSFitter to make control points and weights coincide with others. [zm_nurbs_fit, zm_errmsg]
 2026.12.27. Added tests of optimization of knots of a surface by zNURBSFitterSolve. [test]
 2026.12.27. Modified zNURBSFitterSolve to optimize the interior knots of a surface by ZM_NURBS_FIT_KNOT. [zm_nurbs_fit]
 2026.12.27. Added tests of zBSplineParamBasisKnotDiff and optimization of knots by zNURBSFit. [test]

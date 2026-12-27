@@ -22,6 +22,17 @@
  *
  * param holds copies of the given B-spline parameters.
  *
+ * cp_same[i] is the index of a control point which the i-th control point has to coincide with, which has to
+ * be not greater than i, and is i for an independent one. The weights of the coincident control points are
+ * also the same. The control point, the weight and the flags to fix them of the independent one are referred
+ * for all that coincide with it.
+ * It is available to close a curve or a surface. If the first control point (or the first row or column of
+ * the control points of a surface) coincides with the last one, the both ends are connected without a gap,
+ * but not necessarily smoothly. In order to connect them smoothly, make the first p control points, where p
+ * is the order, coincide with the last p ones respectively, and set all the knots along the axis, including
+ * those out of the range, periodic, e.g. at even intervals. ZM_NURBS_FIT_KNOT does not keep the periodicity
+ * of the knots, so that it leaves a slight gap in the latter case.
+ *
  * In C++, the destructor frees the fitter. The constructor with arguments throws std::invalid_argument if
  * \a dim or \a point_num is not positive, and std::bad_alloc if it fails to allocate memory. A fitter can
  * be neither copied nor moved. The methods return the same with the corresponding functions, where alloc()
@@ -35,12 +46,21 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   int point_num;                 /*!< \brief number of points */
   double *cp;                    /*!< \brief control points (cp_num x dim) */
   bool *cp_is_fixed;             /*!< \brief flags to fix control points (cp_num) */
+  int *cp_same;                  /*!< \brief indices of the control points to coincide with (cp_num) */
   double *weight;                /*!< \brief weights (cp_num) */
+  bool *weight_is_fixed;         /*!< \brief flags to fix weights (cp_num) */
   double *point;                 /*!< \brief points to be fitted (point_num x dim) */
   double *t;                     /*!< \brief parameters of the points (point_num x param_num) */
   /*! \cond */
-  int _basis_num;       /* number of control points which affect a point */
+  int _var_num;         /* number of independent control points */
+  int *_var;            /* indices of the variables corresponding to the control points (cp_num) */
+  int *_var_cp;         /* independent control points corresponding to the variables (cp_num) */
   int _band;            /* bandwidth in terms of control points */
+  int _cp_basis_num;    /* number of control points which affect a point */
+  int *_cp_index;       /* indices of the control points which affect a point (_cp_basis_num) */
+  double *_cp_basis;    /* basis functions of the control points multiplied by the weights (_cp_basis_num) */
+  int *_cp_slot;        /* indices of _index corresponding to _cp_index (_cp_basis_num) */
+  int _basis_num;       /* number of variables which affect a point */
   bool *_t_is_fixed;    /* flags to fix parameters (point_num x param_num) */
   double *_cp_prev;     /* previous control points */
   double *_weight_prev; /* previous weights */
@@ -48,7 +68,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   double *_knot_prev[2]; /* previous knots along each axis */
   int _knot_num;        /* number of knots which affect a point */
   int *_knot_index;     /* indices of the variables corresponding to the knots which affect a point (_knot_num) */
-  int *_index;          /* indices of the control points which affect a point (_basis_num) */
+  int *_index;          /* indices of the variables which affect a point (_basis_num) */
   double *_basis;       /* rational basis functions (_basis_num) */
   double *_b[2];        /* basis functions along each axis */
   double *_db[2];       /* derivatives of the basis functions along each axis */
@@ -166,7 +186,8 @@ __ZM_EXPORT zNURBSFitter *zNURBSFitterInit(zNURBSFitter *fitter);
  * \a dim -dimensional space. \a param1 and \a param2 are the B-spline parameters along the first and the
  * second axes of a surface, which are copied to \a fitter. If \a param2 is the null pointer, the fitter is
  * for a curve.
- * All the weights are initialized to be 1, and none of the control points are fixed.
+ * All the weights are initialized to be 1, none of the control points and the weights are fixed, and all
+ * the control points are independent.
  *
  * zNURBSFitterFree() frees \a fitter.
  * \return
@@ -199,7 +220,8 @@ __ZM_EXPORT double zNURBSFitterEval(zNURBSFitter *fitter);
  * surface, ridges can be formed only along the parameter axes.
  * \return
  * zNURBSFitterSolve() returns the number of iterations, which is \a iter if the iteration does not
- * converge. If a parameter is out of range or it fails to allocate memory, it returns -1.
+ * converge. If a parameter is out of range, a component of cp_same is invalid, or it fails to allocate
+ * memory, it returns -1.
  * \sa
  * zNURBSFit
  */
