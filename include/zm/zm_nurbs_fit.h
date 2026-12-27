@@ -45,7 +45,9 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   double *_cp_prev;     /* previous control points */
   double *_weight_prev; /* previous weights */
   double *_t_prev;      /* previous parameters */
-  double *_knot_prev;   /* previous knots */
+  double *_knot_prev[2]; /* previous knots along each axis */
+  int _knot_num;        /* number of knots which affect a point */
+  int *_knot_index;     /* indices of the variables corresponding to the knots which affect a point (_knot_num) */
   int *_index;          /* indices of the control points which affect a point (_basis_num) */
   double *_basis;       /* rational basis functions (_basis_num) */
   double *_b[2];        /* basis functions along each axis */
@@ -56,7 +58,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   double *_arm;         /* control points relative to a point (_basis_num x dim) */
   double *_proj_arm;    /* projection of _arm (_basis_num x dim) */
   double *_knot_diff;   /* derivatives of the basis functions with respect to knots */
-  double *_knot_tan;    /* derivatives of a point with respect to knots */
+  double *_knot_tan;    /* derivatives of a point with respect to knots (_knot_num x dim) */
   double _den;          /* denominator of the rational basis functions */
   /*! \endcond */
 #ifdef __cplusplus
@@ -192,12 +194,12 @@ __ZM_EXPORT double zNURBSFitterEval(zNURBSFitter *fitter);
  * cp, weight, t and the knots of param of \a fitter are replaced by the solution.
  *
  * \a flag, \a tol and \a iter conform to those of zNURBSFit(), except that ZM_NURBS_FIT_FIX_END is ignored.
- * The parameters initially at the ends of the range are fixed. ZM_NURBS_FIT_KNOT is not supported for a
- * surface.
+ * The parameters initially at the ends of the range are fixed.
+ * The knots of a surface are optimized along the both axes. Since a knot affects the whole width of the
+ * surface, ridges can be formed only along the parameter axes.
  * \return
  * zNURBSFitterSolve() returns the number of iterations, which is \a iter if the iteration does not
- * converge. If a parameter is out of range, ZM_NURBS_FIT_KNOT is specified for a surface, or it fails to
- * allocate memory, it returns -1.
+ * converge. If a parameter is out of range or it fails to allocate memory, it returns -1.
  * \sa
  * zNURBSFit
  */

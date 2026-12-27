@@ -134,7 +134,6 @@
 #define ZM_ERR_NURBS_INVALID_KNOTSIZE      "the size of knot is %d, must be larger than %d"
 #define ZM_ERR_NURBS_FIT_NOPOINT           "no points to be fitted"
 #define ZM_ERR_NURBS_FIT_INVALID_SIZE      "invalid size of NURBS fitter: dimension = %d, number of points = %d"
-#define ZM_ERR_NURBS_FIT_SURFACE_KNOT      "optimization of knots is not supported for a surface"
 #define ZM_ERR_NURBS_FIT_UNCLAMPED         "ends of NURBS cannot be fixed due to unclamped knots"
 #define ZM_ERR_NURBS_FIT_INVALID_PARAM     "parameter %g of a point out of range [%g,%g]"
 

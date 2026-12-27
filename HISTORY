@@ -1,3 +1,5 @@
+2026.12.27. Added tests of optimization of knots of a surface by zNURBSFitterSolve. [test]
+2026.12.27. Modified zNURBSFitterSolve to optimize the interior knots of a surface by ZM_NURBS_FIT_KNOT. [zm_nurbs_fit]
 2026.12.27. Added tests of zBSplineParamBasisKnotDiff and optimization of knots by zNURBSFit. [test]
 2026.12.27. Modified zNURBSFitterSolve and zNURBSFit to optimize the interior knots of a curve when a flag ZM_NURBS_FIT_KNOT is specified. [zm_nurbs_fit]
 2026.12.27. Modified zNURBSFitter to have copies of B-spline parameters. [zm_nurbs_fit]

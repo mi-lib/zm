@@ -509,7 +509,7 @@ void assert_nurbs_fit_surface(void)
   zBSplineParamAlloc( &param[1], 2, 5, 0 );
   zBSplineParamKnotInit( &param[0] );
   zBSplineParamKnotInit( &param[1] );
-  for( flag=0; flag<4; flag++ ){
+  for( flag=0; flag<8; flag++ ){
     zNURBSFitterAlloc( &org, &param[0], &param[1], 3, 400 );
     zNURBSFitterAlloc( &prob, &param[0], &param[1], 3, 400 );
     for( k=0, i=0; i<6; i++ )
@@ -543,6 +543,10 @@ void assert_nurbs_fit_surface(void)
         }
       for( i=0; i<3; i++ ) prob.point[k*3+i] = p[i] / den;
     }
+    if( flag & ZM_NURBS_FIT_KNOT )
+      for( k=0; k<2; k++ )
+        for( i=param[k].order+1; i<zBSplineParamCPNum(&param[k]); i++ )
+          zBSplineParamKnot(&prob.param[k],i) += zRandF(-0.1,0.1);
     ret = zNURBSFitterSolve( &prob, flag, 1.0e-6, 200 );
     if( ret < 0 || !( ( e = zNURBSFitterEval( &prob ) ) < 1.0e-9 ) ){
       eprintf( "flag = %d: count = %d, error = %g\n", flag, ret, e );
@@ -579,9 +583,7 @@ void assert_nurbs_fit_surface_lack(void)
       prob.point[k*3+1] = j;
       prob.point[k*3+2] = 5;
     }
-  zEchoOff();
-  result = zNURBSFitterSolve( &prob, ZM_NURBS_FIT_KNOT, 0, 0 ) == -1; /* not supported */
-  zEchoOn();
+  result = true;
   ret = zNURBSFitterSolve( &prob, 0, 0, 0 );
   if( ret != 0 || !( ( e = zNURBSFitterEval( &prob ) ) < 1.0e-9 ) ) result = false;
   if( !result ) eprintf( "count = %d, error = %g\n", ret, ret < 0 ? 0 : e );
@@ -595,6 +597,57 @@ void assert_nurbs_fit_surface_lack(void)
   zBSplineParamFree( &param[0] );
   zBSplineParamFree( &param[1] );
   zAssert( zNURBSFitterSolve (surface, lack of points), result );
+}
+
+/* fitting of a folded surface like a part of a box, where knots have to be multiplexed at the ridges */
+void assert_nurbs_fit_surface_ridge(void)
+{
+  zNURBSFitter prob;
+  zBSplineParam param[2];
+  int i, j, k, ret;
+  double s[2], e, *u;
+  bool result = true;
+  const int num = 31;
+
+  zBSplineParamAlloc( &param[0], 3, 12, 0 );
+  zBSplineParamAlloc( &param[1], 2, 6, 0 );
+  zBSplineParamKnotInit( &param[0] );
+  zBSplineParamKnotInit( &param[1] );
+  zNURBSFitterAlloc( &prob, &param[0], &param[1], 3, num*num );
+  for( k=0, i=0; i<num; i++ )
+    for( j=0; j<num; j++, k++ ){
+      s[0] = (double)i / ( num - 1 );
+      s[1] = (double)j / ( num - 1 );
+      zNURBSFitterParam(&prob,k)[0] = zBSplineParamKnotE(&param[0]) * s[0];
+      zNURBSFitterParam(&prob,k)[1] = zBSplineParamKnotE(&param[1]) * s[1];
+      s[0] *= 3;
+      zNURBSFitterPoint(&prob,k)[0] = zLimit( s[0]-1, 0, 1 );
+      zNURBSFitterPoint(&prob,k)[1] = zMin( zMin( s[0], 3-s[0] ), 1 );
+      zNURBSFitterPoint(&prob,k)[2] = fabs( s[1] - 0.4 );
+    }
+  /* fixed control points are not moved */
+  prob.cp_is_fixed[0] = true;
+  zRawVecCopy( prob.point, prob.cp, 3 );
+  ret = zNURBSFitterSolve( &prob, ZM_NURBS_FIT_KNOT, 1.0e-6, 200 );
+  if( ret < 0 || !( ( e = zNURBSFitterEval( &prob ) ) < 1.0e-10 ) ){
+    eprintf( "count = %d, error = %g\n", ret, ret < 0 ? 0 : e );
+    result = false;
+  }
+  if( memcmp( prob.point, prob.cp, sizeof(double)*3 ) != 0 ) result = false;
+  u = zVecBufNC(prob.param[0].knot);
+  for( i=0; i<3; i++ )
+    if( !zEqual( u[5+i], 3, 1.0e-3 ) || !zEqual( u[8+i], 6, 1.0e-3 ) ) result = false;
+  for( k=0; k<2; k++ ){
+    u = zVecBufNC(prob.param[k].knot);
+    for( i=param[k].order+1; i<=zBSplineParamCPNum(&param[k]); i++ )
+      if( u[i] < u[i-1] || u[i] <= u[i-param[k].order] ) result = false;
+    if( !zVecEqual( prob.param[k].knot, param[k].knot, zTOL ) ) continue;
+    result = false; /* knots have to be moved */
+  }
+  zNURBSFitterFree( &prob );
+  zBSplineParamFree( &param[0] );
+  zBSplineParamFree( &param[1] );
+  zAssert( zNURBSFitterSolve (surface, ridges), result );
 }
 
 void assert_nurbs_fitter(void)
@@ -682,6 +735,7 @@ int main(int argc, char *argv[])
   assert_nurbs_fit_invalid();
   assert_nurbs_fitter();
   assert_nurbs_fit_surface();
+  assert_nurbs_fit_surface_ridge();
   assert_nurbs_fit_surface_lack();
   return 0;
 }
