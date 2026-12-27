@@ -223,6 +223,6 @@ inline zVec solveGaussSeidel(const zMat a, const zVec b, zVec ans){ return zLESo
 #endif /* __cplusplus */
 
 #include <zm/zm_mat_inv.h>      /* determinant and inverse matrix */
-#include <zm/zm_le_tridiag.h>   /* tridiagonal equation */
+#include <zm/zm_le_band.h>      /* band matrix equation */
 
 #endif /* __ZM_LE_H__ */

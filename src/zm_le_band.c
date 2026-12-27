@@ -1,7 +1,7 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_le_tridiag - linear equation: tridiagonal equation.
+ * zm_le_band - linear equation: band matrix equation.
  */
 
 #include <zm/zm_le.h>
@@ -73,5 +73,65 @@ zVec zLETridiagSolve(const zVec a, const zVec b, const zVec c, const zVec d, zVe
   if( acp && bcp && dcp )
     ans = zLETridiagSolveDST( acp, bcp, c, dcp, ans );
   zVecFreeAtOnce( 3, acp, bcp, dcp );
+  return ans;
+}
+
+/* Cholesky decomposition of a symmetric band matrix.
+ * At the i-th step, the i-th row of U is fixed, and its contribution is subtracted from the following
+ * rows, where only contiguous components are accessed. The original diagonal component, which has been
+ * overwritten, is the sum of the pivot and the squares of the components of U in the same column. */
+bool zMatBandDecompCholesky(const zMat m, zMat u)
+{
+  int i, j, k, n, w;
+  double *up, *vp, d;
+
+  if( !zMatSizeEqual( m, u ) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH );
+    return false;
+  }
+  if( m != u ) zMatCopyNC( m, u );
+  n = zMatRowSizeNC(u);
+  for( i=0; i<n; i++ ){
+    up = zMatRowBufNC(u,i);
+    w = zMin( zMatColSizeNC(u), n - i ); /* number of components in the i-th row */
+    for( d=up[0], k=1; k<zMatColSizeNC(u) && k<=i; k++ )
+      d += zSqr( zMatElemNC(u,i-k,k) );
+    if( !( up[0] > zTOL * d ) ) return false; /* including not-a-number */
+    up[0] = sqrt( up[0] );
+    for( k=1; k<w; k++ ) up[k] /= up[0];
+    for( k=1; k<w; k++ ){ /* faster than zRawVecCatDRC(), since the vectors are short */
+      vp = zMatRowBufNC(u,i+k);
+      for( d=up[k], j=k; j<w; j++ ) vp[j-k] -= d * up[j];
+    }
+  }
+  return true;
+}
+
+/* a solver for U^T U x = b with the Cholesky factor U of a symmetric band matrix. */
+zVec zLEBandSolveCholesky(const zMat u, const zVec b, zVec ans)
+{
+  int i, k, n, w;
+  double *up, *xp, x;
+
+  if( !zMatRowVecSizeEqual( u, b ) || !zVecSizeEqual( b, ans ) ){
+    ZRUNERROR( ZM_ERR_MAT_SIZEMISMATCH_VEC );
+    return NULL;
+  }
+  if( b != ans ) zVecCopyNC( b, ans );
+  n = zMatRowSizeNC(u);
+  for( i=0; i<n; i++ ){ /* forward substitution */
+    up = zMatRowBufNC(u,i);
+    xp = zVecBufNC(ans) + i;
+    w = zMin( zMatColSizeNC(u), n - i );
+    x = ( xp[0] /= up[0] );
+    for( k=1; k<w; k++ ) xp[k] -= up[k] * x;
+  }
+  for( i=n-1; i>=0; i-- ){ /* backward substitution */
+    up = zMatRowBufNC(u,i);
+    xp = zVecBufNC(ans) + i;
+    w = zMin( zMatColSizeNC(u), n - i );
+    for( x=xp[0], k=1; k<w; k++ ) x -= up[k] * xp[k];
+    xp[0] = x / up[0];
+  }
   return ans;
 }

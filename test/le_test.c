@@ -1047,6 +1047,161 @@ void assert_tridiagonal_equation(void)
   zAssert( zLETridiagSolve, result );
 }
 
+/* create a random positive definite symmetric band matrix in the format of zMatBandDecompCholesky(),
+ * where the scales of the variables are largely different from each other. The components out of the
+ * matrix are set for not-a-number, since they must not be referred. If row is less than the size, the
+ * matrix is singular. */
+void band_rand(zMat m, int row, double ridge)
+{
+  int i, j, k, l, n, w;
+  double v[10], *scale;
+
+  n = zMatRowSizeNC(m);
+  w = zMin( zMatColSizeNC(m), n );
+  scale = zAlloc( double, n );
+  zMatZero( m );
+  for( l=0; l<row; l++ ){
+    i = l < n-w+1 ? l : zRandI( 0, n-w );
+    for( j=0; j<w; j++ ) v[j] = zRandF(-1,1);
+    for( j=0; j<w; j++ )
+      for( k=j; k<w; k++ ) zMatElemNC(m,i+j,k-j) += v[j] * v[k];
+  }
+  for( i=0; i<n; i++ ){
+    zMatElemNC(m,i,0) += ridge;
+    scale[i] = pow( 10, zRandF(-6,6) );
+  }
+  for( i=0; i<n; i++ )
+    for( k=0; k<zMatColSizeNC(m); k++ )
+      if( i + k < n )
+        zMatElemNC(m,i,k) *= scale[i] * scale[i+k];
+      else
+        zMatSetElemNC( m, i, k, NAN );
+  free( scale );
+}
+
+/* (i,j) component of a symmetric band matrix */
+double band_elem(const zMat m, int i, int j)
+{
+  if( abs( j - i ) >= zMatColSizeNC(m) ) return 0;
+  return i < j ? zMatElemNC(m,i,j-i) : zMatElemNC(m,j,i-j);
+}
+
+/* maximum error of u^T u from m, where the (i,j) component is relative to sqrt( m_ii m_jj ) */
+double band_cholesky_error(const zMat m, const zMat u)
+{
+  int i, j, k;
+  double e, err = 0;
+
+  for( i=0; i<zMatRowSizeNC(m); i++ )
+    for( j=i; j<zMatRowSizeNC(m); j++ ){
+      e = -band_elem( m, i, j );
+      for( k=0; k<=i; k++ )
+        if( j - k < zMatColSizeNC(u) ) e += zMatElemNC(u,k,i-k) * zMatElemNC(u,k,j-k);
+      e = fabs( e ) / sqrt( zMatElemNC(m,i,0) * zMatElemNC(m,j,0) );
+      if( !( e <= err ) ) err = e;
+    }
+  return err;
+}
+
+/* maximum residual of m x = b, where the i-th component is relative to sum_j sqrt( m_ii m_jj ) |x_j| */
+double band_residual(const zMat m, const zVec x, const zVec b)
+{
+  int i, j;
+  double r, s, err = 0;
+
+  for( i=0; i<zMatRowSizeNC(m); i++ ){
+    r = -zVecElemNC(b,i);
+    s = fabs( zVecElemNC(b,i) );
+    for( j=0; j<zMatRowSizeNC(m); j++ ){
+      r += band_elem( m, i, j ) * zVecElemNC(x,j);
+      s += sqrt( zMatElemNC(m,i,0) * zMatElemNC(m,j,0) ) * fabs( zVecElemNC(x,j) );
+    }
+    r = fabs( r ) / s;
+    if( !( r <= err ) ) err = r;
+  }
+  return err;
+}
+
+void assert_band_cholesky(void)
+{
+  zMat m, u, u2;
+  zVec b, x, x2;
+  const int size[] = { 1, 2, 5, 20 }, width[] = { 0, 1, 3, 7 }; /* the band can be wider than the matrix */
+  const double tol = 1.0e-14;
+  int i, j, k, l, n;
+  double err;
+  bool result1 = true, result2 = true, result3 = true;
+
+  for( i=0; i<4; i++ )
+    for( j=0; j<4; j++ ){
+      n = size[i];
+      m = zMatAlloc( n, width[j] + 1 );
+      u = zMatAlloc( n, width[j] + 1 );
+      u2 = zMatAlloc( n, width[j] + 1 );
+      b = zVecAlloc( n );
+      x = zVecAlloc( n );
+      x2 = zVecAlloc( n );
+      band_rand( m, 2 * n, 0.1 );
+      for( k=0; k<n; k++ ) zVecSetElemNC( b, k, sqrt( zMatElemNC(m,k,0) ) * zRandF(-1,1) );
+      if( !zMatBandDecompCholesky( m, u ) || !( ( err = band_cholesky_error( m, u ) ) <= tol ) ){
+        eprintf( "size = %d, width = %d: failed to decompose\n", n, width[j] );
+        result1 = false;
+      } else{
+        if( !zLEBandSolveCholesky( u, b, x ) || !( ( err = band_residual( m, x, b ) ) <= tol ) ){
+          eprintf( "size = %d, width = %d: failed to solve\n", n, width[j] );
+          result2 = false;
+        }
+        zMatCopy( m, u2 );
+        zVecCopy( b, x2 );
+        if( !zMatBandDecompCholesky( u2, u2 ) || !zLEBandSolveCholesky( u2, x2, x2 ) ) result3 = false;
+        for( k=0; k<n; k++ )
+          for( l=0; l<=width[j] && k+l<n; l++ )
+            if( zMatElemNC(u,k,l) != zMatElemNC(u2,k,l) ) result3 = false;
+        if( !zVecMatch( x, x2 ) ) result3 = false;
+      }
+      zMatFreeAtOnce( 3, m, u, u2 );
+      zVecFreeAtOnce( 3, b, x, x2 );
+    }
+  zAssert( zMatBandDecompCholesky, result1 );
+  zAssert( zLEBandSolveCholesky, result2 );
+  zAssert( zMatBandDecompCholesky + zLEBandSolveCholesky (in place), result3 );
+}
+
+/* a 2x2 symmetric matrix */
+bool band_decomp_cholesky_2x2(double a00, double a01, double a11)
+{
+  zMat m;
+  bool result;
+
+  m = zMatCreateList( 2, 2, a00, a01, a11, 0.0 );
+  result = zMatBandDecompCholesky( m, m );
+  zMatFree( m );
+  return result;
+}
+
+void assert_band_cholesky_reject(void)
+{
+  zMat m;
+  const int num = 10;
+  int i;
+  bool result = true;
+
+  /* singular matrices */
+  m = zMatAlloc( 20, 4 );
+  for( i=0; i<num; i++ ){
+    band_rand( m, 15, 0 );
+    if( zMatBandDecompCholesky( m, m ) ) result = false;
+  }
+  zMatFree( m );
+  zAssert( zMatBandDecompCholesky (singular matrix), result );
+  zAssert( zMatBandDecompCholesky (criterion),
+    band_decomp_cholesky_2x2( 1, 1-1.0e-10, 1 ) && !band_decomp_cholesky_2x2( 1, 1-1.0e-14, 1 ) &&
+    band_decomp_cholesky_2x2( 1.0e-30, 0, 1 ) && band_decomp_cholesky_2x2( 1, 0, 1.0e-30 ) &&
+    !band_decomp_cholesky_2x2( 0, 0, 1 ) && !band_decomp_cholesky_2x2( 1, 0, 0 ) &&
+    !band_decomp_cholesky_2x2( -1, 0, 1 ) && !band_decomp_cholesky_2x2( 1, 2, 1 ) &&
+    !band_decomp_cholesky_2x2( NAN, 0, 1 ) && !band_decomp_cholesky_2x2( 1, NAN, 1 ) );
+}
+
 /* matrix inversion */
 
 void assert_mat_inv(void)
@@ -1885,6 +2040,8 @@ int main(void)
   assert_le_mpnull();
   assert_le_ref_norm_min();
   assert_tridiagonal_equation();
+  assert_band_cholesky();
+  assert_band_cholesky_reject();
   assert_mat_mul_inv();
   assert_mat_mul_inv_capacity();
   assert_mat_mul_inv_mat_vec();

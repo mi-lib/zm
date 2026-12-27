@@ -12,7 +12,7 @@
  - complex number (arithmetics, quadratic/cubic equation solvers)
  - vectors and matrices of real numbers and complex numbers
  - polynomial expression and equation solver
- - linear equation solvers (generalized, tridiagonal)
+ - linear equation solvers (generalized, tridiagonal, band)
  - matrix decompositions (LU, Cholesky, LQ/QR, real Schur)
  - eigenvalue analysis
  - matrix equation solvers (Lyapunov, algebraic Riccati)

@@ -285,6 +285,13 @@ void assert_le_matrix()
   zm::le::solveSR( a, b, wn, we, 0.1, x1 );
   zLESolveSRBias( a, b, wn, we, 0.1, x2 );
   result = result && zVecEqual( x1, x2, zTOL );
+  u = zMatCreateList( 3, 2, 4.0, 1.0, 5.0, -1.0, 6.0, 0.0 ); /* symmetric band matrix */
+  l = zMatAlloc( 3, 2 );
+  result = result && zm::mat::bandDecompCholesky( u, l ) && zMatBandDecompCholesky( u, u ) && zMatEqual( l, u, zTOL );
+  zm::le::bandSolveCholesky( l, b, x1 );
+  zLEBandSolveCholesky( u, b, x2 );
+  result = result && zVecEqual( x1, x2, zTOL );
+  zMatFreeAtOnce( 2, l, u );
   zAssert( C++::zm::le, result );
 
   inv = zMatAlloc( 3, 3 );

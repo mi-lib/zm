@@ -14,7 +14,7 @@ including:
 - complex number (arithmetics, quadratic/cubic equation solvers)
 - vectors and matrices of real numbers and complex numbers
 - polynomial expression and equation solver
-- linear equation solvers (generalized, tridiagonal, Lyapunov)
+- linear equation solvers (generalized, tridiagonal, band, Lyapunov)
 - matrix decompositions (LU, Choresky, LQ/QR)
 - eigenvalue analysis
 - finite Fourier series and Fast Fourier Transform

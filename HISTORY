@@ -1,3 +1,6 @@
+2026.12.27. Added tests of zMatBandDecompCholesky and zLEBandSolveCholesky. [test]
+2026.12.27. Added zMatBandDecompCholesky and zLEBandSolveCholesky. [zm_le_band]
+2026.12.27. Renamed zm_le_tridiag to zm_le_band. [zm_le_band, zm_le]
 2026.12.26. Reflected renaming of zListMoveTo. [zm_vec_list, zm_mva_cluster]
 2026.12.26. Renamed zVecMultiClusterMove to zVecMultiClusterMoveTo. [zm_mva_cluster, app]
 2026.12.26. Reflected the modifications of C++ methods copy and moveto. [test]
