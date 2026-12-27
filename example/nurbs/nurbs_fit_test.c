@@ -45,10 +45,12 @@ typedef struct{
 } fit_t;
 
 const fit_t fit_list[] = {
-  { "0",             0 },
-  { "PARAM",         ZM_NURBS_FIT_PARAM },
-  { "PARAM|FIX_END", ZM_NURBS_FIT_PARAM | ZM_NURBS_FIT_FIX_END },
-  { "ALL",           ZM_NURBS_FIT_ALL },
+  { "0",                  0 },
+  { "PARAM",              ZM_NURBS_FIT_PARAM },
+  { "KNOT",               ZM_NURBS_FIT_KNOT },
+  { "PARAM|KNOT",         ZM_NURBS_FIT_PARAM | ZM_NURBS_FIT_KNOT },
+  { "PARAM|KNOT|FIX_END", ZM_NURBS_FIT_PARAM | ZM_NURBS_FIT_KNOT | ZM_NURBS_FIT_FIX_END },
+  { "ALL",                ZM_NURBS_FIT_ALL },
 };
 #define FIT_NUM ( (int)( sizeof(fit_list) / sizeof(fit_t) ) )
 
@@ -65,7 +67,7 @@ void create_points(const shape_t *shape, double noise, zVecArray *point)
 }
 
 /* output data blocks of a fitted curve: 1. points and vectors from them to the corresponding points on the
- * curve, 2. the curve, and 3. the control points. It returns the root mean square error. */
+ * curve, 2. the curve, 3. the control points, and 4. the points at the interior knots. It returns the root mean square error. */
 double output_data(FILE *fp, const zNURBS *nurbs, const zVecArray *point, const zVec t)
 {
   zVec v;
@@ -87,6 +89,9 @@ double output_data(FILE *fp, const zNURBS *nurbs, const zVecArray *point, const 
   for( i=0; i<zNURBSCPNum(nurbs); i++ )
     zVecValueNLFPrint( fp, zNURBSCP(nurbs,i) );
   fprintf( fp, "\n\n" );
+  for( i=nurbs->param.order+1; i<zNURBSCPNum(nurbs); i++ )
+    zVecValueNLFPrint( fp, zNURBSVec( nurbs, zNURBSKnot(nurbs,i), v ) );
+  fprintf( fp, "\n\n" );
   zVecFree( v );
   return sqrt( e / zArraySize(point) );
 }
@@ -96,10 +101,11 @@ void output_script(FILE *fp, const shape_t *shape, int i, double error)
 {
   fprintf( fp, "set title \"flag = %s (RMS error = %.3g)\" noenhanced\n", fit_list[i].name, error );
   fprintf( fp, "%s \"%s\" index %d with linespoints lc rgb \"gray\" dt 2 pt 4 title \"control points\", \\\n",
-    shape->dim == 3 ? "splot" : "plot", DATAFILE, i*3+2 );
-  fprintf( fp, " \"\" index %d with lines lc rgb \"blue\" lw 2 title \"curve\", \\\n", i*3+1 );
-  fprintf( fp, " \"\" index %d with vectors nohead lc rgb \"red\" notitle, \\\n", i*3 );
-  fprintf( fp, " \"\" index %d with points lc rgb \"red\" pt 7 ps 0.5 title \"points\"\n", i*3 );
+    shape->dim == 3 ? "splot" : "plot", DATAFILE, i*4+2 );
+  fprintf( fp, " \"\" index %d with lines lc rgb \"blue\" lw 2 title \"curve\", \\\n", i*4+1 );
+  fprintf( fp, " \"\" index %d with vectors nohead lc rgb \"red\" notitle, \\\n", i*4 );
+  fprintf( fp, " \"\" index %d with points lc rgb \"red\" pt 7 ps 0.5 title \"points\", \\\n", i*4 );
+  fprintf( fp, " \"\" index %d with points lc rgb \"dark-green\" pt 8 ps 1.5 title \"knots\"\n", i*4+3 );
 }
 
 /* fit NURBS curves to points by each combination of flags */
@@ -120,7 +126,7 @@ bool fit(const shape_t *shape, const zVecArray *point)
     fclose( fp_data );
     return false;
   }
-  fprintf( fp_script, "set multiplot layout 2,2\nset key below\n" );
+  fprintf( fp_script, "set multiplot layout 2,3\nset key below\n" );
   if( shape->dim == 2 ) fprintf( fp_script, "set size ratio -1\n" );
   t = zVecAlloc( shape->point_num );
   for( i=0; i<FIT_NUM; i++ ){
@@ -129,7 +135,7 @@ bool fit(const shape_t *shape, const zVecArray *point)
     count = zNURBSFit( &nurbs, point, t, fit_list[i].flag, 0, 0 );
     e = output_data( fp_data, &nurbs, point, t );
     output_script( fp_script, shape, i, e );
-    printf( "flag = %-13s: RMS error = %.10g, iteration = %d\n", fit_list[i].name, e, count );
+    printf( "flag = %-18s: RMS error = %.10g, iteration = %d\n", fit_list[i].name, e, count );
     zNURBSDestroy( &nurbs );
   }
   fprintf( fp_script, "unset multiplot\n" );

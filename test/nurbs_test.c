@@ -132,6 +132,9 @@ void nurbs_fit_disturb(zNURBS *nurbs, zVec t, int flag)
     zVecRandUniform( zNURBSCP(nurbs,i), -100, 100 ); /* not to be referred */
     if( flag & ZM_NURBS_FIT_WEIGHT ) zNURBSWeight(nurbs,i) *= zRandF(0.8,1.2);
   }
+  if( flag & ZM_NURBS_FIT_KNOT )
+    for( i=nurbs->param.order+1; i<zNURBSCPNum(nurbs); i++ )
+      zNURBSSetKnot( nurbs, i, zNURBSKnot(nurbs,i) + zRandF(-0.1,0.1) );
   if( flag & ZM_NURBS_FIT_PARAM )
     for( i=1; i<zVecSizeNC(t)-1; i++ )
       zVecElemNC(t,i) += zRandF(-0.1,0.1) * ( zNURBSKnotE(nurbs) - zNURBSKnotS(nurbs) ) / zVecSizeNC(t);
@@ -148,7 +151,7 @@ void assert_nurbs_fit_recover(void)
   const double tol = 1.0e-10; /* sum of the squared distances */
   bool result = true, result_cp;
 
-  for( flag=0; flag<4; flag++ )
+  for( flag=0; flag<8; flag++ )
     for( dim=2; dim<=3; dim++ ){
       t = zVecAlloc( 50 );
       nurbs_fit_rand( &nurbs, dim, 8, 3, 2, &point, t );
@@ -174,8 +177,9 @@ void assert_nurbs_fit_recover(void)
 }
 
 /* the error at the answer for noisy points has to be locally minimum with respect to the variables to be
- * optimized, and the others have to be unchanged. If both the weights and the parameters are
- * optimized, only the decrease of the error is checked, since the weights can diverge to fit to noise. */
+ * optimized, and the others have to be unchanged. If two or more of the weights, the parameters and
+ * the knots are optimized, only the decrease of the error is checked, since they can diverge to fit to
+ * noise. */
 void assert_nurbs_fit_optimality(void)
 {
   zNURBS nurbs, nurbs2;
@@ -187,8 +191,8 @@ void assert_nurbs_fit_optimality(void)
   const double tol = 1.0e-4; /* tolerance of the relative decrease expected from the gradient and the curvature */
   bool result = true, result_fixed = true, diverge;
 
-  for( flag=0; flag<4; flag++ ){
-    diverge = ( flag & ZM_NURBS_FIT_WEIGHT ) && ( flag & ZM_NURBS_FIT_PARAM );
+  for( flag=0; flag<8; flag++ ){
+    diverge = flag != 0 && flag != ZM_NURBS_FIT_WEIGHT && flag != ZM_NURBS_FIT_PARAM && flag != ZM_NURBS_FIT_KNOT;
     t = zVecAlloc( 50 );
     nurbs_fit_rand( &nurbs, 2, 8, 3, 1, &point, t );
     for( i=0; i<50; i++ )
@@ -198,13 +202,18 @@ void assert_nurbs_fit_optimality(void)
     ret = zNURBSFit( &nurbs2, &point, t2, flag, 1.0e-12, diverge ? 100 : 10000 );
     e = nurbs_fit_eval( &nurbs2, &point, t2 );
     if( ret < 0 || e > nurbs_fit_eval( &nurbs, &point, t ) ) result = false;
-    for( gmax=0, i=0; i<8*3+50 && !diverge; i++ ){
+    for( gmax=0, i=0; i<8*3+50+4 && !diverge; i++ ){
       if( i < 16 )
         var = &zVecElemNC(zNURBSCP(&nurbs2,i/2),i%2);
       else
       if( i < 24 ){
         if( !( flag & ZM_NURBS_FIT_WEIGHT ) ) continue;
         var = &zNURBSWeight(&nurbs2,i-16);
+      } else
+      if( i >= 74 ){
+        if( !( flag & ZM_NURBS_FIT_KNOT ) ) continue;
+        var = &zNURBSKnot(&nurbs2,i-70);
+        if( var[0] - var[-1] < 10 * d || var[1] - var[0] < 10 * d ) continue; /* multiplexed */
       } else{
         if( !( flag & ZM_NURBS_FIT_PARAM ) || i == 24 || i == 73 ) continue;
         var = &zVecElemNC(t2,i-24);
@@ -224,7 +233,8 @@ void assert_nurbs_fit_optimality(void)
     }
     if( !( flag & ZM_NURBS_FIT_PARAM ) && !zVecMatch( t, t2 ) ) result_fixed = false;
     if( zVecElemNC(t,0) != zVecElemNC(t2,0) || zVecElemNC(t,49) != zVecElemNC(t2,49) ) result_fixed = false;
-    if( !zVecMatch( nurbs.param.knot, nurbs2.param.knot ) ) result_fixed = false;
+    for( i=0; i<zNURBSKnotNum(&nurbs); i++ )
+      if( ( !( flag & ZM_NURBS_FIT_KNOT ) || i <= 3 || i >= 8 ) && zNURBSKnot(&nurbs,i) != zNURBSKnot(&nurbs2,i) ) result_fixed = false;
     for( i=0; i<8; i++ ){
       if( !( flag & ZM_NURBS_FIT_WEIGHT ) && zNURBSWeight(&nurbs,i) != zNURBSWeight(&nurbs2,i) ) result_fixed = false;
     }
@@ -302,7 +312,7 @@ void assert_nurbs_fit_fix_end(void)
   const double d = 1.0e-3;
   bool result = true, result_opt = true;
 
-  for( flag=0; flag<4; flag++ ){
+  for( flag=0; flag<8; flag++ ){
     t = zVecAlloc( 30 );
     nurbs_fit_helix( &point, 30 );
     for( i=0; i<30; i++ )
@@ -339,6 +349,85 @@ void assert_nurbs_fit_fix_end(void)
   zAssert( zNURBSFit (fixed ends, optimality), result_opt );
 }
 
+/* three sides of a square, where knots have to be multiplexed at the corners */
+void assert_nurbs_fit_corner(void)
+{
+  zNURBS nurbs;
+  zVecArray point;
+  double s, e;
+  int order, i, j, k, ret;
+  bool result = true, result_knot = true;
+
+  zVecArrayAlloc( &point, 2, 61 );
+  for( i=0; i<61; i++ ){
+    s = i / 20.0;
+    zVecSetElemList( *zArrayElemNC(&point,i), zLimit(s-1,0,1), s < 1 ? s : zMin(3-s,1) );
+  }
+  for( order=1; order<=4; order++ )
+    for( k=0; k<2; k++ ){
+      zNURBSAlloc( &nurbs, 2, 3*order+3, order );
+      if( k == 1 ) /* from almost multiplexed knots */
+        for( i=order+1; i<3*order+3; i++ )
+          zNURBSSetKnot( &nurbs, i, zNURBSKnotE(&nurbs) * ( 0.4 + 1.0e-6 * i ) );
+      ret = zNURBSFit( &nurbs, &point, NULL, ZM_NURBS_FIT_KNOT, 1.0e-6, 0 );
+      for( e=0, i=1; i<zNURBSKnotNum(&nurbs); i++ )
+        if( zNURBSKnot(&nurbs,i) < zNURBSKnot(&nurbs,i-1) ) result_knot = false;
+      for( i=order+1; i<=3*order+3; i++ ) /* the first and the last are the cases of the ends */
+        if( zNURBSKnot(&nurbs,i) <= zNURBSKnot(&nurbs,i-order) ) result_knot = false;
+      if( ret < 0 ) result = false;
+      if( k == 0 ){
+        zVec t, v;
+        t = zVecAlloc( 61 );
+        v = zVecAlloc( 2 );
+        zNURBSChordLengthParam( &nurbs, &point, t );
+        e = nurbs_fit_eval( &nurbs, &point, t );
+        for( j=0; order==3 && j<3; j++ ) /* two triplet knots */
+          if( !zEqual( zNURBSKnot(&nurbs,5+j), zNURBSKnotE(&nurbs)/3, 1.0e-3 ) ||
+              !zEqual( zNURBSKnot(&nurbs,8+j), zNURBSKnotE(&nurbs)*2/3, 1.0e-3 ) ) result = false;
+        if( order == 3 && e > 1.0e-10 ) result = false;
+        zVecFreeAtOnce( 2, t, v );
+      }
+      if( !result || !result_knot ){
+        eprintf( "order = %d, case %d: count = %d, error = %g\n", order, k, ret, e );
+        zVecPrint( nurbs.param.knot );
+      }
+      zNURBSDestroy( &nurbs );
+    }
+  zVecArrayFree( &point );
+  zAssert( zNURBSFit (corners), result );
+  zAssert( zNURBSFit (order and multiplicity of knots), result_knot );
+}
+
+/* discontinuous points, to which knots tend to be multiplexed more than the order */
+void assert_nurbs_fit_jump(void)
+{
+  zNURBS nurbs;
+  zVecArray point;
+  zVec t;
+  const int jump[] = { 1, 30, 60 };
+  int order, i, k, ret;
+  bool result = true;
+
+  t = zVecAlloc( 61 );
+  zVecArrayAlloc( &point, 1, 61 );
+  for( order=1; order<=4; order++ )
+    for( k=0; k<3; k++ ){
+      zNURBSAlloc( &nurbs, 1, order+6, order );
+      for( i=0; i<61; i++ ){
+        zVecSetElemNC( t, i, zNURBSKnotE(&nurbs) * i / 60 );
+        zVecArrayElem(&point,i,0) = i < jump[k] ? 0 : 1;
+      }
+      ret = zNURBSFit( &nurbs, &point, t, ZM_NURBS_FIT_KNOT, 1.0e-12, 1000 );
+      if( ret < 0 || !zIsFinite( nurbs_fit_eval( &nurbs, &point, t ) ) ) result = false;
+      for( i=order+1; i<=order+6; i++ )
+        if( zNURBSKnot(&nurbs,i) < zNURBSKnot(&nurbs,i-1) || zNURBSKnot(&nurbs,i) <= zNURBSKnot(&nurbs,i-order) ) result = false;
+      zNURBSDestroy( &nurbs );
+    }
+  zVecFree( t );
+  zVecArrayFree( &point );
+  zAssert( zNURBSFit (discontinuous points), result );
+}
+
 /* the case that the control points are not uniquely determined */
 void assert_nurbs_fit_lack(void)
 {
@@ -351,7 +440,7 @@ void assert_nurbs_fit_lack(void)
   bool result = true;
 
   for( i=0; i<4; i++ )
-    for( flag=0; flag<4; flag++ ){
+    for( flag=0; flag<8; flag++ ){
       nurbs_fit_helix( &point, num[i] );
       t = zVecAlloc( num[i] );
       zNURBSAlloc( &nurbs, 3, 20, 3 );
@@ -490,8 +579,11 @@ void assert_nurbs_fit_surface_lack(void)
       prob.point[k*3+1] = j;
       prob.point[k*3+2] = 5;
     }
+  zEchoOff();
+  result = zNURBSFitterSolve( &prob, ZM_NURBS_FIT_KNOT, 0, 0 ) == -1; /* not supported */
+  zEchoOn();
   ret = zNURBSFitterSolve( &prob, 0, 0, 0 );
-  result = ret == 0 && ( e = zNURBSFitterEval( &prob ) ) < 1.0e-9;
+  if( ret != 0 || !( ( e = zNURBSFitterEval( &prob ) ) < 1.0e-9 ) ) result = false;
   if( !result ) eprintf( "count = %d, error = %g\n", ret, ret < 0 ? 0 : e );
   for( i=0; i<63; i++ )
     if( !zEqual( prob.cp[i*3] + prob.cp[((8-i/7)*7+i%7)*3], 9, 1.0e-6 ) || !zEqual( prob.cp[i*3+2], 5, 1.0e-6 ) ||
@@ -535,16 +627,57 @@ void assert_nurbs_fitter(void)
   zAssert( zNURBSFitter (alloc, eval, free), result );
 }
 
+void assert_bspline_basis_knot_diff(void)
+{
+  zBSplineParam param;
+  double diff[60], basis1[6], basis2[6], t, org;
+  int order, i, j, k, l, seg;
+  const int num = 20;
+  const double h = 1.0e-6;
+  bool result = true;
+
+  for( order=1; order<=5; order++ ){
+    bspline_param_rand( &param, order, order + 6 );
+    for( k=0; k<num; k++ ){ /* not at the knots */
+      t = zBSplineParamKnotS(&param) + ( zBSplineParamKnotE(&param) - zBSplineParamKnotS(&param) ) * ( k + zRandF(0.1,0.9) ) / num;
+      seg = zBSplineParamBasisKnotDiff( &param, t, diff );
+      if( seg != zBSplineParamSeg( &param, t ) ) result = false;
+      if( t - zBSplineParamKnot(&param,seg) < 1.0e-3 || zBSplineParamKnot(&param,seg+1) - t < 1.0e-3 ) continue;
+      for( i=0; i<2*order; i++ ){
+        l = seg - order + 1 + i;
+        if( l <= order || l >= zBSplineParamCPNum(&param) ){
+          for( j=0; j<=order; j++ )
+            if( diff[i*(order+1)+j] != 0 ) result = false;
+          continue;
+        }
+        if( zBSplineParamKnot(&param,l) - zBSplineParamKnot(&param,l-1) < 2*h ||
+            zBSplineParamKnot(&param,l+1) - zBSplineParamKnot(&param,l) < 2*h ) continue; /* multiplexed */
+        org = zBSplineParamKnot(&param,l);
+        zBSplineParamSetKnot( &param, l, org + h ); zBSplineParamBasisAll( &param, t, basis1, NULL );
+        zBSplineParamSetKnot( &param, l, org - h ); zBSplineParamBasisAll( &param, t, basis2, NULL );
+        zBSplineParamSetKnot( &param, l, org );
+        for( j=0; j<=order; j++ )
+          if( !zEqual( diff[i*(order+1)+j], ( basis1[j] - basis2[j] ) / ( 2 * h ), 1.0e-7 ) ) result = false;
+      }
+    }
+    zBSplineParamFree( &param );
+  }
+  zAssert( zBSplineParamBasisKnotDiff, result );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
   assert_nurbs_alloc();
   assert_nurbs_clone();
   assert_bspline_basis_all();
+  assert_bspline_basis_knot_diff();
   assert_nurbs_fit_recover();
   assert_nurbs_fit_optimality();
   assert_nurbs_fit_helix();
   assert_nurbs_fit_fix_end();
+  assert_nurbs_fit_corner();
+  assert_nurbs_fit_jump();
   assert_nurbs_fit_lack();
   assert_nurbs_fit_invalid();
   assert_nurbs_fitter();

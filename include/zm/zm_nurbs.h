@@ -84,6 +84,21 @@ __ZM_EXPORT double zBSplineParamBasisDiff(const zBSplineParam *param, double t, 
  */
 __ZM_EXPORT int zBSplineParamBasisAll(const zBSplineParam *param, double t, double *basis, double *diff);
 
+/*! \brief derivatives of all nonzero basis functions of B-spline family with respect to knots.
+ *
+ * zBSplineParamBasisKnotDiff() computes the derivatives of all the basis functions of a B-spline parameter
+ * \a param that can be nonzero at \a t with respect to the knots which affect them. The derivative of the
+ * (s-p+j)-th basis function with respect to the (s-p+1+i)-th knot is stored in \a diff[i*(p+1)+j] for
+ * i=0,...,2p-1 and j=0,...,p, where s and p are the segment that includes \a t and the order, respectively.
+ * The size of \a diff has to be 2p(p+1). The derivatives with respect to the knots at the both ends of the
+ * range of \a param are zero, since they are supposed to be fixed.
+ * \return
+ * zBSplineParamBasisKnotDiff() returns the segment that includes \a t.
+ * \sa
+ * zBSplineParamBasisAll
+ */
+__ZM_EXPORT int zBSplineParamBasisKnotDiff(const zBSplineParam *param, double t, double *diff);
+
 __END_DECLS
 
 /*! \struct zNURBSCPCell

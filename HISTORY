@@ -1,3 +1,7 @@
+2026.12.27. Added tests of zBSplineParamBasisKnotDiff and optimization of knots by zNURBSFit. [test]
+2026.12.27. Modified zNURBSFitterSolve and zNURBSFit to optimize the interior knots of a curve when a flag ZM_NURBS_FIT_KNOT is specified. [zm_nurbs_fit]
+2026.12.27. Modified zNURBSFitter to have copies of B-spline parameters. [zm_nurbs_fit]
+2026.12.27. Added zBSplineParamBasisKnotDiff. [zm_nurbs]
 2026.12.27. Added tests of zNURBSAlloc, zBSplineParamBasisAll, zNURBSChordLengthParam, zNURBSFit and zNURBSFitter. [test]
 2026.12.27. Added an option ZM_NURBS_FIT_FIX_END to fix the both ends of the curve in zNURBSFit. [zm_nurbs_fit]
 2026.12.27. Added zNURBSChordLengthParam and zNURBSFit. [zm_nurbs_fit]

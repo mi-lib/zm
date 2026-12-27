@@ -20,6 +20,8 @@
  * point is t[i*param_num+j]. The control point of a surface at (i,j) is the (i*n+j)-th one, where n is the
  * number of control points along the second axis.
  *
+ * param holds copies of the given B-spline parameters.
+ *
  * In C++, the destructor frees the fitter. The constructor with arguments throws std::invalid_argument if
  * \a dim or \a point_num is not positive, and std::bad_alloc if it fails to allocate memory. A fitter can
  * be neither copied nor moved. The methods return the same with the corresponding functions, where alloc()
@@ -27,7 +29,7 @@
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   int param_num;                 /*!< \brief number of parameters (1 for a curve, 2 for a surface) */
-  const zBSplineParam *param[2]; /*!< \brief pointers to B-spline parameters */
+  zBSplineParam param[2];        /*!< \brief B-spline parameters */
   int dim;                       /*!< \brief dimension of points */
   int cp_num;                    /*!< \brief number of control points */
   int point_num;                 /*!< \brief number of points */
@@ -43,6 +45,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   double *_cp_prev;     /* previous control points */
   double *_weight_prev; /* previous weights */
   double *_t_prev;      /* previous parameters */
+  double *_knot_prev;   /* previous knots */
   int *_index;          /* indices of the control points which affect a point (_basis_num) */
   double *_basis;       /* rational basis functions (_basis_num) */
   double *_b[2];        /* basis functions along each axis */
@@ -52,6 +55,9 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   double *_proj;        /* projection matrix to eliminate parameters (dim x dim) */
   double *_arm;         /* control points relative to a point (_basis_num x dim) */
   double *_proj_arm;    /* projection of _arm (_basis_num x dim) */
+  double *_knot_diff;   /* derivatives of the basis functions with respect to knots */
+  double *_knot_tan;    /* derivatives of a point with respect to knots */
+  double _den;          /* denominator of the rational basis functions */
   /*! \endcond */
 #ifdef __cplusplus
   zNURBSFitter();
@@ -71,7 +77,7 @@ __BEGIN_DECLS
 /*! \brief variables to be optimized by zNURBSFit() in addition to the control points. */
 #define ZM_NURBS_FIT_WEIGHT  0x01 /*!< weights */
 #define ZM_NURBS_FIT_PARAM   0x02 /*!< parameters on the curve corresponding to the points */
-#define ZM_NURBS_FIT_KNOT    0x04 /*!< knots (not supported yet, and ignored) */
+#define ZM_NURBS_FIT_KNOT    0x04 /*!< interior knots */
 #define ZM_NURBS_FIT_ALL     ( ZM_NURBS_FIT_WEIGHT | ZM_NURBS_FIT_PARAM | ZM_NURBS_FIT_KNOT )
 /*! \brief constraints for zNURBSFit(). */
 #define ZM_NURBS_FIT_FIX_END 0x10 /*!< fix the both ends of the curve on the first and the last points */
@@ -97,17 +103,21 @@ __ZM_EXPORT zVec zNURBSChordLengthParam(const zNURBS *nurbs, const zVecArray *po
  * zNURBSFit() fits a NURBS curve \a nurbs to a sequence of points \a point, namely, minimizes the sum
  * of the squared distances between the i-th point and the point on \a nurbs at the parameter t_i for all
  * i. \a nurbs has to be allocated by zNURBSAlloc() or others in advance, where the number of control
- * points, the order and the knots are not changed.
+ * points and the order are not changed.
  *
  * The control points are always optimized. \a flag is zero or a combination of the following values to
  * choose the other variables to be optimized simultaneously:
  *  ZM_NURBS_FIT_WEIGHT for the weights,
  *  ZM_NURBS_FIT_PARAM  for the parameters t_i,
- *  ZM_NURBS_FIT_KNOT   for the knots (not supported yet, and ignored), and
+ *  ZM_NURBS_FIT_KNOT   for the interior knots, and
  *  ZM_NURBS_FIT_ALL    for all of them.
  * The variables not chosen are fixed. ZM_NURBS_FIT_PARAM is recommended for the points that represent only
  * a shape, and zero for those associated with parameters such as time. ZM_NURBS_FIT_WEIGHT is effective for
  * accurate points, while the weights are apt to be extremely large or small to fit to noise.
+ * ZM_NURBS_FIT_KNOT is effective for points with corners or sharp changes, and is less sensitive to noise
+ * than the others. The initial knots are those of
+ * \a nurbs, where they are required to be in ascending order. The knots at the both ends of the range are
+ * fixed. The interior knots can be multiplexed up to the order of the curve, which forms a corner.
  * If ZM_NURBS_FIT_FIX_END is also combined, the both ends of the curve are fixed on the first and the last
  * points. It requires that the first and the last knots are multiplexed as they are initialized by
  * zNURBSAlloc().
@@ -152,8 +162,8 @@ __ZM_EXPORT zNURBSFitter *zNURBSFitterInit(zNURBSFitter *fitter);
  *
  * zNURBSFitterAlloc() allocates a NURBS fitter \a fitter to fit a NURBS to \a point_num points in
  * \a dim -dimensional space. \a param1 and \a param2 are the B-spline parameters along the first and the
- * second axes of a surface. If \a param2 is the null pointer, the fitter is for a curve. They are only
- * referred by \a fitter, so that they must not be freed before \a fitter.
+ * second axes of a surface, which are copied to \a fitter. If \a param2 is the null pointer, the fitter is
+ * for a curve.
  * All the weights are initialized to be 1, and none of the control points are fixed.
  *
  * zNURBSFitterFree() frees \a fitter.
@@ -179,13 +189,15 @@ __ZM_EXPORT double zNURBSFitterEval(zNURBSFitter *fitter);
  * zNURBSFitterSolve() fits a NURBS to points by a NURBS fitter \a fitter. The points, the parameters and
  * the weights have to be set for \a fitter in advance. The control points are not required to be set, except
  * those to be fixed, for which the corresponding components of cp_is_fixed have to be the true value.
- * cp, weight and t of \a fitter are replaced by the solution.
+ * cp, weight, t and the knots of param of \a fitter are replaced by the solution.
  *
  * \a flag, \a tol and \a iter conform to those of zNURBSFit(), except that ZM_NURBS_FIT_FIX_END is ignored.
- * The parameters initially at the ends of the range are fixed.
+ * The parameters initially at the ends of the range are fixed. ZM_NURBS_FIT_KNOT is not supported for a
+ * surface.
  * \return
  * zNURBSFitterSolve() returns the number of iterations, which is \a iter if the iteration does not
- * converge. If a parameter is out of range or it fails to allocate memory, it returns -1.
+ * converge. If a parameter is out of range, ZM_NURBS_FIT_KNOT is specified for a surface, or it fails to
+ * allocate memory, it returns -1.
  * \sa
  * zNURBSFit
  */

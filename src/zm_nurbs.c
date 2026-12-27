@@ -137,21 +137,21 @@ double zBSplineParamBasisDiff(const zBSplineParam *param, double t, int i, int r
   return b * r;
 }
 
-/* all nonzero basis functions of B-spline family and their derivatives.
- * The order is raised one by one in place. The derivatives are computed from the basis functions of the
- * order lower by one, which are temporarily stored in diff. */
-int zBSplineParamBasisAll(const zBSplineParam *param, double t, double *basis, double *diff)
+/* recursive computation of all the nonzero basis functions at a parameter t on a segment seg, where the
+ * dup-th knot is duplicated if it is not negative. diff is for the derivatives with respect to t. */
+static void _zBSplineParamBasisRecur(const zBSplineParam *param, double t, int seg, int dup, double *basis, double *diff)
 {
-  int seg, i, r;
+  int i, r, k;
   double b, tl, tr;
 
-  seg = zBSplineParamSeg( param, t );
   basis[0] = 1;
   for( r=1; r<=param->order; r++ ){
     if( diff && r == param->order ) memcpy( diff, basis, sizeof(double)*r );
     for( b=0, i=0; i<r; i++ ){
-      tl = zBSplineParamKnot(param,seg+1-r+i);
-      tr = zBSplineParamKnot(param,seg+1+i);
+      k = seg + 1 - r + i;
+      tl = zBSplineParamKnot(param,dup>=0&&k>dup?k-1:k);
+      k = seg + 1 + i;
+      tr = zBSplineParamKnot(param,dup>=0&&k>dup?k-1:k);
       basis[i] /= tr - tl;
       tl = ( t - tl ) * basis[i];
       basis[i] = b + ( tr - t ) * basis[i];
@@ -159,12 +159,54 @@ int zBSplineParamBasisAll(const zBSplineParam *param, double t, double *basis, d
     }
     basis[r] = b;
   }
+}
+
+/* all nonzero basis functions of B-spline family and their derivatives. */
+int zBSplineParamBasisAll(const zBSplineParam *param, double t, double *basis, double *diff)
+{
+  int seg, i, r;
+  double b;
+
+  seg = zBSplineParamSeg( param, t );
+  _zBSplineParamBasisRecur( param, t, seg, -1, basis, diff );
   if( diff ){
     diff[param->order] = 0;
     for( r=param->order, i=r; i>=0; i-- ){
       b = i > 0 ? diff[i-1] / ( zBSplineParamKnot(param,seg+i) - zBSplineParamKnot(param,seg+i-r) ) : 0;
       if( i < r ) b -= diff[i] / ( zBSplineParamKnot(param,seg+i+1) - zBSplineParamKnot(param,seg+i+1-r) );
       diff[i] = r * b;
+    }
+  }
+  return seg;
+}
+
+/* derivatives of all nonzero basis functions of B-spline family with respect to knots. */
+int zBSplineParamBasisKnotDiff(const zBSplineParam *param, double t, double *diff)
+{
+  int seg, order, i, j, k, l;
+  double d;
+
+  seg = zBSplineParamSeg( param, t );
+  order = param->order;
+  for( k=seg-order+1; k<=seg+order; k++, diff+=order+1 ){
+    if( k <= order || k >= zBSplineParamCPNum(param) ){ /* knots at the ends */
+      for( i=0; i<=order; i++ ) diff[i] = 0;
+      continue;
+    }
+    /* The derivative of the i-th basis function is d_{i+1} - d_i, where d_i is the i-th basis function with
+     * the k-th knot duplicated over the interval from the i-th to the (i+order)-th knots. */
+    l = k <= seg ? seg + 1 : seg;
+    _zBSplineParamBasisRecur( param, t, l, k, diff, NULL );
+    for( i=0; i<=order; i++ ){
+      j = l - order + i;
+      d = j >= k - order && j <= k ? zBSplineParamKnot(param,j+order) - zBSplineParamKnot(param,j) : 0;
+      diff[i] = d > 0 ? diff[i] / d : 0;
+    }
+    if( k <= seg ){
+      for( i=order; i>0; i-- ) diff[i] -= diff[i-1];
+    } else{
+      for( i=0; i<order; i++ ) diff[i] = diff[i+1] - diff[i];
+      diff[order] = -diff[order];
     }
   }
   return seg;
