@@ -137,6 +137,39 @@ double zBSplineParamBasisDiff(const zBSplineParam *param, double t, int i, int r
   return b * r;
 }
 
+/* all nonzero basis functions of B-spline family and their derivatives.
+ * The order is raised one by one in place. The derivatives are computed from the basis functions of the
+ * order lower by one, which are temporarily stored in diff. */
+int zBSplineParamBasisAll(const zBSplineParam *param, double t, double *basis, double *diff)
+{
+  int seg, i, r;
+  double b, tl, tr;
+
+  seg = zBSplineParamSeg( param, t );
+  basis[0] = 1;
+  for( r=1; r<=param->order; r++ ){
+    if( diff && r == param->order ) memcpy( diff, basis, sizeof(double)*r );
+    for( b=0, i=0; i<r; i++ ){
+      tl = zBSplineParamKnot(param,seg+1-r+i);
+      tr = zBSplineParamKnot(param,seg+1+i);
+      basis[i] /= tr - tl;
+      tl = ( t - tl ) * basis[i];
+      basis[i] = b + ( tr - t ) * basis[i];
+      b = tl;
+    }
+    basis[r] = b;
+  }
+  if( diff ){
+    diff[param->order] = 0;
+    for( r=param->order, i=r; i>=0; i-- ){
+      b = i > 0 ? diff[i-1] / ( zBSplineParamKnot(param,seg+i) - zBSplineParamKnot(param,seg+i-r) ) : 0;
+      if( i < r ) b -= diff[i] / ( zBSplineParamKnot(param,seg+i+1) - zBSplineParamKnot(param,seg+i+1-r) );
+      diff[i] = r * b;
+    }
+  }
+  return seg;
+}
+
 /* NURBS */
 
 /* initialize a NURBS curve. */
@@ -147,36 +180,55 @@ zNURBS *zNURBSInit(zNURBS *nurbs)
   return nurbs;
 }
 
-/* create a NURBS curve. */
-bool zNURBSCreate(zNURBS *nurbs, const zSeq *seq, int order)
+/* allocate a NURBS curve. */
+bool zNURBSAlloc(zNURBS *nurbs, int dim, int size, int order)
 {
   int i;
-  zSeqCell *cp;
-  bool ret = true;
 
-  if( zListSize(seq) <= order ){
-    ZRUNERROR( ZM_ERR_NURBS_INVALID_ORDER, order, zListSize(seq) );
+  zNURBSInit( nurbs );
+  if( order < 0 || size <= order ){
+    ZRUNERROR( ZM_ERR_NURBS_INVALID_ORDER, order, size );
     return false;
   }
-  if( !zBSplineParamAlloc( &nurbs->param, order, zListSize(seq), 0 ) )
+  if( !zBSplineParamAlloc( &nurbs->param, order, size, 0 ) )
     return false;
-  zArrayAlloc( &nurbs->cparray, zNURBSCPCell, zListSize(seq) );
+  zArrayAlloc( &nurbs->cparray, zNURBSCPCell, size );
   if( zNURBSCPNum(nurbs) == 0 ){
     ZALLOCERROR();
     zNURBSDestroy( nurbs );
     return false;
   }
   zBSplineParamKnotInit( &nurbs->param );
-  i = 0;
-  zListForEachRew( seq, cp ){
+  for( i=0; i<size; i++ ){
     zNURBSSetWeight( nurbs, i, ZM_NURBS_DEFAULT_CP_WEIGHT );
-    if( !( zNURBSCP(nurbs,i) = zVecClone( cp->data.v ) ) )
-      ret = false;
+    if( !( zNURBSCP(nurbs,i) = zVecAlloc( dim ) ) ){
+      zNURBSDestroy( nurbs );
+      return false;
+    }
+  }
+  return true;
+}
+
+/* create a NURBS curve. */
+bool zNURBSCreate(zNURBS *nurbs, const zSeq *seq, int order)
+{
+  int i = 0;
+  zSeqCell *cp;
+
+  if( zListIsEmpty(seq) ){
+    ZRUNERROR( ZM_ERR_NURBS_INVALID_ORDER, order, 0 );
+    return false;
+  }
+  if( !zNURBSAlloc( nurbs, zVecSize(zListTail(seq)->data.v), zListSize(seq), order ) )
+    return false;
+  zListForEachRew( seq, cp ){
+    if( !zVecCopy( cp->data.v, zNURBSCP(nurbs,i) ) ){
+      zNURBSDestroy( nurbs );
+      return false;
+    }
     i++;
   }
-  if( !ret )
-    zNURBSDestroy( nurbs );
-  return ret;
+  return true;
 }
 
 /* destroy a NURBS curve. */

@@ -73,9 +73,61 @@ void assert_nurbs()
   zVecFree( v2 );
 }
 
+void assert_nurbs_fit()
+{
+  zNURBS nurbs1, nurbs2;
+  zVecArray point( 2, 20 );
+  zVec t1, t2;
+  bool result;
+  int i;
+
+  for( i=0; i<20; i++ )
+    zVecSetElemList( *point.get(i), cos(0.1*i), sin(0.1*i) );
+  t1 = zVecAlloc( 20 );
+  t2 = zVecAlloc( 20 );
+  result = nurbs1.alloc( 2, 6, 3 ) && nurbs1.alloc( 2, 5, 3 ) && nurbs1.cpNum() == 5 && zNURBSAlloc( &nurbs2, 2, 5, 3 );
+  zAssert( C++::zNURBS (alloc), result );
+  result = nurbs1.chordLengthParam( &point, t1 ) == t1 && zNURBSChordLengthParam( &nurbs2, &point, t2 ) && zVecMatch( t1, t2 );
+  result = result && nurbs1.fit( &point, t1, ZM_NURBS_FIT_PARAM, 1.0e-6, 10 ) == zNURBSFit( &nurbs2, &point, t2, ZM_NURBS_FIT_PARAM, 1.0e-6, 10 );
+  for( i=0; i<5; i++ )
+    if( !zVecMatch( nurbs1.cp( i ), nurbs2.cp( i ) ) ) result = false;
+  zAssert( C++::zNURBS (chordLengthParam + fit), result && zVecMatch( t1, t2 ) );
+  zVecFreeAtOnce( 2, t1, t2 );
+}
+
+void assert_nurbs_fitter()
+{
+  zNURBS nurbs;
+  zVecArray point( 2, 20 );
+  zVec t;
+  bool result, result_size = false;
+  int i;
+
+  t = zVecAlloc( 20 );
+  nurbs.alloc( 2, 5, 3 );
+  for( i=0; i<20; i++ )
+    zVecSetElemList( *point.get(i), cos(0.1*i), sin(0.1*i) );
+  nurbs.chordLengthParam( &point, t );
+  try{ zNURBSFitter p( &nurbs.param, NULL, 0, 20 ); } catch( std::invalid_argument & ){ result_size = true; }
+  zNURBSFitter prob( &nurbs.param, NULL, 3, 10 ), empty;
+  result = prob.alloc( &nurbs.param, NULL, 2, 20 ) == &prob && prob.point_num == 20;
+  for( i=0; i<20; i++ ){
+    zRawVecCopy( zVecBufNC(*point.get(i)), zNURBSFitterPoint(&prob,i), 2 );
+    *zNURBSFitterParam(&prob,i) = zVecElemNC(t,i);
+  }
+  result = result && prob.solve( ZM_NURBS_FIT_PARAM, 0, 0 ) == nurbs.fit( &point, t, ZM_NURBS_FIT_PARAM, 0, 0 ) && prob.eval() < 1.0e-4;
+  for( i=0; i<5; i++ )
+    if( memcmp( zNURBSFitterCP(&prob,i), zVecBufNC(nurbs.cp(i)), sizeof(double)*2 ) != 0 ) result = false;
+  prob._free();
+  zVecFree( t );
+  zAssert( C++::zNURBSFitter, result && result_size && !prob.cp && !empty.cp );
+}
+
 int main()
 {
   assert_seq();
   assert_nurbs();
+  assert_nurbs_fit();
+  assert_nurbs_fitter();
   return 0;
 }

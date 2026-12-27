@@ -71,6 +71,19 @@ __ZM_EXPORT double zBSplineParamBasis(const zBSplineParam *param, double t, int 
 /*! \brief derivative of the basis function of B-spline family. */
 __ZM_EXPORT double zBSplineParamBasisDiff(const zBSplineParam *param, double t, int i, int r, int seg, int diff);
 
+/*! \brief all nonzero basis functions of B-spline family and their derivatives.
+ *
+ * zBSplineParamBasisAll() computes all the basis functions of a B-spline parameter \a param that can be
+ * nonzero at \a t at once, which is faster than to call zBSplineParamBasis() for each of them.
+ * For the order p of \a param and the segment s that includes \a t, the value of the (s-p+i)-th basis
+ * function is stored in \a basis[i] for i=0, ..., p. Their first-order derivatives are stored in
+ * \a diff in the same way unless it is the null pointer. The sizes of \a basis and \a diff have to be
+ * p+1.
+ * \return
+ * zBSplineParamBasisAll() returns the segment s, which is the same with that of zBSplineParamSeg().
+ */
+__ZM_EXPORT int zBSplineParamBasisAll(const zBSplineParam *param, double t, double *basis, double *diff);
+
 __END_DECLS
 
 /*! \struct zNURBSCPCell
@@ -103,7 +116,7 @@ ZEDA_DEF_ARRAY_CLASS( zNURBSCPArray, zNURBSCPCell );
  * the destructor destroys it. It throws std::invalid_argument if \a order is not positive or not less
  * than the size of \a seq, and std::bad_alloc if it fails to allocate memory. A curve can be neither
  * copied nor moved. The methods return the same with the corresponding functions and macros, where
- * create() and fromZTK() destroy the previous curve, and clone() destroys \a dest in advance.
+ * alloc(), create() and fromZTK() destroy the previous curve, and clone() destroys \a dest in advance.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBS ){
   zBSplineParam param;   /*!< \brief B-spline parameter */
@@ -114,6 +127,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBS ){
   zNURBS(const zNURBS &) = delete;
   zNURBS &operator=(const zNURBS &) = delete;
   ~zNURBS();
+  bool alloc(int dim, int size, int order);
   bool create(const zSeq *seq, int order);
   void destroy();
   zNURBS *clone(zNURBS *dest) const;
@@ -134,6 +148,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBS ){
   zVec vec(double t, zVec v) const;
   zVec vecDiff(double t, int diff, zVec v) const;
   double vecNN(const zVec v, zVec nn) const;
+  zVec chordLengthParam(const zVecArray *point, zVec t) const;
+  int fit(const zVecArray *point, zVec t, int flag, double tol, int iter);
   void knotFPrint(FILE *fp=stdout) const;
   void cpFPrint(FILE *fp=stdout) const;
   zNURBS *fromZTK(ZTK *ztk);
@@ -166,6 +182,18 @@ __BEGIN_DECLS
  * zNURBSInit() returns the pointer \a nurbs.
  */
 __ZM_EXPORT zNURBS *zNURBSInit(zNURBS *nurbs);
+
+/*! \brief allocate a NURBS curve.
+ *
+ * zNURBSAlloc() allocates a NURBS curve \a nurbs with \a size control points in \a dim -dimensional
+ * space. \a order is the order of the curve, which has to be less than \a size.
+ * All the control points are initialized to be the zero vectors, and all the weights to be
+ * ZM_NURBS_DEFAULT_CP_WEIGHT. The knots are initialized in the same way with zNURBSCreate().
+ * \return
+ * zNURBSAlloc() returns the true value if it succeeds. If \a order is invalid or it fails to allocate
+ * memory, the false value is returned.
+ */
+__ZM_EXPORT bool zNURBSAlloc(zNURBS *nurbs, int dim, int size, int order);
 
 /*! \brief create a NURBS curve.
  *
@@ -317,6 +345,10 @@ inline zNURBS::zNURBS(const zSeq *seq, int order) : zNURBS(){
   if( !zNURBSCreate( this, seq, order ) ) throw std::bad_alloc();
 }
 inline zNURBS::~zNURBS(){ zNURBSDestroy( this ); }
+inline bool zNURBS::alloc(int dim, int size, int order){
+  zNURBSDestroy( this );
+  return zNURBSAlloc( this, dim, size, order );
+}
 inline bool zNURBS::create(const zSeq *seq, int order){
   zNURBSDestroy( this );
   return zNURBSCreate( this, seq, order );
@@ -351,5 +383,7 @@ inline zNURBS *zNURBS::fromZTK(ZTK *ztk){
 }
 inline void zNURBS::fprintZTK(FILE *fp) const { zNURBSFPrintZTK( fp, this ); }
 #endif /* __cplusplus */
+
+#include <zm/zm_nurbs_fit.h>    /* fitting of NURBS curve */
 
 #endif /* __ZM_NURBS_H__ */
