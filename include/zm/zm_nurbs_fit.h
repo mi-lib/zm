@@ -33,6 +33,15 @@
  * those out of the range, periodic, e.g. at even intervals. ZM_NURBS_FIT_KNOT does not keep the periodicity
  * of the knots, so that it leaves a slight gap in the latter case.
  *
+ * reg_coeff is a non-negative regularization coefficient. It is the weight on the squared sum of the
+ * second-order differences of the control points along each axis, which prevents those with few points
+ * around from going far away. It is multiplied by the ratio of the number of points to that of the control
+ * points, so that its effect hardly depends on them. The regularization is not applied if it is zero, which
+ * is the default. About 1.0e-3 is recommended to begin with, e.g. for scattered points. The larger it is,
+ * the smoother but the less accurate the result is.
+ * The differences are canceled at the knots multiplexed up to the order, so that corners there are kept.
+ * They are not evaluated across the ends to coincide, unless they are smoothly connected as the above.
+ *
  * In C++, the destructor frees the fitter. The constructor with arguments throws std::invalid_argument if
  * \a dim or \a point_num is not positive, and std::bad_alloc if it fails to allocate memory. A fitter can
  * be neither copied nor moved. The methods return the same with the corresponding functions, where alloc()
@@ -49,6 +58,7 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   int *cp_same;                  /*!< \brief indices of the control points to coincide with (cp_num) */
   double *weight;                /*!< \brief weights (cp_num) */
   bool *weight_is_fixed;         /*!< \brief flags to fix weights (cp_num) */
+  double reg_coeff;              /*!< \brief regularization coefficient */
   double *point;                 /*!< \brief points to be fitted (point_num x dim) */
   double *t;                     /*!< \brief parameters of the points (point_num x param_num) */
   /*! \cond */
@@ -56,6 +66,9 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBSFitter ){
   int *_var;            /* indices of the variables corresponding to the control points (cp_num) */
   int *_var_cp;         /* independent control points corresponding to the variables (cp_num) */
   int _band;            /* bandwidth in terms of control points */
+  int _diff_num;        /* number of the second-order differences of the control points */
+  int *_diff_cp;        /* indices of the control points of the differences (_diff_num x 3) */
+  double *_diff_coef;   /* coefficients of the differences (_diff_num x 3) */
   int _cp_basis_num;    /* number of control points which affect a point */
   int *_cp_index;       /* indices of the control points which affect a point (_cp_basis_num) */
   double *_cp_basis;    /* basis functions of the control points multiplied by the weights (_cp_basis_num) */
@@ -186,8 +199,8 @@ __ZM_EXPORT zNURBSFitter *zNURBSFitterInit(zNURBSFitter *fitter);
  * \a dim -dimensional space. \a param1 and \a param2 are the B-spline parameters along the first and the
  * second axes of a surface, which are copied to \a fitter. If \a param2 is the null pointer, the fitter is
  * for a curve.
- * All the weights are initialized to be 1, none of the control points and the weights are fixed, and all
- * the control points are independent.
+ * All the weights are initialized to be 1, none of the control points and the weights are fixed, all the
+ * control points are independent, and reg_coeff is 0.
  *
  * zNURBSFitterFree() frees \a fitter.
  * \return
@@ -201,6 +214,7 @@ __ZM_EXPORT void zNURBSFitterFree(zNURBSFitter *fitter);
  *
  * zNURBSFitterEval() computes the sum of the squared distances between the points and the corresponding
  * points on the curve or the surface of a NURBS fitter \a fitter.
+ * The regularization term is not included.
  * \return
  * zNURBSFitterEval() returns the computed value. If a parameter is out of range of the knots, it
  * returns HUGE_VAL.
@@ -220,8 +234,8 @@ __ZM_EXPORT double zNURBSFitterEval(zNURBSFitter *fitter);
  * surface, ridges can be formed only along the parameter axes.
  * \return
  * zNURBSFitterSolve() returns the number of iterations, which is \a iter if the iteration does not
- * converge. If a parameter is out of range, a component of cp_same is invalid, or it fails to allocate
- * memory, it returns -1.
+ * converge. If a parameter is out of range, a component of cp_same or reg_coeff is invalid, or it fails
+ * to allocate memory, it returns -1.
  * \sa
  * zNURBSFit
  */

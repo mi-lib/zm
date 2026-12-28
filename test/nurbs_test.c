@@ -956,6 +956,162 @@ void assert_nurbs_fit_order0(void)
   zAssert( zNURBSFitterSolve (order 0, lack of points), result );
 }
 
+/* sum of the squared distances and the regularization term of a fitter */
+static double _nurbs_fitter_cost(zNURBSFitter *fitter)
+{
+  int axis, i, j, k, l, p, n, c[3], var_num = 0;
+  double g[3], w, d, *u, sum = 0;
+  const zBSplineParam *param;
+
+  for( i=0; i<fitter->cp_num; i++ )
+    if( fitter->cp_same[i] == i ) var_num++;
+  for( axis=0; axis<fitter->param_num; axis++ ){
+    param = &fitter->param[axis];
+    p = param->order;
+    n = zBSplineParamCPNum(param);
+    u = zVecBufNC(param->knot);
+    for( i=1; i<n-1; i++ ){
+      for( k=0; k<3; k++ )
+        for( g[k]=0, l=1; l<=p; l++ ) g[k] += u[i-1+k+l] / p;
+      w = p < 2 ? 1 : zMin( ( u[i+p] - u[i+1] ) / ( ( p - 1 ) * ( u[n] - u[p] ) / ( n - p ) ), 1 );
+      for( j=0; j<fitter->cp_num/n; j++ ){
+        for( k=0; k<3; k++ ) c[k] = axis == 0 ? ( i - 1 + k ) * ( fitter->cp_num / n ) + j : j * n + i - 1 + k;
+        if( fitter->cp_same[c[0]] != c[0] && fitter->cp_same[c[1]] != c[1] && fitter->cp_same[c[2]] != c[2] ) continue;
+        for( l=0; l<fitter->dim; l++ ){
+          d = p == 0 ? 0.5 : ( g[1] - g[0] ) / ( g[2] - g[0] );
+          d = ( 1 - d ) * zNURBSFitterCP(fitter,c[0])[l] + d * zNURBSFitterCP(fitter,c[2])[l] - zNURBSFitterCP(fitter,c[1])[l];
+          sum += w * zSqr( 2 * d );
+        }
+      }
+    }
+  }
+  return zNURBSFitterEval( fitter ) + fitter->reg_coeff * fitter->point_num / var_num * sum;
+}
+
+/* fitting with regularization. The function to be minimized must not be decreased by any small change of the
+ * control points, if they are the only variables. */
+void assert_nurbs_fit_reg(void)
+{
+  static const int order[][2] = { { 3, 0 }, { 1, 0 }, { 0, 0 }, { 3, 0 }, { 3, 2 }, { 3, 2 }, { 1, 3 }, { 0, 1 } };
+  static const int num[][2] = { { 9, 1 }, { 9, 1 }, { 9, 1 }, { 10, 1 }, { 8, 6 }, { 8, 7 }, { 7, 6 }, { 6, 7 } };
+  static const int wrap[][2] = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 3, 0 }, { 1, 0 }, { 3, 2 }, { 0, 1 }, { 0, 0 } };
+  zNURBSFitter org, prob;
+  int i, j, k, l, flag, ret;
+  double e, d;
+  bool result = true;
+
+  for( k=0; k<8; k++ )
+    for( flag=0; flag<8; flag++ ){
+      if( flag != 0 && flag != ZM_NURBS_FIT_WEIGHT && ( flag != ZM_NURBS_FIT_KNOT || wrap[k][0] > 1 ) ) continue;
+      _nurbs_fitter_closed( order[k], num[k], wrap[k], num[k][1] == 1 ? 30 : 150, &org, &prob );
+      for( i=0; i<prob.point_num*prob.dim; i++ ) prob.point[i] += flag == 0 ? zRandF(-0.1,0.1) : zRandF(-0.02,0.02);
+      prob.reg_coeff = 0.01;
+      ret = zNURBSFitterSolve( &prob, flag, 1.0e-12, 300 );
+      e = _nurbs_fitter_cost( &prob );
+      if( ret < 0 || !_nurbs_fitter_is_same( &prob ) ) result = false;
+      if( flag != 0 ){ /* the control points are almost optimal for the other variables obtained. */
+        if( zNURBSFitterSolve( &prob, 0, 0, 0 ) != 0 || _nurbs_fitter_cost( &prob ) < 0.9 * e ){
+          eprintf( "regularization: case %d, flag = %d, count = %d: %g > %g\n", k, flag, ret, e, _nurbs_fitter_cost( &prob ) );
+          result = false;
+        }
+      } else
+      for( i=0; i<prob.cp_num; i++ )
+        for( j=0; j<prob.dim; j++ )
+          for( d=-1.0e-2; d<2.0e-2; d+=2.0e-2 ){
+            if( prob.cp_same[i] != i ) continue;
+            for( l=i; l<prob.cp_num; l++ )
+              if( prob.cp_same[l] == i ) zNURBSFitterCP(&prob,l)[j] += d;
+            if( _nurbs_fitter_cost( &prob ) < e * ( 1 - 1.0e-6 ) ){
+              eprintf( "regularization: case %d, flag = %d, count = %d: not optimal at #%d\n", k, flag, ret, i );
+              result = false;
+            }
+            for( l=i; l<prob.cp_num; l++ )
+              if( prob.cp_same[l] == i ) zNURBSFitterCP(&prob,l)[j] -= d;
+          }
+      zNURBSFitterFree( &org );
+      zNURBSFitterFree( &prob );
+    }
+  zAssert( zNURBSFitterSolve (regularization), result );
+}
+
+/* regularization has no effect on a polyline with the constant speed of which the corners are at the knots
+ * multiplexed up to the order, even if the other knots are nonuniform */
+void assert_nurbs_fit_reg_corner(void)
+{
+  static const double knot[] = { 0, 0, 0, 0, 0.3, 1, 1, 1, 1.2, 1.9, 2, 2, 2, 2.6, 3, 3, 3, 3 };
+  zNURBSFitter prob;
+  zBSplineParam param;
+  int i, ret;
+  double t, e;
+  bool result = true;
+  const int num = 200;
+
+  zBSplineParamAlloc( &param, 3, 14, 0 );
+  memcpy( zVecBufNC(param.knot), knot, sizeof(knot) );
+  zNURBSFitterAlloc( &prob, &param, NULL, 2, num );
+  for( i=0; i<num; i++ ){
+    prob.t[i] = t = 3.0 * i / ( num - 1 );
+    prob.point[i*2  ] = zLimit( t, 0, 1 ) - zLimit( t - 2, 0, 1 );
+    prob.point[i*2+1] = zLimit( t - 1, 0, 1 );
+  }
+  prob.reg_coeff = 1;
+  ret = zNURBSFitterSolve( &prob, 0, 0, 0 );
+  if( ret != 0 || !( ( e = zNURBSFitterEval( &prob ) ) < 1.0e-12 ) ){
+    eprintf( "count = %d, error = %g\n", ret, ret < 0 ? 0 : e );
+    result = false;
+  }
+  /* the corners are formed by optimization of the knots regardless of regularization */
+  for( i=4; i<14; i++ ) zBSplineParamKnot(&prob.param[0],i) = 3.0 * ( i - 3 ) / 11;
+  prob.reg_coeff = 0.01;
+  ret = zNURBSFitterSolve( &prob, ZM_NURBS_FIT_KNOT, 1.0e-6, 200 );
+  if( ret < 0 || !( ( e = zNURBSFitterEval( &prob ) ) < 1.0e-8 ) ){
+    eprintf( "optimization of knots: count = %d, error = %g\n", ret, ret < 0 ? 0 : e );
+    result = false;
+  }
+  zEchoOff();
+  prob.reg_coeff = -1.0e-9;
+  if( zNURBSFitterSolve( &prob, 0, 0, 0 ) != -1 ) result = false;
+  zEchoOn();
+  zNURBSFitterFree( &prob );
+  zBSplineParamFree( &param );
+  zAssert( zNURBSFitterSolve (regularization, corners), result );
+}
+
+/* control points around a region without any points do not go away due to regularization */
+void assert_nurbs_fit_reg_gap(void)
+{
+  static const int order[] = { 3, 3 }, num[] = { 12, 9 }, wrap[] = { 1, 0 };
+  zNURBSFitter org, prob;
+  int i, k, flag;
+  double t[2];
+  bool result = true;
+
+  for( flag=0; flag<8; flag++ ){
+    _nurbs_fitter_closed( order, num, wrap, 400, &org, &prob );
+    for( i=0; i<org.cp_num; i++ ) org.weight[i] = 1;
+    for( k=0; k<org.point_num; k++ ){
+      do{
+        for( i=0; i<2; i++ )
+          t[i] = zRandF( zBSplineParamKnotS(&org.param[i]), zBSplineParamKnotE(&org.param[i]) );
+      } while( fabs( t[0] - 5 ) < 1.5 && fabs( t[1] - 3 ) < 1.5 );
+      memcpy( zNURBSFitterParam(&org,k), t, sizeof(t) );
+      memcpy( zNURBSFitterParam(&prob,k), t, sizeof(t) );
+    }
+    _nurbs_fitter_points( &org, &prob );
+    for( i=0; i<prob.point_num*3; i++ ) prob.point[i] += zRandF(-0.05,0.05);
+    prob.reg_coeff = 1.0e-3;
+    if( zNURBSFitterSolve( &prob, flag, 0, 50 ) < 0 ) result = false;
+    for( i=0; i<prob.cp_num; i++ )
+      if( zRawVecNorm( zNURBSFitterCP(&prob,i), 3 ) > 20 ){
+        eprintf( "flag = %d: control point #%d is at the distance of %g\n", flag, i, zRawVecNorm( zNURBSFitterCP(&prob,i), 3 ) );
+        result = false;
+      }
+    zNURBSFitterFree( &org );
+    zNURBSFitterFree( &prob );
+  }
+  zAssert( zNURBSFitterSolve (regularization, region without points), result );
+}
+
 int main(int argc, char *argv[])
 {
   zRandInit();
@@ -980,5 +1136,8 @@ int main(int argc, char *argv[])
   assert_nurbs_fit_same_invalid();
   assert_nurbs_fit_same_lack();
   assert_nurbs_fit_order0();
+  assert_nurbs_fit_reg();
+  assert_nurbs_fit_reg_corner();
+  assert_nurbs_fit_reg_gap();
   return 0;
 }

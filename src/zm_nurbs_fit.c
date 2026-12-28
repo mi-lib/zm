@@ -14,7 +14,12 @@
  * knots of a curve are also inserted between the control points, which widens the band. Those of a surface
  * and those of a curve with control points to coincide with others are eliminated separately.
  * The control points to coincide with others share the variables with them. The independent ones are numbered
- * so that the band is as narrow as possible, where closed curves and surfaces are folded, if necessary. */
+ * so that the band is as narrow as possible, where closed curves and surfaces are folded, if necessary.
+ * The control points are regularized by the squared sum of the second-order differences of them, which was
+ * proposed by
+ * P. H. C. Eilers and B. D. Marx, Flexible smoothing with B-splines and penalties, Statistical Science,
+ * Vol. 11, No. 2, pp. 89-121, 1996.
+ * It is modified here so as to accept nonuniform knots and to be canceled at multiplexed knots. */
 
 #define ZM_NURBS_FIT_DAMP_INIT  ( 1.0e-3 )  /* initial damping coefficient */
 #define ZM_NURBS_FIT_DAMP_MIN   ( 1.0e-12 ) /* minimum damping coefficient */
@@ -35,6 +40,10 @@ zNURBSFitter *zNURBSFitterInit(zNURBSFitter *fitter)
   fitter->cp = fitter->weight = fitter->point = fitter->t = NULL;
   fitter->cp_is_fixed = fitter->weight_is_fixed = fitter->_t_is_fixed = NULL;
   fitter->cp_same = NULL;
+  fitter->reg_coeff = 0;
+  fitter->_diff_num = 0;
+  fitter->_diff_cp = NULL;
+  fitter->_diff_coef = NULL;
   fitter->_basis_num = fitter->_band = 0;
   fitter->_cp_prev = fitter->_weight_prev = fitter->_t_prev = NULL;
   fitter->_var_num = fitter->_cp_basis_num = 0;
@@ -87,6 +96,8 @@ zNURBSFitter *zNURBSFitterAlloc(zNURBSFitter *fitter, const zBSplineParam *param
            ( fitter->_t_prev = zAlloc( double, point_num * param_num ) ) &&
            ( fitter->_var = zAlloc( int, fitter->cp_num ) ) &&
            ( fitter->_var_cp = zAlloc( int, fitter->cp_num ) ) &&
+           ( fitter->_diff_cp = zAlloc( int, 3 * param_num * fitter->cp_num ) ) &&
+           ( fitter->_diff_coef = zAlloc( double, 3 * param_num * fitter->cp_num ) ) &&
            ( fitter->_cp_index = zAlloc( int, fitter->_basis_num ) ) &&
            ( fitter->_cp_basis = zAlloc( double, fitter->_basis_num ) ) &&
            ( fitter->_cp_slot = zAlloc( int, fitter->_basis_num ) ) &&
@@ -139,6 +150,8 @@ void zNURBSFitterFree(zNURBSFitter *fitter)
   zFree( fitter->weight_is_fixed );
   zFree( fitter->_var );
   zFree( fitter->_var_cp );
+  zFree( fitter->_diff_cp );
+  zFree( fitter->_diff_coef );
   zFree( fitter->_cp_index );
   zFree( fitter->_cp_basis );
   zFree( fitter->_cp_slot );
@@ -226,6 +239,99 @@ static void _zNURBSFitEvalPoint(zNURBSFitter *fitter, int i, bool with_tan)
   }
 }
 
+/* coefficients of the second-order difference about the i-th control point along an axis, namely, twice the
+ * deviation of it from the line that connects the adjacent ones, where the control points are supposed to be
+ * at the averages of the knots. They are (1,-2,1) for uniform knots. The difference is weighted according to
+ * the span of the interior knots of the basis function, so that it vanishes if they are multiplexed up to the
+ * order to form a corner. */
+static void _zNURBSFitDiffCoef(const zBSplineParam *param, int i, double coef[3])
+{
+  int p, n;
+  double *u, h1, h2, w = 1;
+
+  coef[0] = coef[2] = 1;
+  coef[1] = -2;
+  if( ( p = param->order ) == 0 ) return;
+  n = zBSplineParamCPNum(param);
+  u = zVecBufNC(param->knot);
+  h1 = u[i+p] - u[i]; /* proportional to the distances between the averages of the knots */
+  h2 = u[i+p+1] - u[i+1];
+  if( p > 1 )
+    w = zMin( ( u[i+p] - u[i+1] ) * ( n - p ) / ( ( u[n] - u[p] ) * ( p - 1 ) ), 1 );
+  if( !( w > 0 && h1 + h2 > 0 ) ){
+    coef[0] = coef[1] = coef[2] = 0;
+    return;
+  }
+  w = sqrt( w );
+  coef[0] = 2 * w * h2 / ( h1 + h2 );
+  coef[1] = -2 * w;
+  coef[2] = 2 * w * h1 / ( h1 + h2 );
+}
+
+/* set the second-order differences of the control points for the current knots. Those only of control points
+ * to coincide with others are excluded in order not to be counted twice. */
+static void _zNURBSFitSetDiff(zNURBSFitter *fitter)
+{
+  int axis, i, j, k, n, step, *cp;
+  double coef[3];
+
+  fitter->_diff_num = 0;
+  if( fitter->reg_coeff == 0 ) return;
+  for( axis=0; axis<fitter->param_num; axis++ ){
+    n = zBSplineParamCPNum(&fitter->param[axis]);
+    step = axis == 0 ? fitter->cp_num / n : 1;
+    for( i=1; i<n-1; i++ ){
+      _zNURBSFitDiffCoef( &fitter->param[axis], i, coef );
+      for( j=0; j<fitter->cp_num/n; j++ ){
+        cp = fitter->_diff_cp + 3 * fitter->_diff_num;
+        for( k=0; k<3; k++ ) cp[k] = ( i - 1 + k ) * step + j * ( axis == 0 ? 1 : n );
+        if( fitter->cp_same[cp[0]] != cp[0] && fitter->cp_same[cp[1]] != cp[1] && fitter->cp_same[cp[2]] != cp[2] ) continue;
+        zRawVecCopy( coef, fitter->_diff_coef+3*fitter->_diff_num, 3 );
+        fitter->_diff_num++;
+      }
+    }
+  }
+}
+
+/* weight on the squared sum of the second-order differences. */
+#define _zNURBSFitDiffWeight(fitter) ( (fitter)->reg_coeff * (fitter)->point_num / (fitter)->_var_num )
+
+/* the k-th component of the i-th second-order difference. */
+static double _zNURBSFitDiff(const zNURBSFitter *fitter, int i, int k)
+{
+  int j;
+  double diff = 0;
+
+  for( j=0; j<3; j++ )
+    diff += fitter->_diff_coef[3*i+j] * zNURBSFitterCP(fitter,fitter->_diff_cp[3*i+j])[k];
+  return diff;
+}
+
+/* add the regularization term to a coefficient matrix for the first dim ones of unit variables for each
+ * control point, and to the right-hand side vector unless it is the null pointer. */
+static void _zNURBSFitAddDiff(const zNURBSFitter *fitter, int unit, int dim, zMat h, zVec g)
+{
+  int i, j1, j2, k, v1, v2;
+  double w, diff, *coef;
+
+  w = _zNURBSFitDiffWeight(fitter);
+  for( i=0; i<fitter->_diff_num; i++ ){
+    coef = fitter->_diff_coef + 3 * i;
+    for( j1=0; j1<3; j1++ ){
+      v1 = fitter->_var[fitter->_diff_cp[3*i+j1]];
+      for( j2=0; j2<3; j2++ )
+        if( ( v2 = fitter->_var[fitter->_diff_cp[3*i+j2]] ) >= v1 )
+          for( k=0; k<dim; k++ )
+            zMatElemNC(h,v1*unit+k,(v2-v1)*unit) += w * coef[j1] * coef[j2];
+    }
+    for( k=0; g && k<dim; k++ ){
+      diff = w * _zNURBSFitDiff( fitter, i, k );
+      for( j1=0; j1<3; j1++ )
+        zVecElemNC(g,fitter->_var[fitter->_diff_cp[3*i+j1]]*unit+k) -= coef[j1] * diff;
+    }
+  }
+}
+
 /* bandwidth of the normal equation in terms of the control points, where var is a list of the variables
  * corresponding to the control points. */
 static int _zNURBSFitBand(const zNURBSFitter *fitter, const int *var)
@@ -247,6 +353,11 @@ static int _zNURBSFitBand(const zNURBSFitter *fitter, const int *var)
           if( v > vmax ) vmax = v;
         }
       if( vmax - vmin >= band ) band = vmax - vmin + 1;
+    }
+  for( i=0; i<fitter->_diff_num; i++ ) /* may exceed the above band for orders less than 2 */
+    for( j=0; j<3; j++ ){
+      v = abs( var[fitter->_diff_cp[3*i+j]] - var[fitter->_diff_cp[3*i+(j+1)%3]] );
+      if( v >= band ) band = v + 1;
     }
   return band;
 }
@@ -293,6 +404,7 @@ static bool _zNURBSFitArrange(zNURBSFitter *fitter)
     }
     root[i] = k == i ? i : root[k];
   }
+  _zNURBSFitSetDiff( fitter );
   for( fitter->_band=0, i=0; i<2*fitter->param_num; i++ ){
     fitter->_var_num = _zNURBSFitNumber( fitter, root, i / 2, i % 2 == 1, var );
     band = _zNURBSFitBand( fitter, var );
@@ -358,6 +470,19 @@ static double _zNURBSFitEval(zNURBSFitter *fitter)
     sum += zRawVecSqrNorm( fitter->_err, fitter->dim );
   }
   return sum;
+}
+
+/* function to be minimized, which is the sum of the squared distances and the regularization term for the
+ * current knots. */
+static double _zNURBSFitCost(zNURBSFitter *fitter)
+{
+  int i, k;
+  double sum = 0;
+
+  _zNURBSFitSetDiff( fitter );
+  for( i=0; i<fitter->_diff_num; i++ )
+    for( k=0; k<fitter->dim; k++ ) sum += zSqr( _zNURBSFitDiff( fitter, i, k ) );
+  return _zNURBSFitEval( fitter ) + _zNURBSFitDiffWeight(fitter) * sum;
 }
 
 /* sum of the squared distances of a NURBS fitter. */
@@ -460,6 +585,7 @@ static bool _zNURBSFitEqAlloc(_zNURBSFitEq *eq, const zNURBSFitter *fitter, int 
       eq->with_knot = true;
       eq->unit++;
       band = 2 * fitter->param[0].order;
+      if( band < fitter->_band ) band = fitter->_band;
       if( band > fitter->cp_num ) band = fitter->cp_num;
     } else
       eq->knot_num = _zNURBSFitKnotNum(fitter,0) + _zNURBSFitKnotNum(fitter,1);
@@ -763,6 +889,8 @@ static bool _zNURBSFitUpdate(zNURBSFitter *fitter, int flag, double damp, _zNURB
   }
   for( i=0; i<fitter->point_num; i++ )
     _zNURBSFitAddPoint( fitter, i, flag, damp, eq );
+  _zNURBSFitSetDiff( fitter ); /* the coefficients are regarded as constant in the equation. */
+  _zNURBSFitAddDiff( fitter, eq->unit, fitter->dim, eq->h, eq->x );
   _zNURBSFitDamp( fitter, damp, eq );
   for( i=0; i<fitter->_var_num; i++ )
     for( j=0; j<fitter->dim+(flag&ZM_NURBS_FIT_WEIGHT?1:0); j++ ){
@@ -848,6 +976,7 @@ static bool _zNURBSFitLinear(zNURBSFitter *fitter)
         zMatElemNC(a,fitter->_index[j],fitter->_index[k]-fitter->_index[j]) += fitter->_basis[j] * fitter->_basis[k];
     }
   }
+  _zNURBSFitAddDiff( fitter, 1, 1, a, NULL );
   for( i=0; i<fitter->_var_num; i++ ) dmax = zMax( dmax, zMatElemNC(a,i,0) );
   for( ridge=0; !( result = _zNURBSFitLinearDecomp( fitter, a, u ) ); ridge=ridge*ZM_NURBS_FIT_DAMP_RATIO ){
     if( ridge == 0 ) ridge = ZM_NURBS_FIT_RIDGE_INIT * dmax;
@@ -906,11 +1035,15 @@ int zNURBSFitterSolve(zNURBSFitter *fitter, int flag, double tol, int iter)
   double damp = ZM_NURBS_FIT_DAMP_INIT, e, e_prev, e_min;
   _zNURBSFitEq eq;
 
+  if( !( fitter->reg_coeff >= 0 && zIsFinite( fitter->reg_coeff ) ) ){
+    ZRUNERROR( ZM_ERR_NURBS_FIT_INVALID_REG_COEFF, fitter->reg_coeff );
+    return -1;
+  }
   if( !_zNURBSFitCheckParam( fitter ) || !_zNURBSFitArrange( fitter ) ) return -1;
   if( _zNURBSFitKnotNum(fitter,0) + _zNURBSFitKnotNum(fitter,1) == 0 ) flag &= ~ZM_NURBS_FIT_KNOT;
   _zNURBSFitInitParam( fitter, flag );
   if( !_zNURBSFitLinear( fitter ) ) return -1;
-  if( !zIsFinite( ( e = _zNURBSFitEval( fitter ) ) ) ) return -1;
+  if( !zIsFinite( ( e = _zNURBSFitCost( fitter ) ) ) ) return -1;
   if( !( flag & ZM_NURBS_FIT_ALL ) ) return 0; /* iteration is not required */
 
   if( !_zNURBSFitEqAlloc( &eq, fitter, flag ) ) goto TERMINATE;
@@ -922,7 +1055,7 @@ int zNURBSFitterSolve(zNURBSFitter *fitter, int flag, double tol, int iter)
   for( count=0; count<iter && e>e_min; count++ ){
     _zNURBSFitSave( fitter );
     e_prev = e;
-    while( !_zNURBSFitUpdate( fitter, flag, damp, &eq ) || !( ( e = _zNURBSFitEval( fitter ) ) < e_prev ) ){
+    while( !_zNURBSFitUpdate( fitter, flag, damp, &eq ) || !( ( e = _zNURBSFitCost( fitter ) ) < e_prev ) ){
       _zNURBSFitRestore( fitter );
       if( ( damp *= ZM_NURBS_FIT_DAMP_RATIO ) > ZM_NURBS_FIT_DAMP_MAX ) goto TERMINATE; /* no more decrease */
     }

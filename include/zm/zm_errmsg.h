@@ -136,6 +136,7 @@
 #define ZM_ERR_NURBS_FIT_INVALID_SIZE      "invalid size of NURBS fitter: dimension = %d, number of points = %d"
 #define ZM_ERR_NURBS_FIT_UNCLAMPED         "ends of NURBS cannot be fixed due to unclamped knots"
 #define ZM_ERR_NURBS_FIT_INVALID_SAME      "control point #%d cannot be made to coincide with #%d"
+#define ZM_ERR_NURBS_FIT_INVALID_REG_COEFF "invalid regularization coefficient %g of NURBS fitter, which has to be non-negative"
 #define ZM_ERR_NURBS_FIT_INVALID_PARAM     "parameter %g of a point out of range [%g,%g]"
 
 #define ZM_ERR_INVALID_NUMSAMP             "too many samples %d required out of %d"
