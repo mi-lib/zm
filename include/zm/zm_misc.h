@@ -95,6 +95,9 @@ __ZM_EXPORT double zPhaseNormalize(double angle);
  * \a x that satisfies \a angle = \a x + 2*pi*n, where n is an integer number which satisfies
  * \a angle_min <= \a x <= \a angle_max.
  * If there are two or more such values, the closest value to \a angle of them is returned.
+ * If there is no such value, it returns either \a angle_min or \a angle_max that is closer to \a angle
+ * as a direction, namely, on the unit circle.
+ * \a angle_min and \a angle_max can be -HUGE_VAL and HUGE_VAL, respectively, for an unlimited range.
  */
 __ZM_EXPORT double zPhaseRetain(double angle, double angle_min, double angle_max);
 
@@ -295,6 +298,7 @@ inline bool isGreater(double testval, double baseval){ return zIsGreater( testva
 inline bool equal(double a, double b, double tol){ return zEqual( a, b, tol ); }
 inline void sinCos(double angle, double *s, double *c){ zSinCos( angle, s, c ); }
 inline double phaseNormalize(double angle){ return zPhaseNormalize( angle ); }
+inline double phaseRetain(double angle, double angle_min, double angle_max){ return zPhaseRetain( angle, angle_min, angle_max ); }
 inline int sgn(double x){ return zSgn( x ); }
 inline double sqr(double x){ return zSqr( x ); }
 inline double cube(double x){ return zCube( x ); }

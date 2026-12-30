@@ -161,12 +161,11 @@ void assert_phase_retain_wide(void)
 }
 
 /* if the range is narrower than 2pi, it has at most one equivalent angle. The answer is chosen
- * first in the range, and the input is made by adding multiples of 2pi to it. The answer is not
- * chosen at the ends of the range, where the result depends on round-off errors. */
+ * first in the range including the both ends, and the input is made by adding multiples of 2pi to it. */
 void assert_phase_retain_narrow(void)
 {
-  double angle_min, angle_max, angle, angle_result, angle_ans;
-  int i;
+  double angle_min, angle_max, angle, angle_result, angle_ans[3];
+  int i, j;
   const int num = 10;
   const int turn_max = 5;
   const double tol = 1.0e-10;
@@ -175,37 +174,73 @@ void assert_phase_retain_narrow(void)
   for( i=0; i<num; i++ ){
     angle_min = zRandF( -zPIx2, zPIx2 );
     angle_max = angle_min + zRandF( 0.01, 0.99 ) * zPIx2;
-    angle_ans = zRandF( angle_min + tol, angle_max - tol );
-    angle = angle_ans + zPIx2 * zRandI( -turn_max, turn_max );
-    angle_result = zPhaseRetain( angle, angle_min, angle_max );
-    if( !zEqual( angle_result, angle_ans, tol ) ){
-      eprintf( "%.10g in [%.10g, %.10g] -> %.10g (answer: %.10g)\n", angle, angle_min, angle_max, angle_result, angle_ans );
-      result = false;
+    angle_ans[0] = angle_min;
+    angle_ans[1] = angle_max;
+    angle_ans[2] = zRandF( angle_min, angle_max );
+    for( j=0; j<3; j++ ){
+      angle = angle_ans[j] + zPIx2 * zRandI( -turn_max, turn_max );
+      angle_result = zPhaseRetain( angle, angle_min, angle_max );
+      if( !zEqual( angle_result, angle_ans[j], tol ) || angle_result < angle_min || angle_result > angle_max ){
+        eprintf( "%.10g in [%.10g, %.10g] -> %.10g (answer: %.10g)\n", angle, angle_min, angle_max, angle_result, angle_ans[j] );
+        result = false;
+      }
     }
   }
   zAssert( zPhaseRetain (range narrower than 2pi), result );
 }
 
-/* if no equivalent angle is in the range, the given angle has to be limited to the range. The input
- * is made by adding multiples of 2pi to an angle in the gap between angle_max and angle_min+2pi. */
+/* if no equivalent angle is in the range, the result has to be the end of the range closer to the given
+ * angle as a direction. The input is made by adding multiples of 2pi to an angle in the gap between
+ * angle_max and angle_min+2pi, which is in the half of the gap on the side of the answer. */
 void assert_phase_retain_unsolvable(void)
 {
-  double angle_min, angle_max, angle;
+  double angle_min, angle_max, angle, angle_result, angle_ans, gap;
   int i;
+  const int num = 20;
+  const int turn_max = 5;
+  bool result = true;
+
+  for( i=0; i<num; i++ ){
+    angle_min = zRandF( -zPIx2, zPIx2 );
+    angle_max = angle_min + zRandF( 0, 0.99 ) * zPIx2;
+    gap = angle_min + zPIx2 - angle_max;
+    if( i % 2 == 0 ){
+      angle_ans = angle_max;
+      angle = angle_max + zRandF( 0.01, 0.49 ) * gap;
+    } else{
+      angle_ans = angle_min;
+      angle = angle_min - zRandF( 0.01, 0.49 ) * gap;
+    }
+    angle += zPIx2 * zRandI( -turn_max, turn_max );
+    if( ( angle_result = zPhaseRetain( angle, angle_min, angle_max ) ) != angle_ans ){
+      eprintf( "%.10g in [%.10g, %.10g] -> %.10g (answer: %.10g)\n", angle, angle_min, angle_max, angle_result, angle_ans );
+      result = false;
+    }
+  }
+  zAssert( zPhaseRetain (no equivalent angle in the range), result );
+}
+
+/* if the range is unlimited on one side, the result has to be the first equivalent angle from the other
+ * end. If it is unlimited on the both sides, any angle has to be returned as it is. */
+void assert_phase_retain_unlimited(void)
+{
+  double angle_end, angle, da;
+  int i, turn;
   const int num = 10;
   const int turn_max = 5;
   const double tol = 1.0e-10;
   bool result = true;
 
-  zEchoOff();
   for( i=0; i<num; i++ ){
-    angle_min = zRandF( -zPIx2, zPIx2 );
-    angle_max = angle_min + zRandF( 0.01, 0.99 ) * zPIx2;
-    angle = zRandF( angle_max + tol, angle_min + zPIx2 - tol ) + zPIx2 * zRandI( -turn_max, turn_max );
-    if( zPhaseRetain( angle, angle_min, angle_max ) != ( angle > angle_max ? angle_max : angle_min ) ) result = false;
+    angle_end = zRandF( -zPIx2, zPIx2 );
+    da = zRandF( 0.01, 0.99 ) * zPIx2;
+    turn = zRandI( 1, turn_max );
+    if( !zEqual( zPhaseRetain( angle_end + da - zPIx2 * turn, angle_end, HUGE_VAL ), angle_end + da, tol ) ) result = false;
+    if( !zEqual( zPhaseRetain( angle_end - da + zPIx2 * turn, -HUGE_VAL, angle_end ), angle_end - da, tol ) ) result = false;
+    angle = zRandF( -100, 100 );
+    if( zPhaseRetain( angle, -HUGE_VAL, HUGE_VAL ) != angle ) result = false;
   }
-  zEchoOn();
-  zAssert( zPhaseRetain (no equivalent angle in the range), result );
+  zAssert( zPhaseRetain (unlimited range), result );
 }
 
 void assert_phase_retain(void)
@@ -215,6 +250,7 @@ void assert_phase_retain(void)
   assert_phase_retain_wide();
   assert_phase_retain_narrow();
   assert_phase_retain_unsolvable();
+  assert_phase_retain_unlimited();
 }
 
 void assert_ceil(void)

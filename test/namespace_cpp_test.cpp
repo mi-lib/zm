@@ -8,6 +8,7 @@ void assert_zm()
   zm::sinCos( 0.3, &s1, &c1 ); zSinCos( 0.3, &s2, &c2 );
   result = s1 == s2 && c1 == c2;
   result = result && zm::sgn( -2.0 ) == -1 && zm::sqr( 3.0 ) == 9 && zm::cube( 2.0 ) == 8 && zm::powN( 2.0, 10 ) == 1024;
+  result = result && zm::phaseRetain( 3*zPI, 0, zPIx2 ) == zPhaseRetain( 3*zPI, 0, zPIx2 );
   result = result && zm::phaseNormalize( 3*zPI ) == zPhaseNormalize( 3*zPI ) && zm::sigmoid( 0.4 ) == zSigmoid( 0.4 );
   result = result && zm::add( 1.0, 1e-20, &e1 ) == zAdd( 1.0, 1e-20, &e2 ) && e1 == e2;
   result = result && zm::smoothStep( 0.3, 2 ) == zSmoothStep( 0.3, 2 );

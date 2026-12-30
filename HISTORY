@@ -1,3 +1,8 @@
+2026.12.30. Added tests of zPhaseRetain at the ends of a range and with an unlimited range. [test]
+2026.12.30. Added a C++ alias zm::phaseRetain. [zm_misc]
+2026.12.30. Abolished ZM_ERR_CANNOTRETAIN_PHASE. [zm_errmsg]
+2026.12.30. Modified zPhaseRetain to return the closer end as a direction without an error message if the range has no equivalent angle. [zm_misc]
+2026.12.30. Debugged zPhaseRetain not to fail with a range unlimited on one side or an angle equivalent to an end of a range. [zm_misc]
 2026.12.28. Added tests of regularization of control points by zNURBSFitterSolve. [test]
 2026.12.28. Added reg_coeff to zNURBSFitter to regularize control points based on the second-order differences of them. [zm_nurbs_fit, zm_errmsg]
 2026.12.27. Added tests of coincident control points, fixed weights and closed curves and surfaces by zNURBSFitterSolve. [test]

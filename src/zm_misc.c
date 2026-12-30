@@ -46,21 +46,24 @@ double zPhaseNormalize(double angle)
   return atan2( s, c );
 }
 
-/* retain phase within the given range. */
+/* retain phase within the given range.
+ * If the range has no equivalent angle, the ends are compared with x on the circle. This also absorbs
+ * round-off errors of an angle equivalent to an end, so that no tolerance is needed. */
 double zPhaseRetain(double angle, double angle_min, double angle_max)
 {
-  double angle_normalized;
-  int nmin, nmax;
+  double x;
 
-  if( angle >= angle_min && angle <= angle_max ) return angle;
-  angle_normalized = zPhaseNormalize( angle );
-  nmax = floor( ( angle_max - angle_normalized ) / zPIx2 );
-  nmin = ceil ( ( angle_min - angle_normalized ) / zPIx2 );
-  if( nmax < nmin ){
-    ZRUNERROR( ZM_ERR_CANNOTRETAIN_PHASE, angle, angle_min, angle_max );
-    return _zLimit( angle, angle_min, angle_max );
+  if( angle > angle_max ){
+    x = angle - zPIx2 * ceil( ( angle - angle_max ) / zPIx2 );
+    if( x >= angle_min ) return _zLimit( x, angle_min, angle_max );
+    return angle_min - x < x - ( angle_max - zPIx2 ) ? angle_min : angle_max;
   }
-  return angle_normalized + zPIx2 * ( angle > angle_max ? nmax : nmin );
+  if( angle < angle_min ){
+    x = angle + zPIx2 * ceil( ( angle_min - angle ) / zPIx2 );
+    if( x <= angle_max ) return _zLimit( x, angle_min, angle_max );
+    return x - angle_max < ( angle_min + zPIx2 ) - x ? angle_max : angle_min;
+  }
+  return angle;
 }
 
 /* square a value. */
