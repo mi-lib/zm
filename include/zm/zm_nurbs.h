@@ -99,6 +99,30 @@ __ZM_EXPORT int zBSplineParamBasisAll(const zBSplineParam *param, double t, doub
  */
 __ZM_EXPORT int zBSplineParamBasisKnotDiff(const zBSplineParam *param, double t, double *diff);
 
+/*! \brief insert and delete a knot of a B-spline parameter.
+ *
+ * zBSplineParamInsertKnot() and zBSplineParamDeleteKnot() insert a knot \a t to a B-spline parameter
+ * \a param and delete the \a i th knot from it, respectively, and update an array of the control points
+ * \a cp accordingly. They are to implement curves and surfaces. Use zNURBSInsertKnot() and
+ * zNURBSDeleteKnot() for curves.
+ *
+ * \a cp consists of \a num points for each control point along the axis of \a param, namely, \a num is 1
+ * for a curve, and the number of control points along the other axis for a surface. Each point consists of
+ * \a dim values, which are the coordinates multiplied by the weight and the weight itself at the last.
+ * zBSplineParamInsertKnot() requires a vacancy for \a num points at the end of \a cp.
+ *
+ * See zNURBSInsertKnot() and zNURBSDeleteKnot() for the valid \a t and \a i, and the meaning of \a tol.
+ * When the r-th knot is inserted, the control points from the (r-p)-th to the (r-1)-th are updated, where p
+ * is the order, and the followings are shifted. When the \a i th knot is deleted, those from the
+ * (\a i -p)-th to the (\a i -2)-th are updated, and the followings are shifted.
+ * \return
+ * zBSplineParamInsertKnot() returns the index of the inserted knot, or -1 if it fails.
+ * zBSplineParamDeleteKnot() returns the true value if it succeeds, or the false value otherwise.
+ * If they fail, \a param and \a cp are not changed.
+ */
+__ZM_EXPORT int zBSplineParamInsertKnot(zBSplineParam *param, double t, double *cp, int num, int dim);
+__ZM_EXPORT bool zBSplineParamDeleteKnot(zBSplineParam *param, int i, double *cp, int num, int dim, double tol);
+
 __END_DECLS
 
 /*! \struct zNURBSCPCell
@@ -160,6 +184,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zNURBS ){
   zVec cp(int i) const;
   void knotNormalize();
   void knotScale(double knot_s, double knot_e);
+  int insertKnot(double t);
+  bool deleteKnot(int i, double tol);
   zVec vec(double t, zVec v) const;
   zVec vecDiff(double t, int diff, zVec v) const;
   double vecNN(const zVec v, zVec nn) const;
@@ -253,6 +279,28 @@ __ZM_EXPORT zNURBS *zNURBSClone(const zNURBS *src, zNURBS *dest);
  */
 #define zNURBSKnotScale(nurbs,knot_s,knot_e) zBSplineParamKnotScale( &(nurbs)->param, knot_s, knot_e )
 
+/*! \brief insert and delete a knot of a NURBS curve.
+ *
+ * zNURBSInsertKnot() inserts a knot \a t to a NURBS curve \a nurbs without changing the shape of the
+ * curve. The number of control points is increased by one. \a t has to be within the range of the curve, and
+ * the multiplicity of the knot must not exceed the order after the insertion.
+ *
+ * zNURBSDeleteKnot() deletes the \a i th knot from a NURBS curve \a nurbs. The number of control points is
+ * decreased by one. Only the knots inside of the ends of the range can be deleted, namely, \a i has to be
+ * more than the order and less than the number of control points.
+ * The deletion changes the shape of the curve in general. The knot is deleted only if the distance between
+ * the points on the original and the resultant curves at any parameter is guaranteed not to exceed \a tol,
+ * and all the weights around it are positive. A small positive value for \a tol deletes only redundant knots.
+ * Note that the deviations are accumulated when knots are deleted repeatedly.
+ * \return
+ * zNURBSInsertKnot() returns the index of the inserted knot. If \a t is invalid or it fails to allocate
+ * memory, it returns -1.
+ * zNURBSDeleteKnot() returns the true value if it deletes the knot. Otherwise, it returns the false value.
+ * If they fail, \a nurbs is not changed.
+ */
+__ZM_EXPORT int zNURBSInsertKnot(zNURBS *nurbs, double t);
+__ZM_EXPORT bool zNURBSDeleteKnot(zNURBS *nurbs, int i, double tol);
+
 /*! \brief compute a vector on NURBS curve.
  *
  * zNURBSVec() computes a vector on a NURBS curve \a nurbs with
@@ -345,6 +393,9 @@ typedef zNURBS zBSpline;
 #define zBSplineKnotSlice(bspline,t)      zNURBSKnotSlice( bspline, t )
 #define zBSplineCP(bspline,i)             zNURBSCP( bspline, i )
 
+#define zBSplineInsertKnot(bspline,t)     zNURBSInsertKnot( bspline, t )
+#define zBSplineDeleteKnot(bspline,i,tol) zNURBSDeleteKnot( bspline, i, tol )
+
 /* compute a vector on a B-spline curve. */
 __ZM_EXPORT zVec zBSplineVec(const zBSpline *bspline, double t, zVec v);
 /* compute the derivative a B-spline curve. */
@@ -387,6 +438,8 @@ inline void zNURBS::setWeight(int i, double v){ zNURBSSetWeight( this, i, v ); }
 inline zVec zNURBS::cp(int i) const { return zNURBSCP( this, i ); }
 inline void zNURBS::knotNormalize(){ zNURBSKnotNormalize( this ); }
 inline void zNURBS::knotScale(double knot_s, double knot_e){ zNURBSKnotScale( this, knot_s, knot_e ); }
+inline int zNURBS::insertKnot(double t){ return zNURBSInsertKnot( this, t ); }
+inline bool zNURBS::deleteKnot(int i, double tol){ return zNURBSDeleteKnot( this, i, tol ); }
 inline zVec zNURBS::vec(double t, zVec v) const { return zNURBSVec( this, t, v ); }
 inline zVec zNURBS::vecDiff(double t, int diff, zVec v) const { return zNURBSVecDiff( this, t, diff, v ); }
 inline double zNURBS::vecNN(const zVec v, zVec nn) const { return zNURBSVecNN( this, v, nn ); }

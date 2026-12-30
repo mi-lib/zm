@@ -1,3 +1,6 @@
+2026.12.30. Added tests of zNURBSInsertKnot, zNURBSDeleteKnot, zBSplineParamInsertKnot and zBSplineParamDeleteKnot. [test]
+2026.12.30. Added zNURBSInsertKnot and zNURBSDeleteKnot, and their aliases for zBSpline. [zm_nurbs]
+2026.12.30. Added zBSplineParamInsertKnot and zBSplineParamDeleteKnot. [zm_nurbs, zm_errmsg]
 2026.12.30. Added tests of zPhaseRetain at the ends of a range and with an unlimited range. [test]
 2026.12.30. Added a C++ alias zm::phaseRetain. [zm_misc]
 2026.12.30. Abolished ZM_ERR_CANNOTRETAIN_PHASE. [zm_errmsg]

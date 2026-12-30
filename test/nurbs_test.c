@@ -90,6 +90,223 @@ void assert_bspline_basis_all(void)
   zAssert( zBSplineParamBasisAll, result );
 }
 
+/* create a NURBS curve with random control points, weights and knots. The ends of knots are not clamped if
+ * is_clamped is the false value. */
+void nurbs_rand(zNURBS *nurbs, int dim, int size, int order, double wmax, bool is_clamped)
+{
+  int i;
+
+  zNURBSAlloc( nurbs, dim, size, order );
+  zBSplineParamFree( &nurbs->param );
+  bspline_param_rand( &nurbs->param, order, size );
+  if( !is_clamped )
+    for( i=1; i<=order; i++ ){
+      zNURBSSetKnot( nurbs, order-i, zNURBSKnot(nurbs,order-i+1) - zRandF(0.5,1.5) );
+      zNURBSSetKnot( nurbs, size+i, zNURBSKnot(nurbs,size+i-1) + zRandF(0.5,1.5) );
+    }
+  for( i=0; i<size; i++ ){
+    zVecRandUniform( zNURBSCP(nurbs,i), -1, 1 );
+    zNURBSSetWeight( nurbs, i, zRandF(1,wmax) );
+  }
+}
+
+/* the maximum distance between two NURBS curves with a common range */
+double nurbs_deviation(const zNURBS *nurbs1, const zNURBS *nurbs2)
+{
+  zVec v1, v2;
+  double t, d, d_max = 0;
+  int i;
+  const int num = 200;
+
+  v1 = zVecAlloc( zVecSizeNC(zNURBSCP(nurbs1,0)) );
+  v2 = zVecAlloc( zVecSizeNC(zNURBSCP(nurbs2,0)) );
+  for( i=0; i<=num; i++ ){
+    t = zNURBSKnotS(nurbs1) + ( zNURBSKnotE(nurbs1) - zNURBSKnotS(nurbs1) ) * i / num;
+    if( ( d = zVecDist( zNURBSVec( nurbs1, t, v1 ), zNURBSVec( nurbs2, t, v2 ) ) ) > d_max ) d_max = d;
+  }
+  zVecFree( v1 );
+  zVecFree( v2 );
+  return d_max;
+}
+
+/* check if two NURBS curves have the same knots, control points and weights. */
+bool nurbs_is_equal(const zNURBS *nurbs1, const zNURBS *nurbs2, double tol)
+{
+  int i;
+
+  if( zNURBSCPNum(nurbs1) != zNURBSCPNum(nurbs2) || zNURBSKnotNum(nurbs1) != zNURBSKnotNum(nurbs2) ) return false;
+  if( !zVecMatch( nurbs1->param.knot, nurbs2->param.knot ) ) return false;
+  for( i=0; i<zNURBSCPNum(nurbs1); i++ ){
+    if( fabs( zNURBSWeight(nurbs1,i) - zNURBSWeight(nurbs2,i) ) > tol ) return false;
+    if( zVecDist( zNURBSCP(nurbs1,i), zNURBSCP(nurbs2,i) ) > tol ) return false;
+  }
+  return true;
+}
+
+/* insertion of a knot must not change the shape, and the original curve has to be recovered by deletion of
+ * the knot. */
+void assert_nurbs_insert_knot(void)
+{
+  zNURBS org, nurbs;
+  int i, j, r, order, count;
+  double t;
+  const int num = 200;
+  const double tol = 1.0e-10;
+  bool result_insert = true, result_delete = true, result_weight = true;
+
+  for( i=0; i<num; i++ ){
+    order = i % 6;
+    nurbs_rand( &org, 3, order + zRandI(2,8), order, i % 3 == 0 ? 1 : 3, i % 2 == 0 );
+    switch( i % 5 ){ /* on an existing knot, at the ends or between knots */
+    case 0:  t = zNURBSKnot( &org, zRandI(order+1,zNURBSCPNum(&org)-1) ); break;
+    case 1:  t = zNURBSKnotS( &org ); break;
+    case 2:  t = zNURBSKnotE( &org ); break;
+    default: t = zRandF( zNURBSKnotS(&org), zNURBSKnotE(&org) );
+    }
+    for( count=0, j=0; j<zNURBSKnotNum(&org); j++ )
+      if( zNURBSKnot(&org,j) == t ) count++;
+    zNURBSClone( &org, &nurbs );
+    zEchoOff();
+    r = zNURBSInsertKnot( &nurbs, t );
+    zEchoOn();
+    if( count >= ( order > 0 ? order : 1 ) ){ /* not to be inserted */
+      if( r != -1 || !nurbs_is_equal( &org, &nurbs, 0 ) ) result_insert = false;
+    } else{
+      if( r < 0 || zNURBSKnot(&nurbs,r) != t || zNURBSCPNum(&nurbs) != zNURBSCPNum(&org) + 1 ||
+          zNURBSKnotNum(&nurbs) != zNURBSKnotNum(&org) + 1 ||
+          zNURBSKnotS(&nurbs) != zNURBSKnotS(&org) || zNURBSKnotE(&nurbs) != zNURBSKnotE(&org) ) result_insert = false;
+      for( j=1; j<zNURBSKnotNum(&nurbs); j++ )
+        if( zNURBSKnot(&nurbs,j) < zNURBSKnot(&nurbs,j-1) ) result_insert = false;
+      if( nurbs_deviation( &org, &nurbs ) > tol ) result_insert = false;
+      if( i % 3 == 0 )
+        for( j=0; j<zNURBSCPNum(&nurbs); j++ )
+          if( zNURBSWeight(&nurbs,j) != 1 ) result_weight = false;
+      if( !zNURBSDeleteKnot( &nurbs, r, tol ) || !nurbs_is_equal( &org, &nurbs, tol ) ) result_delete = false;
+      if( i % 3 == 0 )
+        for( j=0; j<zNURBSCPNum(&nurbs); j++ )
+          if( zNURBSWeight(&nurbs,j) != 1 ) result_weight = false;
+    }
+    zNURBSDestroy( &org );
+    zNURBSDestroy( &nurbs );
+  }
+  zAssert( zNURBSInsertKnot, result_insert );
+  zAssert( zNURBSInsertKnot + zNURBSDeleteKnot (recovery), result_delete );
+  zAssert( zNURBSInsertKnot + zNURBSDeleteKnot (common weights), result_weight );
+}
+
+/* A knot has to be deleted if any deviation is accepted, and must not be if the tolerance is less than the
+ * actual deviation. */
+void assert_nurbs_delete_knot(void)
+{
+  zNURBS org, nurbs, nurbs2;
+  int i, j, k, order, count;
+  double d;
+  const int num = 200;
+  bool result = true, result_tol = true;
+
+  for( i=0; i<num; i++ ){
+    order = i % 6;
+    nurbs_rand( &org, 3, order + zRandI(2,8), order, i % 3 == 0 ? 1 : 1.5, i % 2 == 0 );
+    j = zRandI( order+1, zNURBSCPNum(&org)-1 );
+    zNURBSClone( &org, &nurbs );
+    zNURBSClone( &org, &nurbs2 );
+    if( zNURBSDeleteKnot( &nurbs, j, HUGE_VAL ) ){
+      if( zNURBSCPNum(&nurbs) != zNURBSCPNum(&org) - 1 || zNURBSKnotNum(&nurbs) != zNURBSKnotNum(&org) - 1 ||
+          zNURBSKnotS(&nurbs) != zNURBSKnotS(&org) || zNURBSKnotE(&nurbs) != zNURBSKnotE(&org) ) result = false;
+      for( count=0, k=0; k<zNURBSKnotNum(&org); k++ )
+        if( zNURBSKnot(&org,k) == zNURBSKnot(&org,j) ) count++;
+      if( count <= order ){ /* continuous at the knot */
+        d = nurbs_deviation( &org, &nurbs );
+        if( zNURBSDeleteKnot( &nurbs2, j, 0.999*d ) || !nurbs_is_equal( &org, &nurbs2, 0 ) ) result_tol = false;
+        if( i % 3 == 0 && !zNURBSDeleteKnot( &nurbs2, j, 100*d ) ) result_tol = false; /* not too conservative */
+      }
+    } else{
+      if( i % 3 == 0 ) result = false; /* only failed due to weights */
+    }
+    zNURBSDestroy( &org );
+    zNURBSDestroy( &nurbs );
+    zNURBSDestroy( &nurbs2 );
+  }
+  zAssert( zNURBSDeleteKnot, result );
+  zAssert( zNURBSDeleteKnot (tolerance), result_tol );
+}
+
+void assert_nurbs_insert_delete_knot_invalid(void)
+{
+  zNURBS org, nurbs;
+  const int order = 3;
+  const int size = 8;
+  bool result = true;
+
+  nurbs_rand( &org, 2, size, order, 2, true );
+  zNURBSClone( &org, &nurbs );
+  zEchoOff();
+  if( zNURBSInsertKnot( &nurbs, zNURBSKnotS(&nurbs) - 0.1 ) != -1 ) result = false;
+  if( zNURBSInsertKnot( &nurbs, zNURBSKnotE(&nurbs) + 0.1 ) != -1 ) result = false;
+  if( zNURBSDeleteKnot( &nurbs, -1, HUGE_VAL ) ) result = false;
+  if( zNURBSDeleteKnot( &nurbs, order, HUGE_VAL ) ) result = false;
+  if( zNURBSDeleteKnot( &nurbs, size, HUGE_VAL ) ) result = false;
+  zEchoOn();
+  if( zNURBSDeleteKnot( &nurbs, order+1, -1 ) ) result = false;
+  if( !nurbs_is_equal( &org, &nurbs, 0 ) ) result = false;
+  zNURBSSetWeight( &nurbs, order+1, -1 );
+  if( zNURBSDeleteKnot( &nurbs, order+1, HUGE_VAL ) || zNURBSCPNum(&nurbs) != size ) result = false;
+  zNURBSDestroy( &org );
+  zNURBSDestroy( &nurbs );
+  zAssert( zNURBSInsertKnot + zNURBSDeleteKnot (invalid cases), result );
+}
+
+/* control points of a surface have to be updated in the same way with those of each curve. */
+void assert_bspline_insert_delete_knot_surface(void)
+{
+  zBSplineParam param, param_new, param_curve;
+  double *cp, *cp_new, *cp_curve, t;
+  int i, j, k, l, r, order, size;
+  const int num = 50;
+  const int cp_num = 4;
+  const int dim = 4;
+  const double tol = 1.0e-10;
+  bool ret, result = true;
+
+  for( i=0; i<num; i++ ){
+    order = i % 6;
+    size = order + zRandI(2,8);
+    bspline_param_rand( &param, order, size );
+    cp = zAlloc( double, (size+1)*cp_num*dim );
+    cp_curve = zAlloc( double, (size+1)*dim );
+    for( j=0; j<size*cp_num*dim; j++ )
+      cp[j] = j % dim == dim-1 ? zRandF(1,1.2) : zRandF(-1,1);
+    cp_new = zAlloc( double, (size+1)*cp_num*dim );
+    memcpy( cp_new, cp, sizeof(double)*size*cp_num*dim );
+    zBSplineParamClone( &param, &param_new );
+    t = zRandF( zBSplineParamKnotS(&param), zBSplineParamKnotE(&param) );
+    r = i % 2 == 0 ? -1 : zRandI( order+1, size-1 ); /* the knot to be deleted if not negative */
+    ret = r < 0 ? zBSplineParamInsertKnot( &param_new, t, cp_new, cp_num, dim ) >= 0 :
+                  zBSplineParamDeleteKnot( &param_new, r, cp_new, cp_num, dim, HUGE_VAL );
+    if( r < 0 && !ret ) result = false;
+    for( l=0; ret && l<cp_num; l++ ){
+      zBSplineParamClone( &param, &param_curve );
+      for( j=0; j<size; j++ ) memcpy( cp_curve + j*dim, cp + (j*cp_num+l)*dim, sizeof(double)*dim );
+      if( r < 0 )
+        zBSplineParamInsertKnot( &param_curve, t, cp_curve, 1, dim );
+      else
+        zBSplineParamDeleteKnot( &param_curve, r, cp_curve, 1, dim, HUGE_VAL );
+      if( zBSplineParamKnotNum(&param_curve) != zBSplineParamKnotNum(&param_new) ||
+          !zVecMatch( param_new.knot, param_curve.knot ) ) result = false;
+      for( j=0; result && j<zBSplineParamCPNum(&param_new); j++ )
+        for( k=0; k<dim; k++ )
+          if( fabs( cp_new[(j*cp_num+l)*dim+k] - cp_curve[j*dim+k] ) > tol ) result = false;
+      zBSplineParamFree( &param_curve );
+    }
+    zBSplineParamFree( &param_new );
+    free( cp_new );
+    zBSplineParamFree( &param );
+    free( cp );
+    free( cp_curve );
+  }
+  zAssert( zBSplineParamInsertKnot + zBSplineParamDeleteKnot (surface), result );
+}
+
 /* create a random NURBS curve, and points on it. */
 void nurbs_fit_rand(zNURBS *nurbs, int dim, int size, int order, double wmax, zVecArray *point, zVec t)
 {
@@ -1119,6 +1336,10 @@ int main(int argc, char *argv[])
   assert_nurbs_clone();
   assert_bspline_basis_all();
   assert_bspline_basis_knot_diff();
+  assert_nurbs_insert_knot();
+  assert_nurbs_delete_knot();
+  assert_nurbs_insert_delete_knot_invalid();
+  assert_bspline_insert_delete_knot_surface();
   assert_nurbs_fit_recover();
   assert_nurbs_fit_optimality();
   assert_nurbs_fit_helix();

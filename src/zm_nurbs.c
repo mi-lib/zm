@@ -212,6 +212,194 @@ int zBSplineParamBasisKnotDiff(const zBSplineParam *param, double t, double *dif
   return seg;
 }
 
+/* insertion and deletion of a knot
+ *
+ * Suppose that r is the index of a knot t, p is the order, P_i is the control points with t, and Q_i is
+ * those without it. Then,
+ *  P_i = Q_i for i<r-p,  P_i = Q_{i-1} for i>=r,  P_i = (1-a_i) Q_{i-1} + a_i Q_i for r-p<=i<r,
+ * where a_i is the ratio of t between the i-th and the (i+p+1)-th knots, including t itself.
+ * W. Boehm, Inserting new knots into B-spline curves, Computer-Aided Design, Vol. 12, No. 4, pp. 199-201,
+ * 1980.
+ */
+
+/* ratio to divide two adjacent control points internally with respect to the r-th knot. */
+static double _zBSplineParamKnotRatio(const zBSplineParam *param, int r, int i)
+{
+  double d;
+
+  d = zBSplineParamKnot(param,i+param->order+1) - zBSplineParamKnot(param,i);
+  return d > 0 ? ( zBSplineParamKnot(param,r) - zBSplineParamKnot(param,i) ) / d : 0;
+}
+
+/* the i-th component of the vector orthogonal to all the control points without the r-th knot, along which
+ * the residual of the least squares method to delete the knot lies. */
+static double _zBSplineParamKnotNull(const zBSplineParam *param, int r, int i)
+{
+  int j;
+  double v = 1;
+
+  for( j=r-param->order; j<i; j++ ) v *= -_zBSplineParamKnotRatio( param, r, j );
+  for( j=i+1; j<r; j++ ) v *= 1 - _zBSplineParamKnotRatio( param, r, j );
+  return v;
+}
+
+/* insert a knot to a B-spline parameter. */
+int zBSplineParamInsertKnot(zBSplineParam *param, double t, double *cp, int num, int dim)
+{
+  zVec knot;
+  int r, i, j, nc, size, count;
+  double a, *p;
+
+  if( !( t >= zBSplineParamKnotS(param) && t <= zBSplineParamKnotE(param) ) ){
+    ZRUNERROR( ZM_ERR_NURBS_INVALID_KNOT, t, zBSplineParamKnotS(param), zBSplineParamKnotE(param) );
+    return -1;
+  }
+  for( count=0, i=0; i<zBSplineParamKnotNum(param); i++ )
+    if( zBSplineParamKnot(param,i) == t ) count++;
+  if( count >= ( param->order > 0 ? param->order : 1 ) ){
+    ZRUNERROR( ZM_ERR_NURBS_KNOT_MULTIPLICITY, t, param->order );
+    return -1;
+  }
+  if( !( knot = zVecAlloc( zBSplineParamKnotNum(param) + 1 ) ) ) return -1;
+  nc = zBSplineParamCPNum( param );
+  size = num * dim;
+  r = zBSplineParamSeg( param, t ) + 1;
+  for( i=0; i<r; i++ ) zVecElemNC(knot,i) = zBSplineParamKnot(param,i);
+  zVecElemNC(knot,r) = t;
+  for( ; i<zBSplineParamKnotNum(param); i++ ) zVecElemNC(knot,i+1) = zBSplineParamKnot(param,i);
+  zVecFree( param->knot );
+  param->knot = knot;
+  memmove( cp + r*size, cp + (r-1)*size, sizeof(double)*(nc-r+1)*size );
+  for( i=r-1; i>=r-param->order; i-- ){
+    a = _zBSplineParamKnotRatio( param, r, i );
+    for( p=cp+i*size, j=0; j<size; j++, p++ )
+      *p = *(p-size) + a * ( *p - *(p-size) );
+  }
+  return r;
+}
+
+/* delete the r-th knot by the least squares method. The control points to be replaced are stored in q, and
+ * the largest residual in e. All the values are taken from those of a control point that does not change, so
+ * that common weights are exactly kept. */
+static void _zBSplineParamDeleteKnotLS(const zBSplineParam *param, int r, const double *cp, int size, double *q, double *e)
+{
+  int i, j, s, m;
+  double a, v, vmax = 0, norm = 0, res, prev;
+  const double *ref;
+
+  if( param->order == 0 ){
+    for( j=0; j<size; j++ ) e[j] = cp[(r-1)*size+j] - cp[r*size+j];
+    return;
+  }
+  s = r - param->order; /* the first of the control points to be replaced */
+  for( m=r-1, i=r-1; i>=s; i-- ){
+    v = _zBSplineParamKnotNull( param, r, i );
+    norm += v * v;
+    if( fabs(v) > vmax ) vmax = fabs(v);
+    if( _zBSplineParamKnotRatio( param, r, i ) < 0.5 ) m = i;
+  }
+  ref = cp + (s-1)*size;
+  for( j=0; j<size; j++ ){
+    for( res=0, i=s; i<r; i++ )
+      res += _zBSplineParamKnotNull( param, r, i ) * ( cp[i*size+j] - ref[j] );
+    res -= _zBSplineParamKnotNull( param, r, r-1 ) * _zBSplineParamKnotRatio( param, r, r-1 ) * ( cp[r*size+j] - ref[j] );
+    res /= norm;
+    e[j] = res * vmax;
+    /* The equations are solved from the both sides toward the m-th for numerical stability. */
+    for( prev=0, i=s; i<m; i++ ){
+      a = _zBSplineParamKnotRatio( param, r, i );
+      prev = ( cp[i*size+j] - ref[j] - res * _zBSplineParamKnotNull( param, r, i ) - ( 1 - a ) * prev ) / a;
+      q[(i-s)*size+j] = ref[j] + prev;
+    }
+    for( prev=cp[r*size+j]-ref[j], i=r-1; i>m; i-- ){
+      a = _zBSplineParamKnotRatio( param, r, i );
+      prev = ( cp[i*size+j] - ref[j] - res * _zBSplineParamKnotNull( param, r, i ) - a * prev ) / ( 1 - a );
+      q[(i-1-s)*size+j] = ref[j] + prev;
+    }
+  }
+}
+
+/* distance of the largest residual e from a control point cp. */
+static double _zBSplineParamDeleteKnotDist(const double *e, const double *cp, int dim)
+{
+  int i;
+  double d, dist = 0;
+
+  for( i=0; i<dim-1; i++ ){
+    d = e[i] - e[dim-1] * cp[i] / cp[dim-1];
+    dist += d * d;
+  }
+  return sqrt( dist );
+}
+
+/* upper bound of the deviation caused by deletion of the r-th knot. The difference of a point multiplied
+ * by the weight is a convex combination of the residuals, and the point after the deletion is that of the
+ * control points around it. It returns HUGE_VAL if a weight is not positive. */
+static double _zBSplineParamDeleteKnotError(const zBSplineParam *param, int r, const double *cp, int num, int dim, const double *q, const double *e)
+{
+  int i, j, k, i1, i2;
+  double d, w_min = HUGE_VAL, err = 0;
+  const double *p;
+  bool is_replaced;
+
+  if( ( i1 = r - 2*param->order - 1 ) < 0 ) i1 = 0;
+  if( ( i2 = r + param->order ) >= zBSplineParamCPNum(param) ) i2 = zBSplineParamCPNum(param) - 1;
+  for( i=i1; i<=i2; i++ ){
+    is_replaced = i >= r - param->order && i < r;
+    for( j=0; j<num; j++ ){
+      p = cp + ( i*num + j )*dim;
+      if( p[dim-1] <= 0 ) return HUGE_VAL;
+      if( p[dim-1] < w_min ) w_min = p[dim-1];
+      if( is_replaced ){
+        if( i == r-1 ) continue; /* to be deleted */
+        p = q + ( ( i - r + param->order )*num + j )*dim;
+        if( p[dim-1] <= 0 ) return HUGE_VAL;
+      }
+      for( k=0; k<num; k++ )
+        if( ( d = _zBSplineParamDeleteKnotDist( e + k*dim, p, dim ) ) > err ) err = d;
+    }
+  }
+  return err / w_min;
+}
+
+/* delete a knot from a B-spline parameter. */
+bool zBSplineParamDeleteKnot(zBSplineParam *param, int i, double *cp, int num, int dim, double tol)
+{
+  zVec knot;
+  double *q, *e, err;
+  int j, nc, size, num_q;
+  bool ret = false;
+
+  nc = zBSplineParamCPNum( param );
+  if( i <= param->order || i >= nc ){
+    ZRUNERROR( ZM_ERR_NURBS_INVALID_KNOT_ID, i, param->order+1, nc-1 );
+    return false;
+  }
+  size = num * dim;
+  knot = zVecAlloc( zBSplineParamKnotNum(param) - 1 );
+  num_q = param->order > 1 ? param->order - 1 : 0; /* number of control points to be replaced */
+  q = zAlloc( double, ( num_q + 1 ) * size );
+  if( !knot || !q ){
+    ZALLOCERROR();
+    goto TERMINATE;
+  }
+  e = q + num_q * size;
+  _zBSplineParamDeleteKnotLS( param, i, cp, size, q, e );
+  err = _zBSplineParamDeleteKnotError( param, i, cp, num, dim, q, e );
+  if( !( err <= tol ) || err == HUGE_VAL ) goto TERMINATE;
+  if( num_q > 0 ) memcpy( cp + (i-param->order)*size, q, sizeof(double)*num_q*size );
+  memmove( cp + (i-1)*size, cp + i*size, sizeof(double)*(nc-i)*size );
+  for( j=0; j<i; j++ ) zVecElemNC(knot,j) = zBSplineParamKnot(param,j);
+  for( ; j<zVecSizeNC(knot); j++ ) zVecElemNC(knot,j) = zBSplineParamKnot(param,j+1);
+  zSwap( zVec, param->knot, knot );
+  ret = true;
+
+ TERMINATE:
+  zVecFree( knot );
+  free( q );
+  return ret;
+}
+
 /* NURBS */
 
 /* initialize a NURBS curve. */
@@ -365,6 +553,83 @@ zVec zNURBSVecDiff(const zNURBS *nurbs, double t, int diff, zVec v)
   zVecFree( tmp );
   return zIsTiny(den) ?
     zVecCopy( zNURBSCP(nurbs,0), v ) : zVecDivDRC( v, den );
+}
+
+/* copy control points of a NURBS curve multiplied by the weights and the weights to an array, where a
+ * vacancy for a control point is put at the end. */
+static double *_zNURBSCPToArray(const zNURBS *nurbs, int dim)
+{
+  double *array, *p;
+  int i, j;
+
+  if( !( array = zAlloc( double, ( zNURBSCPNum(nurbs) + 1 )*( dim + 1 ) ) ) ){
+    ZALLOCERROR();
+    return NULL;
+  }
+  for( p=array, i=0; i<zNURBSCPNum(nurbs); i++ ){
+    for( j=0; j<dim; j++ )
+      *p++ = zNURBSWeight(nurbs,i) * zVecElemNC(zNURBSCP(nurbs,i),j);
+    *p++ = zNURBSWeight(nurbs,i);
+  }
+  return array;
+}
+
+/* copy control points from the i1-th to the i2-th in an array back to a NURBS curve. */
+static void _zNURBSCPFromArray(zNURBS *nurbs, const double *array, int dim, int i1, int i2)
+{
+  const double *p;
+  int i, j;
+
+  for( i=i1; i<=i2; i++ ){
+    p = array + i*( dim + 1 );
+    for( j=0; j<dim; j++ )
+      zVecSetElemNC( zNURBSCP(nurbs,i), j, p[j] / p[dim] );
+    zNURBSSetWeight( nurbs, i, p[dim] );
+  }
+}
+
+/* insert a knot to a NURBS curve. */
+int zNURBSInsertKnot(zNURBS *nurbs, double t)
+{
+  zNURBSCPCell cell;
+  double *array;
+  int dim, r = -1;
+
+  dim = zVecSizeNC( zNURBSCP(nurbs,0) );
+  if( zArraySize(&nurbs->cparray) == zArrayCapacity(&nurbs->cparray) ){
+    zArrayRealloc( &nurbs->cparray, zNURBSCPCell, zArrayCapacity(&nurbs->cparray) + 1 );
+    if( zArraySize(&nurbs->cparray) == zArrayCapacity(&nurbs->cparray) ) return -1;
+  }
+  cell.w = 0;
+  cell.cp = zVecAlloc( dim );
+  array = _zNURBSCPToArray( nurbs, dim );
+  if( !cell.cp || !array ||
+      ( r = zBSplineParamInsertKnot( &nurbs->param, t, array, 1, dim+1 ) ) < 0 ){
+    zVecFree( cell.cp );
+  } else{
+    zArrayInsert( &nurbs->cparray, zNURBSCPCell, r-1, &cell );
+    _zNURBSCPFromArray( nurbs, array, dim, nurbs->param.order > 0 ? r - nurbs->param.order : r-1, r-1 );
+  }
+  free( array );
+  return r;
+}
+
+/* delete a knot from a NURBS curve. */
+bool zNURBSDeleteKnot(zNURBS *nurbs, int i, double tol)
+{
+  double *array;
+  int dim;
+  bool ret;
+
+  dim = zVecSizeNC( zNURBSCP(nurbs,0) );
+  if( !( array = _zNURBSCPToArray( nurbs, dim ) ) ) return false;
+  if( ( ret = zBSplineParamDeleteKnot( &nurbs->param, i, array, 1, dim+1, tol ) ) ){
+    zVecFree( zNURBSCP(nurbs,i-1) );
+    zArrayDelete( &nurbs->cparray, zNURBSCPCell, i-1 );
+    _zNURBSCPFromArray( nurbs, array, dim, i - nurbs->param.order, i-2 );
+  }
+  free( array );
+  return ret;
 }
 
 /* nearest neighbor on a NURBS curve. */

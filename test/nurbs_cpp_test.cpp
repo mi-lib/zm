@@ -65,6 +65,9 @@ void assert_nurbs()
   n.setSlice( 10 );
   result = n.knotS() == 0 && n.knotE() == 2 && n.weight( 2 ) == 2.0 && n.slice() == 10 && n.knotSlice( 5 ) == 1;
   zAssert( C++::zNURBS (knot + weight + slice), result );
+  i = n.insertKnot( 0.5 );
+  result = i >= 0 && n.knot( i ) == 0.5 && n.cpNum() == 6 && n.deleteKnot( i, zTOL ) && n.cpNum() == 5;
+  zAssert( C++::zNURBS (insertKnot + deleteKnot), result );
   result = nurbs.create( &seq, 3 ) && nurbs.cpNum() == 5;
   nurbs.destroy();
   nurbs.destroy();
