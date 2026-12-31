@@ -1,7 +1,7 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_opt_direct - optimization tools: DIRECT method.
+ * zm_opt_gf_direct - optimization tools: DIRECT method.
  */
 #include <zm/zm_opt.h>
 

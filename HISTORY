@@ -1,3 +1,5 @@
+2026.12.31. Added zm_opt_gf.h to include the headers of gradient-free optimization methods. [zm_opt, zm_opt_gf]
+2026.12.31. Renamed zm_opt_direct, zm_opt_nm, zm_opt_ga, and zm_opt_pso to zm_opt_gf_direct, zm_opt_gf_nm, zm_opt_gf_ga, and zm_opt_gf_pso, respectively. [zm_opt_gf_direct, zm_opt_gf_nm, zm_opt_gf_ga, zm_opt_gf_pso]
 2026.12.30. Added tests of zNURBSInsertKnot, zNURBSDeleteKnot, zBSplineParamInsertKnot and zBSplineParamDeleteKnot. [test]
 2026.12.30. Added zNURBSInsertKnot and zNURBSDeleteKnot, and their aliases for zBSpline. [zm_nurbs]
 2026.12.30. Added zBSplineParamInsertKnot and zBSplineParamDeleteKnot. [zm_nurbs, zm_errmsg]

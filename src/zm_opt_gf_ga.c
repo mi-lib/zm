@@ -1,7 +1,7 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_opt_ga - optimization tools: genetic algorithm.
+ * zm_opt_gf_ga - optimization tools: genetic algorithm.
  */
 
 #include <zm/zm_opt.h>

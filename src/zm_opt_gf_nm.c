@@ -1,7 +1,7 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_opt_nm - optimization tools: Nelder-Mead's downhill simplex method.
+ * zm_opt_gf_nm - optimization tools: Nelder-Mead's downhill simplex method.
  */
 #include <zm/zm_opt.h>
 

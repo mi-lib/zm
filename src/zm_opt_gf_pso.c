@@ -1,7 +1,7 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_opt_pso - optimization tools: Particle Swarm Optimization method.
+ * zm_opt_gf_pso - optimization tools: Particle Swarm Optimization method.
  */
 #include <zm/zm_opt.h>
 

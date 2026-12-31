@@ -1,11 +1,11 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_opt_ga - optimization tools: genetic algorithm.
+ * zm_opt_gf_ga - optimization tools: genetic algorithm.
  */
 
-#ifndef __ZM_OPT_GA_H__
-#define __ZM_OPT_GA_H__
+#ifndef __ZM_OPT_GF_GA_H__
+#define __ZM_OPT_GF_GA_H__
 
 /* NOTE: never include this header file in user programs. */
 
@@ -207,4 +207,4 @@ inline double zOptGA::solve(zVec ans, void *util, int generation){ return zOptGA
 inline void zOptGA::fprint(FILE *fp) const { zOptGAFPrint( fp, this ); }
 #endif /* __cplusplus */
 
-#endif /* __ZM_OPT_GA_H__ */
+#endif /* __ZM_OPT_GF_GA_H__ */

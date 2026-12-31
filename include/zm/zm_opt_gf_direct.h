@@ -1,21 +1,22 @@
 /* ZM - Z's Mathematics Toolbox
  * Copyright (C) 1998 Tomomichi Sugihara (Zhidao)
  *
- * zm_opt_direct - optimization tools: DIRECT method.
+ * zm_opt_gf_direct - optimization tools: DIRECT method.
  */
 
-#ifndef __ZM_OPT_DIRECT_H__
-#define __ZM_OPT_DIRECT_H__
+#ifndef __ZM_OPT_GF_DIRECT_H__
+#define __ZM_OPT_GF_DIRECT_H__
 
 /* NOTE: never include this header file in user programs. */
 
 __BEGIN_DECLS
 
-/* DIviding RECTangle method by Jones, Perttunen and Stuckman (1993).
- * reference:
- * D. R. Jones, C. D. Perttunen and B. E. Stuckman, Lipschizian Optimization Without
- * the Lipschitz Constant, Journal of Optimization Theory and Application, Vol. 79,
- * No. 1, pp. 157--181, 1993.
+/*! \brief solve an optimization problem by DIRECT method.
+ *
+ * zOptSolveDIRECT() solves an optimization problem by DIviding RECTangle (DIRECT) method by Jones,
+ * Perttunen and Stuckman:
+ *  D. R. Jones, C. D. Perttunen and B. E. Stuckman, Lipschizian Optimization Without the Lipschitz
+ *  Constant, Journal of Optimization Theory and Application, 79(1):157-181, 1993.
  */
 __ZM_EXPORT int zOptSolveDIRECT(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, zVec ans, double *eval);
 
@@ -30,4 +31,4 @@ inline int solveDIRECT(double (* f)(const zVec,void*), void *util, const zVec mi
 } } /* namespace zm::opt */
 #endif /* __cplusplus */
 
-#endif /* __ZM_OPT_DIRECT_H__ */
+#endif /* __ZM_OPT_GF_DIRECT_H__ */
