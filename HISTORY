@@ -1,3 +1,6 @@
+2026.12.31. Added 5-dimensional and 10-dimensional Rosenbrock functions and 5-dimensional Rastrigin function to opt_benchmark_test. [example]
+2026.12.31. Modified opt_benchmark_test to apply each method to a number of randomly shifted ranges, and to show the rates of success and convergence, the number of evaluations, computation time, and the error. [example]
+2026.12.31. Debugged opt_benchmark_test to correct Ackley function and the minimum values of eggholder, McCormick, and Styblinski-Tang functions, and not to leak memory. [example]
 2026.12.31. Added a test of zOptSolveGA for solutions near the bounds of the range. [test]
 2026.12.31. Debugged zOptSolveGA and zOptGASolve not to misjudge convergence when the survivors coincide with each other on the bounds of the range. Added _zOptGAProbe. [zm_opt_gf_ga]
 2026.12.31. Added tests of zOptSolvePSO. [test]

@@ -22,7 +22,7 @@ double TESTFUNC( ackley )(zVec x, void *dummy)
 
   x1 = zVecElem(x,0);
   x2 = zVecElem(x,1);
-  return 20-20*exp(-2.0*sqrt((zSqr(x1)+zSqr(x2))/2))-exp((cos(zPIx2*x1)+cos(zPIx2*x2))/2);
+  return 20-20*exp(-0.2*sqrt((zSqr(x1)+zSqr(x2))/2))-exp((cos(zPIx2*x1)+cos(zPIx2*x2))/2);
 }
 void BOUNDARY_ANSWER( ackley )(zVec *min, zVec *max, zVec *ans, double *val_ans)
 {
@@ -210,7 +210,7 @@ void BOUNDARY_ANSWER( eggholder )(zVec *min, zVec *max, zVec *ans, double *val_a
   *min = zVecCreateList( 2,-512.0,-512.0 );
   *max = zVecCreateList( 2, 512.0, 512.0 );
   *ans = zVecCreateList( 2, 512.0, 404.2319 );
-  *val_ans = -959.6407;
+  *val_ans = -959.640662720851;
 }
 SAMPLE_DEF( eggholder );
 
@@ -227,8 +227,8 @@ void BOUNDARY_ANSWER( mccormick )(zVec *min, zVec *max, zVec *ans, double *val_a
 {
   *min = zVecCreateList( 2,-1.5,-3.0 );
   *max = zVecCreateList( 2, 4.0, 4.0 );
-  *ans = zVecCreateList( 2,-0.54719,-1.54719 );
-  *val_ans = -2.9133;
+  *ans = zVecCreateList( 2, 0.5-zPI/3,-0.5-zPI/3 );
+  *val_ans = -sqrt(3)/2 - zPI/3 - 1;
 }
 SAMPLE_DEF( mccormick );
 
@@ -246,7 +246,7 @@ void BOUNDARY_ANSWER( st )(zVec *min, zVec *max, zVec *ans, double *val_ans)
   *min = zVecCreateList( 2,-5.0,-3.0 );
   *max = zVecCreateList( 2, 4.0, 4.0 );
   *ans = zVecCreateList( 2,-2.903534,-2.903534 );
-  *val_ans = -39.166165 * 2;
+  *val_ans = -78.3323314075428;
 }
 SAMPLE_DEF( st );
 
@@ -271,6 +271,52 @@ void BOUNDARY_ANSWER( gmm )(zVec *min, zVec *max, zVec *ans, double *val_ans)
 }
 SAMPLE_DEF( gmm );
 
+/* n-dimensional Rosenbrock function */
+double TESTFUNC( rosenbrock_nd )(zVec x, void *dummy)
+{
+  int i;
+  double val = 0;
+
+  for( i=1; i<zVecSize(x); i++ )
+    val += 100 * zSqr( zVecElem(x,i) - zSqr(zVecElem(x,i-1)) ) + zSqr( zVecElem(x,i-1) - 1 );
+  return val;
+}
+void create_boundary_answer_nd(int dim, double min_val, double max_val, double ans_val, zVec *min, zVec *max, zVec *ans)
+{
+  zVecSetAll( ( *min = zVecAlloc( dim ) ), min_val );
+  zVecSetAll( ( *max = zVecAlloc( dim ) ), max_val );
+  zVecSetAll( ( *ans = zVecAlloc( dim ) ), ans_val );
+}
+void BOUNDARY_ANSWER( rosenbrock5 )(zVec *min, zVec *max, zVec *ans, double *val_ans)
+{
+  create_boundary_answer_nd( 5, -5.0, 5.0, 1.0, min, max, ans );
+  *val_ans = 0;
+}
+sample_t SAMPLE( rosenbrock5 ) = { "rosenbrock5", TESTFUNC( rosenbrock_nd ), BOUNDARY_ANSWER( rosenbrock5 ) };
+void BOUNDARY_ANSWER( rosenbrock10 )(zVec *min, zVec *max, zVec *ans, double *val_ans)
+{
+  create_boundary_answer_nd( 10, -5.0, 5.0, 1.0, min, max, ans );
+  *val_ans = 0;
+}
+sample_t SAMPLE( rosenbrock10 ) = { "rosenbrock10", TESTFUNC( rosenbrock_nd ), BOUNDARY_ANSWER( rosenbrock10 ) };
+
+/* 5-dimensional Rastrigin function */
+double TESTFUNC( rastrigin5 )(zVec x, void *dummy)
+{
+  int i;
+  double val = 0;
+
+  for( i=0; i<zVecSize(x); i++ )
+    val += zSqr(zVecElem(x,i)) + 10 * ( 1 - cos(zPIx2*zVecElem(x,i)) );
+  return val;
+}
+void BOUNDARY_ANSWER( rastrigin5 )(zVec *min, zVec *max, zVec *ans, double *val_ans)
+{
+  create_boundary_answer_nd( 5, -5.12, 5.12, 0, min, max, ans );
+  *val_ans = 0;
+}
+SAMPLE_DEF( rastrigin5 );
+
 sample_t *sample[] = {
   &SAMPLE( ackley ),     /* Ackley */
   &SAMPLE( rosenbrock ), /* Rosenbrock */
@@ -286,20 +332,59 @@ sample_t *sample[] = {
   &SAMPLE( mccormick ),  /* McCormick */
   &SAMPLE( st ),         /* Styblinski-Tang */
   &SAMPLE( gmm ),        /* mixed Gaussian */
+  &SAMPLE( rosenbrock5 ),  /* 5-dimensional Rosenbrock */
+  &SAMPLE( rosenbrock10 ), /* 10-dimensional Rosenbrock */
+  &SAMPLE( rastrigin5 ),   /* 5-dimensional Rastrigin */
   NULL,
 };
 
-ulong timespec2nanosec(struct timespec *tp1, struct timespec *tp2)
+typedef struct{
+  char *name;
+  int (* solve)(double (*)(const zVec,void*), void*, const zVec, const zVec, int, double, zVec, double*);
+} method_t;
+
+method_t method[] = {
+  { "DIRECT", zOptSolveDIRECT },
+  { "Nelder-Mead", zOptSolveNM },
+  { "GA", zOptSolveGADefault },
+  { "PSO", zOptSolvePSODefault },
+  { NULL, NULL },
+};
+
+#define TRIAL      20     /* default number of trials */
+#define TOL        1.0e-8 /* tolerance given to the solvers */
+#define TOL_VAL    1.0e-6 /* tolerance of the function value to judge success */
+#define RATE_SHIFT 0.3    /* maximum displacement of bounds */
+
+/* function to be tested with a counter of evaluations */
+typedef struct{
+  double (* testfunc)(zVec,void*);
+  long count;
+} counter_t;
+
+double count_eval(const zVec x, void *util)
 {
-  return ( tp2->tv_sec - tp1->tv_sec ) * 1000000000 + ( tp2->tv_nsec - tp1->tv_nsec );
+  counter_t *counter = (counter_t *)util;
+
+  counter->count++;
+  return counter->testfunc( x, NULL );
 }
 
-void output(char *method, struct timespec *tp1, struct timespec *tp2, zVec var, double val)
+/* randomly narrow the range, keeping the answer in it, so that the answer is not at a special position such as
+ * the center of the range. */
+void shift_range(const zVec min, const zVec max, const zVec ans, zVec min_shifted, zVec max_shifted)
 {
-  printf( " (%s)", method );
-  strlen( method ) > 5 ? printf( "\t" ) : printf( "\t\t" );
-  printf( "%lu %.10g\t", timespec2nanosec(tp1,tp2), val );
-  zVecPrint( var );
+  int i;
+
+  for( i=0; i<zVecSize(ans); i++ ){
+    zVecSetElem( min_shifted, i, zVecElem(min,i) + zRandF(0,RATE_SHIFT) * ( zVecElem(ans,i) - zVecElem(min,i) ) );
+    zVecSetElem( max_shifted, i, zVecElem(max,i) - zRandF(0,RATE_SHIFT) * ( zVecElem(max,i) - zVecElem(ans,i) ) );
+  }
+}
+
+double timespec2msec(struct timespec *tp1, struct timespec *tp2)
+{
+  return ( tp2->tv_sec - tp1->tv_sec ) * 1.0e3 + ( tp2->tv_nsec - tp1->tv_nsec ) * 1.0e-6;
 }
 
 #ifdef __WINDOWS__
@@ -318,43 +403,68 @@ int clock_gettime(int dummy, struct timespec* spec)
 };
 #endif
 
+/* apply a method to a problem with various ranges. */
+void benchmark(method_t *method, sample_t *sample, zVec min[], zVec max[], double val_ans, int trial)
+{
+  zVec var, err;
+  counter_t counter;
+  struct timespec tp1, tp2;
+  double val, msec = 0;
+  int i, count_success = 0, count_converge = 0;
+
+  var = zVecAlloc( zVecSize(min[0]) );
+  err = zVecAlloc( trial );
+  counter.testfunc = sample->testfunc;
+  counter.count = 0;
+  for( i=0; i<trial; i++ ){
+    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp1 );
+    if( method->solve( count_eval, &counter, min[i], max[i], 0, TOL, var, &val ) >= 0 ) count_converge++;
+    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp2 );
+    msec += timespec2msec( &tp1, &tp2 );
+    zVecSetElem( err, i, val - val_ans );
+    if( val - val_ans < TOL_VAL * zMax( 1, fabs(val_ans) ) ) count_success++;
+  }
+  printf( " %-12s %7.1f %8.1f %11.1f %10.3f %12.3e\n", method->name,
+    100.0*count_success/trial, 100.0*count_converge/trial, (double)counter.count/trial, msec/trial,
+    zDataMedian( zVecBuf(err), trial ) );
+  zVecFree( var );
+  zVecFree( err );
+}
+
+/* usage: opt_benchmark_test [number of trials] */
 int main(int argc, char *argv[])
 {
-  zVec min, max, var, ans;
-  double val, val_ans;
+  zVec min, max, ans, *min_shifted, *max_shifted;
+  double val_ans;
   sample_t **sp;
-  struct timespec tp1, tp2;
+  method_t *mp;
+  int i, trial;
 
+  if( argc < 2 || ( trial = atoi( argv[1] ) ) <= 0 ) trial = TRIAL;
+  min_shifted = zAlloc( zVec, trial );
+  max_shifted = zAlloc( zVec, trial );
+  if( !min_shifted || !max_shifted ) return EXIT_FAILURE;
+  zRandInit();
+  zEchoOff(); /* to suppress warnings in cases where the solvers do not converge */
+  printf( "%d trials for each problem\n", trial );
+  printf( " %-12s %7s %8s %11s %10s %12s\n", "method", "success", "converge", "evaluation", "time", "error" );
+  printf( " %-12s %7s %8s %11s %10s %12s\n", "", "[%]", "[%]", "(mean)", "(mean)[ms]", "(median)" );
   for( sp=sample; *sp; sp++ ){
-    printf( "[%s]\n", (*sp)->name );
-
     (*sp)->create_boundary_answer( &min, &max, &ans, &val_ans );
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp1 );
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp2 );
-    output( "*answer*", &tp1, &tp2, ans, val_ans );
-    var = zVecAlloc( zVecSizeNC(min) );
-
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp1 );
-    zOptSolveDIRECT( (*sp)->testfunc, NULL, min, max, 0, zTOL, var, &val );
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp2 );
-    output( "DIRECT", &tp1, &tp2, var, val );
-
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp1 );
-    zOptSolveNM( (*sp)->testfunc, NULL, min, max, 0, zTOL, var, &val );
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp2 );
-    output( "Nelder-Mead", &tp1, &tp2, var, val );
-
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp1 );
-    zOptSolveGADefault( (*sp)->testfunc, NULL, min, max, 0, zTOL, var, &val );
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp2 );
-    output( "GA", &tp1, &tp2, var, val );
-
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp1 );
-    zOptSolvePSODefault( (*sp)->testfunc, NULL, min, max, 0, zTOL, var, &val );
-    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &tp2 );
-    output( "PSO", &tp1, &tp2, var, val );
-
+    for( i=0; i<trial; i++ ){
+      min_shifted[i] = zVecAlloc( zVecSize(min) );
+      max_shifted[i] = zVecAlloc( zVecSize(max) );
+      shift_range( min, max, ans, min_shifted[i], max_shifted[i] );
+    }
+    printf( "[%s] minimum=%.10g at ", (*sp)->name, val_ans );
+    zVecPrint( ans );
+    for( mp=method; mp->name; mp++ )
+      benchmark( mp, *sp, min_shifted, max_shifted, val_ans, trial );
+    for( i=0; i<trial; i++ )
+      zVecFreeAtOnce( 2, min_shifted[i], max_shifted[i] );
     zVecFreeAtOnce( 3, min, max, ans );
   }
+  free( min_shifted );
+  free( max_shifted );
   return 0;
 }
