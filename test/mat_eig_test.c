@@ -1410,6 +1410,56 @@ void assert_mat_sym_eig_bisec_special(void)
   zAssert( zMatSymEigBisec (zero and identity matrices), result_special );
 }
 
+/* symmetric matrices for which Sturm's count meets zero pivots, or which have many multiple eigenvalues. */
+void assert_mat_sym_eig_bisec_degenerate(void)
+{
+  zMat m, eigbase;
+  zVec eigval;
+  int i, j, k, n;
+  const int num = 300;
+  bool result_pivot = true, result_ones = true, result_graph = true;
+
+  for( n=2; n<=40; n++ ){
+    m = zMatAllocSqr( n );
+    eigbase = zMatAllocSqr( n );
+    eigval = zVecAlloc( n );
+    /* tridiagonal matrix with zero diagonal components, the eigenvalues of which are 2 cos( k pi / (n+1) ) */
+    for( i=1; i<n; i++ ){
+      zMatSetElemNC( m, i, i-1, 1 );
+      zMatSetElemNC( m, i-1, i, 1 );
+    }
+    if( !zMatSymEigBisec( m, eigval, eigbase ) || !check_mat_sym_eig_rel( m, eigval, eigbase, TOL_EIG ) ) result_pivot = false;
+    for( i=0; i<n; i++ )
+      if( !( fabs( zVecElemNC(eigval,i) - 2 * cos( (i+1)*zPI/(n+1) ) ) <= TOL_EIG * n * DBL_EPSILON ) ) result_pivot = false;
+    /* matrix of ones, the eigenvalues of which are n and zeros */
+    zRawVecSetAll( zMatBuf(m), n*n, 1 );
+    if( !zMatSymEigBisec( m, eigval, eigbase ) || !check_mat_sym_eig_rel( m, eigval, eigbase, TOL_EIG ) ) result_ones = false;
+    zMatFreeAtOnce( 2, m, eigbase );
+    zVecFree( eigval );
+  }
+  /* Laplacian matrices of random graphs */
+  for( k=0; k<num; k++ ){
+    n = zRandI( 2, 15 );
+    m = zMatAllocSqr( n );
+    eigbase = zMatAllocSqr( n );
+    eigval = zVecAlloc( n );
+    for( i=1; i<n; i++ )
+      for( j=0; j<i; j++ ){
+        if( zRandI( 0, 2 ) > 0 ) continue;
+        zMatSetElemNC( m, i, j, -1 );
+        zMatSetElemNC( m, j, i, -1 );
+        zMatElemNC(m,i,i) += 1;
+        zMatElemNC(m,j,j) += 1;
+      }
+    if( !zMatSymEigBisec( m, eigval, eigbase ) || !check_mat_sym_eig_rel( m, eigval, eigbase, TOL_EIG ) ) result_graph = false;
+    zMatFreeAtOnce( 2, m, eigbase );
+    zVecFree( eigval );
+  }
+  zAssert( zMatSymEigBisec (zero pivots), result_pivot );
+  zAssert( zMatSymEigBisec (matrices of ones), result_ones );
+  zAssert( zMatSymEigBisec (Laplacian matrices of graphs), result_graph );
+}
+
 void assert_mat_svd_minmax(void)
 {
   zMat m, u, v;
@@ -1597,6 +1647,7 @@ int main(int argc, char *argv[])
   assert_mat_sym_eig();
   assert_mat_sym_eig_random();
   assert_mat_sym_eig_bisec_special();
+  assert_mat_sym_eig_bisec_degenerate();
   assert_mat_sym_eig_jacobi_scale();
   assert_mat_sym_eig_jacobi_special();
   assert_mat_svd();

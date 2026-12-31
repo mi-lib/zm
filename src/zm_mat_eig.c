@@ -197,14 +197,15 @@ bool zMatEigDQR(const zMat m, zCVec eigval, zCMat eigbase, int iter)
 
 /* power method: the dominant eigenvalue mu of a linear map v -> w and the corresponding unit eigenvector.
  * The initial vector is random to avoid being orthogonal to the dominant eigenvector, where a local random
- * number generator with a fixed seed is used, so that the result is reproducible and the random number
- * sequence of the caller is not disturbed.
+ * number generator mt initialized with a fixed seed is used, so that the result is reproducible and the
+ * random number sequence of the caller is not disturbed. mt has to be shared by computations of eigenvectors
+ * for multiple eigenvalues, since an initial vector orthogonalized against the eigenvector computed from
+ * the same initial vector might not contain any components of the other ones.
  * The iteration is regarded as converged if the residual |w - mu v| for a unit vector v is not greater
  * than zTOL times |mu|. It returns 1 if it converges, 0 if it does not converge within iter steps, or -1
  * if it fails to allocate working memory. In the latter two cases, the last estimates are stored. */
-static int _zMatEigPowerIter(void (* mul)(void*,const zVec,zVec), void (* orth)(void*,zVec), void *util, zVec v, int iter, double *mu)
+static int _zMatEigPowerIter(void (* mul)(void*,const zVec,zVec), void (* orth)(void*,zVec), void *util, zRandMT *mt, zVec v, int iter, double *mu)
 {
-  zRandMT mt; /* a local random number generator */
   zVec w, r;
   double norm, norm0;
   int i, k, ret = -1;
@@ -213,10 +214,9 @@ static int _zMatEigPowerIter(void (* mul)(void*,const zVec,zVec), void (* orth)(
   w = zVecAlloc( zVecSizeNC(v) );
   r = zVecAlloc( zVecSizeNC(v) );
   if( !w || !r ) goto TERMINATE;
-  zRandInitSeedMT( &mt, ZM_EIG_POWER_SEED );
   for( k=0; ; k++ ){ /* a random initial unit vector, which is orthogonalized by orth if given */
     for( i=0; i<zVecSizeNC(v); i++ )
-      zVecSetElemNC( v, i, zRandMTF( &mt, -1, 1 ) );
+      zVecSetElemNC( v, i, zRandMTF( mt, -1, 1 ) );
     norm0 = zVecNorm( v );
     if( orth ) orth( util, v );
     /* retry if the vector is almost in the subspace excluded by orth */
@@ -266,11 +266,13 @@ static void _zMatEigPowerMulMat(void *util, const zVec v, zVec w)
 /* calculate the dominant eigenvalue. */
 double zMatEigPower(const zMat m, zVec eigvec, int iter)
 {
+  zRandMT mt;
   double eigval;
 
   _zMatEigPowerCheckSize( m, eigvec );
   ZM_ITER_INIT( iter );
-  if( _zMatEigPowerIter( _zMatEigPowerMulMat, NULL, m, eigvec, iter, &eigval ) == 0 ) ZM_ITER_WARN( iter );
+  zRandInitSeedMT( &mt, ZM_EIG_POWER_SEED );
+  if( _zMatEigPowerIter( _zMatEigPowerMulMat, NULL, m, &mt, eigvec, iter, &eigval ) == 0 ) ZM_ITER_WARN( iter );
   return eigval;
 }
 
@@ -316,6 +318,7 @@ static void _zMatEigPowerMulInv(void *util, const zVec v, zVec w)
 double zMatEigPowerInv(const zMat m, zVec eigvec, int iter)
 {
   _zMatEigPowerInvLU lu;
+  zRandMT mt;
   double eigval = 0;
   int ret;
 
@@ -326,7 +329,8 @@ double zMatEigPowerInv(const zMat m, zVec eigvec, int iter)
     goto TERMINATE;
   }
   ZM_ITER_INIT( iter );
-  if( ( ret = _zMatEigPowerIter( _zMatEigPowerMulInv, NULL, &lu, eigvec, iter, &eigval ) ) == 0 )
+  zRandInitSeedMT( &mt, ZM_EIG_POWER_SEED );
+  if( ( ret = _zMatEigPowerIter( _zMatEigPowerMulInv, NULL, &lu, &mt, eigvec, iter, &eigval ) ) == 0 )
     ZM_ITER_WARN( iter );
   if( ret >= 0 )
     eigval = 1.0 / eigval; /* the dominant eigenvalue of the inverse is never zero. */
@@ -353,19 +357,68 @@ double zMatEigPowerInv(const zMat m, zVec eigvec, int iter)
   }\
 } while(0)
 
+/* diagonal and subdiagonal components of a symmetric tridiagonal matrix, where e[i] is the (i,i-1)
+ * component and e[0] is zero, and workspace for LU decomposition of the matrix shifted. */
+typedef struct{
+  int n;
+  double norm; /* Frobenius norm */
+  double pivmin; /* the minimum pivot, which is tiny relative to the norm */
+  double *d, *e;
+  double *l, *u0, *u1, *u2; /* multipliers, diagonal components and two superdiagonal ones of LU decomposition */
+  bool *is_swapped; /* rows exchanged in LU decomposition */
+  double *_buf;
+} _zMatSymTridiag;
+
+/* free a symmetric tridiagonal matrix. */
+static void _zMatSymTridiagFree(_zMatSymTridiag *t)
+{
+  free( t->_buf );
+  free( t->is_swapped );
+}
+
+/* allocate a symmetric tridiagonal matrix, and copy components from a Hessenberg matrix. */
+static bool _zMatSymTridiagCreate(_zMatSymTridiag *t, const zMat h)
+{
+  int i;
+
+  t->n = zMatRowSizeNC(h);
+  t->_buf = zAlloc( double, 6*t->n );
+  t->is_swapped = zAlloc( bool, t->n );
+  if( !t->_buf || !t->is_swapped ){
+    ZALLOCERROR();
+    _zMatSymTridiagFree( t );
+    return false;
+  }
+  t->d  = t->_buf;
+  t->e  = t->d  + t->n;
+  t->l  = t->e  + t->n;
+  t->u0 = t->l  + t->n;
+  t->u1 = t->u0 + t->n;
+  t->u2 = t->u1 + t->n;
+  t->e[0] = 0;
+  for( i=0; i<t->n; i++ ){
+    t->d[i] = zMatElemNC(h,i,i);
+    if( i > 0 ) t->e[i] = zMatElemNC(h,i,i-1);
+  }
+  t->norm = sqrt( zRawVecSqrNorm( t->d, t->n ) + 2 * zRawVecSqrNorm( t->e, t->n ) );
+  if( t->norm == 0 ) t->norm = 1; /* zero matrix */
+  t->pivmin = DBL_EPSILON * t->norm;
+  return true;
+}
+
 /* the range of eigenvalues of a symmetric tridiagonal matrix by Gerschgorin's theorem, which is slightly
  * widened so that the Sturm's counts at the ends include all the eigenvalues. It returns the true value
  * if the range is a point, namely, the matrix is a scalar matrix, the eigenvalues of which are emin. */
-static bool _zMatSymEigBisecRange(const zMat m, double *emin, double *emax)
+static bool _zMatSymEigBisecRange(const _zMatSymTridiag *t, double *emin, double *emax)
 {
   int i;
   double ml, mr, e;
 
-  *emin = *emax = zMatElemNC(m,0,0);
-  for( ml=0, i=0; i<zMatRowSizeNC(m); i++, ml=mr ){
-    mr = i < zMatRowSizeNC(m)-1 ? fabs( zMatElemNC(m,i,i+1) ) : 0;
-    if( ( e = zMatElemNC(m,i,i) + ( ml + mr ) ) > *emax ) *emax = e;
-    if( ( e = zMatElemNC(m,i,i) - ( ml + mr ) ) < *emin ) *emin = e;
+  *emin = *emax = t->d[0];
+  for( ml=0, i=0; i<t->n; i++, ml=mr ){
+    mr = i < t->n-1 ? fabs( t->e[i+1] ) : 0;
+    if( ( e = t->d[i] + ( ml + mr ) ) > *emax ) *emax = e;
+    if( ( e = t->d[i] - ( ml + mr ) ) < *emin ) *emin = e;
   }
   if( *emin == *emax ) return true;
   e = 2 * DBL_EPSILON * ( fabs( *emin ) + fabs( *emax ) ) + DBL_MIN;
@@ -375,32 +428,29 @@ static bool _zMatSymEigBisecRange(const zMat m, double *emin, double *emax)
 }
 
 /* Sturm's function series, which counts the eigenvalues not less than e. A zero pivot is replaced
- * by pivmin, which is tiny relative to the norm of the matrix. */
-static int _zMatSymEigBisecSturm(const zMat a, double e, double pivmin)
+ * by -pivmin, which is tiny relative to the norm of the matrix, and is counted as a negative one. */
+static int _zMatSymEigBisecSturm(const _zMatSymTridiag *t, double e)
 {
   int i, n = 0;
-  double r, p1, p2;
+  double p = 1;
 
-  p1 = e - zMatBuf(a)[0];
-  if( p1 <= 0 ) n++;
-  for( i=1; i<zMatRowSizeNC(a); i++ ){
-    r = zMatElemNC(a,i,i-1);
-    p2 = e - zMatElemNC(a,i,i) - r*r / ( p1 == 0 ? pivmin : p1 );
-    if( p2 < 0 ) n++;
-    p1 = p2;
+  for( i=0; i<t->n; i++ ){
+    /* t->e[0] is zero */
+    if( ( p = e - t->d[i] - t->e[i] * t->e[i] / p ) == 0 ) p = -t->pivmin;
+    if( p < 0 ) n++;
   }
   return n;
 }
 
 /* compute one eigenvalue by bisection shooting. */
-static void _zMatSymEigBisecOne(const zMat a, double emin, int nmin, double emax, double pivmin, double *eig)
+static void _zMatSymEigBisecOne(const _zMatSymTridiag *t, double emin, int nmin, double emax, double *eig)
 {
   double e, d, d_old;
 
   for( d_old=HUGE_VAL; ; d_old=d ){
     e = emin + 0.5 * ( d = emax - emin );
     if( d == d_old ) break;
-    if( _zMatSymEigBisecSturm( a, e, pivmin ) == nmin ) emin = e;
+    if( _zMatSymEigBisecSturm( t, e ) == nmin ) emin = e;
     else emax = e;
   }
   *eig = e;
@@ -408,13 +458,13 @@ static void _zMatSymEigBisecOne(const zMat a, double emin, int nmin, double emax
 
 /* compute all eigenvalues recursively by bisection method. The eigenvalues in [emin,emax) are stored
  * in eig in descending order. */
-static void _zMatSymEigBisecRec(const zMat a, double emin, int nmin, double emax, int nmax, double pivmin, double *eig)
+static void _zMatSymEigBisecRec(const _zMatSymTridiag *t, double emin, int nmin, double emax, int nmax, double *eig)
 {
   int n;
   double e;
 
   if( nmin - nmax == 1 ){
-    _zMatSymEigBisecOne( a, emin, nmin, emax, pivmin, eig );
+    _zMatSymEigBisecOne( t, emin, nmin, emax, eig );
     return;
   }
   if( !( ( e = 0.5 * ( emax + emin ) ) > emin && e < emax ) ){
@@ -422,20 +472,80 @@ static void _zMatSymEigBisecRec(const zMat a, double emin, int nmin, double emax
     for( n=0; n<nmin-nmax; n++ ) eig[n] = e;
     return;
   }
-  n = _zMatSymEigBisecSturm( a, e, pivmin );
+  n = _zMatSymEigBisecSturm( t, e );
   n = _zLimit( n, nmax, nmin ); /* to keep the consistency of the counts against rounding errors */
   if( n > nmax )
-    _zMatSymEigBisecRec( a, e, n, emax, nmax, pivmin, &eig[0] );
+    _zMatSymEigBisecRec( t, e, n, emax, nmax, &eig[0] );
   if( n < nmin )
-    _zMatSymEigBisecRec( a, emin, nmin, e, n, pivmin, &eig[n-nmax] );
+    _zMatSymEigBisecRec( t, emin, nmin, e, n, &eig[n-nmax] );
+}
+
+/* LU decomposition of a symmetric tridiagonal matrix shifted by -shift with partial pivoting. A pivot less
+ * than pivmin is replaced by it, so that the decomposition never fails even if shift is an eigenvalue. */
+static void _zMatSymTridiagLU(_zMatSymTridiag *t, double shift)
+{
+  int i;
+  double p0, p1, q0, q1, q2;
+
+  p0 = t->d[0] - shift;
+  p1 = t->n > 1 ? t->e[1] : 0;
+  for( i=0; i<t->n-1; i++ ){
+    q0 = t->e[i+1];
+    q1 = t->d[i+1] - shift;
+    q2 = i < t->n-2 ? t->e[i+2] : 0;
+    if( ( t->is_swapped[i] = fabs( q0 ) > zMax( fabs( p0 ), t->pivmin ) ) ){
+      t->u0[i] = q0;
+      t->u1[i] = q1;
+      t->u2[i] = q2;
+      t->l[i] = p0 / q0;
+      p0 = p1 - t->l[i] * q1;
+      p1 = -t->l[i] * q2;
+    } else{
+      if( fabs( p0 ) < t->pivmin ) p0 = t->pivmin;
+      t->u0[i] = p0;
+      t->u1[i] = p1;
+      t->u2[i] = 0;
+      t->l[i] = q0 / p0;
+      p0 = q1 - t->l[i] * p1;
+      p1 = q2;
+    }
+  }
+  t->u0[i] = fabs( p0 ) < t->pivmin ? t->pivmin : p0;
+}
+
+/* solve a linear equation with LU decomposition of a symmetric tridiagonal matrix. */
+static void _zMatSymTridiagSolve(const _zMatSymTridiag *t, const zVec v, zVec w)
+{
+  int i;
+  double x;
+
+  x = zVecElemNC(v,0);
+  for( i=0; i<t->n-1; i++ ){
+    if( t->is_swapped[i] ){
+      zVecElemNC(w,i) = zVecElemNC(v,i+1);
+      x -= t->l[i] * zVecElemNC(v,i+1);
+    } else{
+      zVecElemNC(w,i) = x;
+      x = zVecElemNC(v,i+1) - t->l[i] * x;
+    }
+  }
+  zVecElemNC(w,i) = x / t->u0[i];
+  if( --i >= 0 )
+    zVecElemNC(w,i) = ( zVecElemNC(w,i) - t->u1[i] * zVecElemNC(w,i+1) ) / t->u0[i];
+  for( i--; i>=0; i-- )
+    zVecElemNC(w,i) = ( zVecElemNC(w,i) - t->u1[i] * zVecElemNC(w,i+1) - t->u2[i] * zVecElemNC(w,i+2) ) / t->u0[i];
 }
 
 /* relative threshold to regard eigenvalues as a cluster, the eigenvectors of which are orthogonalized. */
 #define ZM_EIG_BISEC_CLUSTER_TOL ( 1.0e-3 )
+/* difference of the shift of the inverse iteration from an eigenvalue relative to the minimum pivot. If it is
+ * as small as rounding errors, solutions grow excessively for multiple eigenvalues. If it is too large, the
+ * eigenvectors for very close eigenvalues are not separated. */
+#define ZM_EIG_BISEC_SHIFT ( 1.0e2 )
 
 /* inverse iteration for the eigenvectors in a cluster of eigenvalues. */
 typedef struct{
-  _zMatEigPowerInvLU lu;
+  _zMatSymTridiag *t;
   zMat w; /* eigenvectors stored in rows */
   int c0, c1; /* the eigenvectors in the c0-th to (c1-1)-th rows are in the cluster */
 } _zMatSymEigBisecInvIter;
@@ -444,13 +554,14 @@ typedef struct{
 static void _zMatSymEigBisecOrth(void *util, zVec v)
 {
   _zMatSymEigBisecInvIter *ii;
-  zVecStruct u;
-  int j;
+  double *u;
+  int j, n;
 
   ii = (_zMatSymEigBisecInvIter *)util;
+  n = zVecSizeNC(v);
   for( j=ii->c0; j<ii->c1; j++ ){
-    zVecAssignArray( &u, zMatColSizeNC(ii->w), zMatRowBufNC(ii->w,j) );
-    zVecOrthogonalize( v, &u, v );
+    u = zMatRowBufNC(ii->w,j); /* unit vector */
+    zRawVecCatDRC( zVecBufNC(v), -zRawVecInnerProd( u, zVecBufNC(v), n ), u, n );
   }
 }
 
@@ -458,75 +569,70 @@ static void _zMatSymEigBisecOrth(void *util, zVec v)
  * the same cluster. */
 static void _zMatSymEigBisecMulInv(void *util, const zVec v, zVec w)
 {
-  _zMatEigPowerMulInv( &((_zMatSymEigBisecInvIter *)util)->lu, v, w );
+  _zMatSymTridiagSolve( ((_zMatSymEigBisecInvIter *)util)->t, v, w );
   _zMatSymEigBisecOrth( util, w );
 }
 
-/* compute a unitary matrix consisting of eigenvectors for real-number eigenvalues by the inverse
- * iteration with shifts slightly different from the eigenvalues, where the eigenvectors for a cluster
- * of eigenvalues are orthogonalized with each other (G. Peters and J. H. Wilkinson, 1971). */
-static bool _zMatSymEigBisecR(const zMat m, double scale, zVec eigval, zMat eigbase, int iter)
+/* compute eigenvectors of a symmetric tridiagonal matrix by the inverse iteration with shifts slightly
+ * different from the eigenvalues, and store them in the rows of w, where the eigenvectors for a cluster of eigenvalues are orthogonalized with
+ * each other (G. Peters and J. H. Wilkinson, 1971). */
+static bool _zMatSymEigBisecVec(_zMatSymTridiag *t, const zVec eigval, zMat w, int iter)
 {
   _zMatSymEigBisecInvIter ii;
-  zMat ms;
   zVecStruct eigvec;
-  double norm, shift, mu;
-  int i, ret;
-  bool result = false;
+  zRandMT mt;
+  double mu;
+  int i;
 
-  ms = zMatAllocSqr( zMatRowSizeNC(m) );
-  ii.w = zMatAllocSqr( zMatRowSizeNC(m) );
-  if( !ms || !ii.w ) goto TERMINATE;
-  zMatDiv( m, scale, ms ); /* the same scaling with the eigenvalues */
-  if( !( ( norm = zMatNorm( ms ) ) > 0 ) ) norm = 1; /* zero matrix */
-  for( ii.c0=0, i=0; i<zVecSizeNC(eigval); i++ ){
-    if( i > 0 && !( zVecElemNC(eigval,i-1) - zVecElemNC(eigval,i) <= ZM_EIG_BISEC_CLUSTER_TOL * norm ) )
+  zRandInitSeedMT( &mt, ZM_EIG_POWER_SEED );
+  ii.t = t;
+  ii.w = w;
+  for( ii.c0=0, i=0; i<t->n; i++ ){
+    if( i > 0 && !( zVecElemNC(eigval,i-1) - zVecElemNC(eigval,i) <= ZM_EIG_BISEC_CLUSTER_TOL * t->norm ) )
       ii.c0 = i; /* a new cluster */
     ii.c1 = i;
-    for( shift=1.0e1*zTOL*norm; ; shift*=10 ){ /* the shift relative to the norm of the matrix */
-      zMatDiv( m, scale, ms );
-      zMatShift( ms, -zVecElemNC(eigval,i)-shift );
-      if( ( ret = _zMatEigPowerInvLUAlloc( &ii.lu, ms ) ) > 0 ) break;
-      _zMatEigPowerInvLUFree( &ii.lu );
-      if( ret < 0 ) goto TERMINATE;
-    }
-    zVecAssignArray( &eigvec, zMatColSizeNC(ii.w), zMatRowBufNC(ii.w,i) );
-    ret = _zMatEigPowerIter( _zMatSymEigBisecMulInv, _zMatSymEigBisecOrth, &ii, &eigvec, iter, &mu );
-    _zMatEigPowerInvLUFree( &ii.lu );
-    if( ret < 0 ) goto TERMINATE;
+    _zMatSymTridiagLU( t, zVecElemNC(eigval,i) + ZM_EIG_BISEC_SHIFT * t->pivmin );
+    zVecAssignArray( &eigvec, t->n, zMatRowBufNC(w,i) );
+    if( _zMatEigPowerIter( _zMatSymEigBisecMulInv, _zMatSymEigBisecOrth, &ii, &mt, &eigvec, iter, &mu ) < 0 ) return false;
   }
-  zMatTNC( ii.w, eigbase );
-  result = true;
-
- TERMINATE:
-  zMatFree( ms );
-  zMatFree( ii.w );
-  return result;
+  return true;
 }
 
-/* diagonalize a symmetric matrix by bisection method (J. W. Givens, 1954). */
+/* diagonalize a symmetric matrix by bisection method (J. W. Givens, 1954). The matrix is transformed to a
+ * tridiagonal matrix in advance, and the eigenvectors of it are finally transformed to the original ones. */
 bool zMatSymEigBisec(const zMat m, zVec eigval, zMat eigbase)
 {
-  double emin, emax, scale, pivmin;
+  _zMatSymTridiag t;
+  zMat p, w;
+  double emin, emax, scale;
   int i, nmin, nmax;
+  bool ret = false;
 
   _zMatSymEigCheckSize( m, eigval, eigbase );
-  /* eigenvalues */
+  p = zMatAllocSqr( zMatRowSizeNC(m) ); /* transformation matrix to the tridiagonal matrix */
+  w = zMatAllocSqr( zMatRowSizeNC(m) ); /* eigenvectors of the tridiagonal matrix */
+  if( !p || !w ) goto TERMINATE;
   zMatCopyNC( m, eigbase ); /* temporary working space */
   scale = _zMatScalePow2( eigbase ); /* to avoid overflow and underflow */
-  zMatToHessenberg( eigbase, NULL, NULL );
-  pivmin = zMax( DBL_EPSILON * zMatNorm( eigbase ), DBL_MIN );
-  if( _zMatSymEigBisecRange( eigbase, &emin, &emax ) ){ /* a scalar matrix */
+  if( !zMatToHessenberg( eigbase, NULL, p ) || !_zMatSymTridiagCreate( &t, eigbase ) ) goto TERMINATE;
+  /* eigenvalues */
+  if( _zMatSymEigBisecRange( &t, &emin, &emax ) ){ /* a scalar matrix */
     zVecSetAll( eigval, emin );
   } else{
-    nmin = _zMatSymEigBisecSturm( eigbase, emin, pivmin );
-    nmax = _zMatSymEigBisecSturm( eigbase, emax, pivmin );
-    _zMatSymEigBisecRec( eigbase, emin, nmin, emax, nmax, pivmin, zVecBuf(eigval) );
+    nmin = _zMatSymEigBisecSturm( &t, emin );
+    nmax = _zMatSymEigBisecSturm( &t, emax );
+    _zMatSymEigBisecRec( &t, emin, nmin, emax, nmax, zVecBuf(eigval) );
   }
-  /* eigenvectors of the scaled matrix */
-  if( !_zMatSymEigBisecR( m, scale, eigval, eigbase, ZM_EIGSYS_ITER_NUM ) ) return false;
-  for( i=0; i<zVecSizeNC(eigval); i++ ) zVecElemNC(eigval,i) *= scale;
-  return true;
+  /* eigenvectors */
+  if( ( ret = _zMatSymEigBisecVec( &t, eigval, w, ZM_EIGSYS_ITER_NUM ) ) ){
+    zMulMatMatTNC( p, w, eigbase );
+    for( i=0; i<zVecSizeNC(eigval); i++ ) zVecElemNC(eigval,i) *= scale;
+  }
+  _zMatSymTridiagFree( &t );
+ TERMINATE:
+  zMatFree( p );
+  zMatFree( w );
+  return ret;
 }
 
 /* cosine c and sine s of the rotation angle phi of Jacobi's method, which is the smaller one

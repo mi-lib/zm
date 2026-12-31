@@ -1,3 +1,7 @@
+2026.12.31. Added tests of zMatSymEigBisec for matrices with zero pivots and many multiple eigenvalues. [test]
+2026.12.31. Improved computational efficiency of zMatSymEigBisec by computing eigenvectors from the tridiagonal matrix. [zm_mat_eig]
+2026.12.31. Debugged _zMatEigPowerIter not to use the same initial vector for all eigenvectors in zMatSymEigBisec. [zm_mat_eig]
+2026.12.31. Debugged _zMatSymEigBisecSturm not to miscount eigenvalues when the first pivot is zero. [zm_mat_eig]
 2026.12.31. Added tests of zLPFeasibleBase for contradictory constraints and zLPSolveSimplex for nearly parallel constraints with small pivots. [test]
 2026.12.31. Debugged _zLPTableauSimplex and _zLPTableauFindDualPivot not to succeed with negative variables that cannot be recovered in the rebuilt tableau. [zm_opt_lp_simplex]
 2026.12.31. Added CMA-ES to opt_benchmark_test. [example]
