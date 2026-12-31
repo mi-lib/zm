@@ -308,7 +308,8 @@ static double _zLPTableauSumArtVal(const zLPTableau *tab)
  * The accurate values of the basic variables might be negative, even if they looked non-negative in the
  * tableau before being rebuilt. The basic variable with the minimum value leaves the bases, and the
  * non-basic variable (except artificial variables) that keeps the reduced costs non-negative enters.
- * It returns false if the bases are feasible, or if no variable can enter. */
+ * It returns false if the bases are feasible, where np is -1, or if no variable can enter, where np is not
+ * negative. */
 static bool _zLPTableauFindDualPivot(const zLPTableau *tab, int *np, int *na)
 {
   int i, r;
@@ -322,7 +323,10 @@ static bool _zLPTableauFindDualPivot(const zLPTableau *tab, int *np, int *na)
     }
     if( fabs(p) > b_max ) b_max = fabs(p);
   }
-  if( b_min >= -ZM_LP_SIMPLEX_TOL * ( 1 + b_max ) ) return false;
+  if( b_min >= -ZM_LP_SIMPLEX_TOL * ( 1 + b_max ) ){
+    *np = -1;
+    return false;
+  }
   r = zIndexElemNC(tab->ir,*np);
   for( a_max=0, i=0; i<zIndexSizeNC(tab->in); i++ )
     if( ( a = fabs( zMatElemNC(tab->a,r,zIndexElemNC(tab->in,i)) ) ) > a_max ) a_max = a;
@@ -375,7 +379,17 @@ static bool _zLPTableauSimplex(zLPTableau *tab, double tol)
         is_rebuilt = true;
         continue;
       }
-      if( !_zLPTableauFindDualPivot( tab, &np, &na ) ) break;
+      if( !_zLPTableauFindDualPivot( tab, &np, &na ) ){
+        if( np < 0 ) break;
+        /* a negative basic variable cannot be recovered. In the first stage, it means that the constraints are
+         * contradictory. In the second stage, where they are known to be feasible, it is due to round-off
+         * errors. */
+        if( is_first )
+          ZRUNWARN( ZM_ERR_OPT_UNSOLVABLE );
+        else
+          ZRUNWARN( ZM_ERR_OPT_TRAPPED );
+        return false;
+      }
     } else
     if( ( np = _zLPTableauFindNP( tab, &na, ctol ) ) < 0 ){ /* unbounded case */
       if( is_rebuildable && !is_rebuilt && _zLPTableauRebuild( tab, is_first ) ){

@@ -201,14 +201,14 @@ void assert_lp_simplex_scaled(void)
 
 /* find a feasible base for inequality constraints on free variables, which include pairs of nearly
  * parallel constraints. If gap is positive, one of the pairs is contradictory. */
-bool check_lp_feasible_base_parallel(double diff, double gap)
+bool check_lp_feasible_base_parallel(double diff, double gap, int num_trial)
 {
   zMat a;
   zVec b, x, p;
   double v;
   const int n = 8, m = 20, np = 4;
   const double tol = 1.0e-8;
-  int i, j, num_trial = 500;
+  int i, j;
   bool ret, result = true;
 
   /* a (x+ - x-) - s = b, where x+, x- and s are non-negative */
@@ -252,9 +252,66 @@ bool check_lp_feasible_base_parallel(double diff, double gap)
 void assert_lp_feasible_base_parallel(void)
 {
   zAssert( zLPFeasibleBase (nearly parallel constraints),
-    check_lp_feasible_base_parallel( 1.0e-7, 0 ) && check_lp_feasible_base_parallel( 1.0e-9, 0 ) );
+    check_lp_feasible_base_parallel( 1.0e-7, 0, 500 ) && check_lp_feasible_base_parallel( 1.0e-9, 0, 500 ) );
   zAssert( zLPFeasibleBase (contradictory constraints),
-    check_lp_feasible_base_parallel( 1.0e-9, 1 ) && check_lp_feasible_base_parallel( 1.0e-9, 1.0e-6 ) );
+    check_lp_feasible_base_parallel( 1.0e-9, 1, 500 ) && check_lp_feasible_base_parallel( 1.0e-9, 1.0e-6, 500 ) );
+}
+
+/* contradictory problems that had been misjudged as feasible, which are reproduced from the seeds. */
+void assert_lp_feasible_base_contradictory(void)
+{
+  const uint32_t seed[] = { 13390, 16585, 16715, 18516, 31759, 32092, 36418, 38062, 43094, 43776 };
+  const int num = sizeof(seed) / sizeof(uint32_t);
+  int i;
+  bool result = true;
+
+  for( i=0; i<num; i++ ){
+    zRandInitSeed( seed[i] );
+    if( !check_lp_feasible_base_parallel( 1.0e-11, 1.0e-3, 1 ) ) result = false;
+  }
+  zRandInit();
+  zAssert( zLPFeasibleBase (contradictory constraints with small pivots), result );
+}
+
+/* solutions with largely negative variables must not be returned even if small pivots spoil the tableau. */
+void assert_lp_simplex_parallel(void)
+{
+  zMat a;
+  zVec b, c, x, p;
+  double v, x_max;
+  const int n = 8, m = 20, np = 4;
+  const double diff = 1.0e-11;
+  const double tol = 1.0e-2;
+  int i, j, k;
+  const int num = 500;
+  bool result = true;
+
+  a = zMatAlloc( m, 2*n+m );
+  b = zVecAlloc( m );
+  c = zVecAlloc( 2*n+m );
+  x = zVecAlloc( 2*n+m );
+  p = zVecAlloc( n ); /* a feasible point */
+  for( j=0; j<m; j++ ) zVecSetElemNC( c, 2*n+j, 1 );
+  zEchoOff();
+  for( k=0; k<num; k++ ){
+    zVecRandUniform( p, -10, 10 );
+    for( i=0; i<m; i++ ){
+      for( v=0, j=0; j<n; j++ ){
+        zMatSetElemNC( a, i, j, i >= np && i < 2*np ? -zMatElemNC(a,i-np,j) + zRandF(-diff,diff) : zRandF(-1,1) );
+        zMatSetElemNC( a, i, n+j, -zMatElemNC(a,i,j) );
+        v += zMatElemNC(a,i,j) * zVecElemNC(p,j);
+      }
+      zMatSetElemNC( a, i, 2*n+i, -1 );
+      zVecSetElemNC( b, i, i < 2*np ? v : v - zRandF(0.1,5) );
+    }
+    if( !zLPSolveSimplex( a, b, c, x, NULL ) ) continue; /* might be trapped */
+    x_max = zMax( 1, zVecElemAbsMax( x, NULL ) );
+    if( zVecElemMin( x, NULL ) < -tol * x_max ) result = false;
+  }
+  zEchoOn();
+  zMatFree( a );
+  zVecFreeAtOnce( 4, b, c, x, p );
+  zAssert( zLPSolveSimplex (nearly parallel constraints), result );
 }
 
 /* Beale's example, which cycles by Dantzig's rule with the first-found leaving variable. */
@@ -981,6 +1038,8 @@ int main(void)
   assert_lp_simplex_scaled();
   assert_lp_simplex_inscribed_sphere();
   assert_lp_feasible_base_parallel();
+  assert_lp_feasible_base_contradictory();
+  assert_lp_simplex_parallel();
   assert_lp_simplex_degenerate();
   assert_lp_simplex_phase1_degenerate();
   assert_lp_feasible_base_many_constraints();
