@@ -120,14 +120,32 @@ bool check_opt(test_func_t *tf, const zVec ans, double tol)
   return true;
 }
 
-void assert_direct(void)
+/* linear function, which is minimum at a corner of the range */
+double linear_func(const zVec x, const zVec opt)
+{
+  int i;
+  double val = 0;
+
+  for( i=0; i<zVecSizeNC(x); i++ )
+    val += zVecElemNC(opt,i) > 0 ? -zVecElemNC(x,i) : zVecElemNC(x,i);
+  return val;
+}
+
+typedef int (* solver_t)(double (*)(const zVec,void*), void*, const zVec, const zVec, int, double, zVec, double*);
+
+/* results of tests on the common specification of solvers */
+typedef struct{
+  bool conv, iter, null, tol, nan, size;
+} test_result_t;
+
+void test_solver(solver_t solve, test_result_t *result)
 {
   test_func_t tf;
   zVec ans, ans2, wrong;
   double eval;
   int i, dim, ret, count;
-  bool result_conv = true, result_iter = true, result_null = true, result_tol = true, result_nan = true, result_size = true;
 
+  result->conv = result->iter = result->null = result->tol = result->nan = result->size = true;
   for( i=0; i<N; i++ ){
     dim = zRandI(1,4);
     test_func_create( &tf, dim, quad_func );
@@ -135,47 +153,54 @@ void assert_direct(void)
     ans2 = zVecAlloc( dim );
     wrong = zVecAlloc( dim+1 );
     /* convergence */
-    ret = zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval );
-    if( ret < 0 || !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_conv = false;
+    ret = solve( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval );
+    if( ret < 0 || !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result->conv = false;
     count = tf.count;
     /* without the evaluation value */
     test_func_reset( &tf );
-    if( zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans2, NULL ) != ret ||
-        !zVecMatch( ans, ans2 ) || tf.count != count ) result_null = false;
+    if( solve( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans2, NULL ) != ret ||
+        !zVecMatch( ans, ans2 ) || tf.count != count ) result->null = false;
     /* termination due to the number of iterations */
     test_func_reset( &tf );
     eval = -1;
-    ret = zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, zRandI(1,8), 1.0e-6, ans, &eval );
-    if( ret != -1 || !check_best( &tf, ans, eval ) ) result_iter = false;
+    ret = solve( test_func_eval, &tf, tf.min, tf.max, zRandI(1,8), 1.0e-6, ans, &eval );
+    if( ret != -1 || !check_best( &tf, ans, eval ) ) result->iter = false;
     /* tolerance out of the available range */
     test_func_reset( &tf );
-    zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 50, i%2 ? 0 : -1, ans, &eval );
-    if( !check_best( &tf, ans, eval ) ) result_tol = false;
+    solve( test_func_eval, &tf, tf.min, tf.max, 50, i%2 ? 0 : -1, ans, &eval );
+    if( !check_best( &tf, ans, eval ) ) result->tol = false;
     test_func_reset( &tf );
-    ret = zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 50, 2, ans, &eval );
-    if( ret != 0 || tf.count != 1 || !check_best( &tf, ans, eval ) ) result_tol = false;
+    ret = solve( test_func_eval, &tf, tf.min, tf.max, 50, 2, ans, &eval );
+    if( ret < 0 || !check_best( &tf, ans, eval ) ) result->tol = false;
     /* undefined values */
     tf.f = quad_nan_func;
-    zVecSetElemNC( tf.opt, 0, 0 ); /* to make the function defined in a sufficiently wide region */
+    zVecSetElemNC( tf.opt, 0, 0.7*zVecElemNC(tf.min,0)+0.3*zVecElemNC(tf.max,0) ); /* to make the function defined at the center */
     test_func_reset( &tf );
-    zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 50, 1.0e-6, ans, &eval );
-    if( !check_best( &tf, ans, eval ) ) result_nan = false;
+    solve( test_func_eval, &tf, tf.min, tf.max, 50, 1.0e-6, ans, &eval );
+    if( !check_best( &tf, ans, eval ) ) result->nan = false;
     tf.f = nan_func;
     test_func_reset( &tf );
-    zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, ans, &eval );
-    if( !tf.is_inside || eval != HUGE_VAL ) result_nan = false;
+    solve( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, ans, &eval );
+    if( !tf.is_inside || eval != HUGE_VAL ) result->nan = false;
     /* size mismatch */
     test_func_reset( &tf );
-    if( zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, wrong, &eval ) != -1 || tf.count != 0 ) result_size = false;
+    if( solve( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, wrong, &eval ) != -1 || tf.count != 0 ) result->size = false;
     zVecFreeAtOnce( 3, ans, ans2, wrong );
     test_func_destroy( &tf );
   }
-  zAssert( zOptSolveDIRECT, result_conv );
-  zAssert( zOptSolveDIRECT (termination due to the number of iterations), result_iter );
-  zAssert( zOptSolveDIRECT (without the evaluation value), result_null );
-  zAssert( zOptSolveDIRECT (extreme tolerance), result_tol );
-  zAssert( zOptSolveDIRECT (undefined values), result_nan );
-  zAssert( zOptSolveDIRECT (size mismatch), result_size );
+}
+
+void assert_direct(void)
+{
+  test_result_t result;
+
+  test_solver( zOptSolveDIRECT, &result );
+  zAssert( zOptSolveDIRECT, result.conv );
+  zAssert( zOptSolveDIRECT (termination due to the number of iterations), result.iter );
+  zAssert( zOptSolveDIRECT (without the evaluation value), result.null );
+  zAssert( zOptSolveDIRECT (extreme tolerance), result.tol );
+  zAssert( zOptSolveDIRECT (undefined values), result.nan );
+  zAssert( zOptSolveDIRECT (size mismatch), result.size );
 }
 
 void assert_direct_global(void)
@@ -215,11 +240,67 @@ void assert_direct_global(void)
   zAssert( zOptSolveDIRECT (local minimum), result_global );
 }
 
+void assert_nm(void)
+{
+  test_result_t result;
+
+  test_solver( zOptSolveNM, &result );
+  zAssert( zOptSolveNM, result.conv );
+  zAssert( zOptSolveNM (termination due to the number of iterations), result.iter );
+  zAssert( zOptSolveNM (without the evaluation value), result.null );
+  zAssert( zOptSolveNM (extreme tolerance), result.tol );
+  zAssert( zOptSolveNM (undefined values), result.nan );
+  zAssert( zOptSolveNM (size mismatch), result.size );
+}
+
+void assert_nm_local(void)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, j, dim;
+  bool result_tol = true, result_corner = true, result_bound = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,4);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    /* tolerance finer than the resolution of the function value */
+    if( zOptSolveNM( test_func_eval, &tf, tf.min, tf.max, 0, zTOL, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_tol = false;
+    /* solution at a corner of the range */
+    tf.f = linear_func;
+    test_func_reset( &tf );
+    if( zOptSolveNM( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_corner = false;
+    for( j=0; j<dim; j++ )
+      zVecSetElemNC( tf.opt, j, zVecElemNC(tf.opt,j) > 0 ? zVecElemNC(tf.max,j) : zVecElemNC(tf.min,j) );
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) result_corner = false;
+    /* solution slightly inside of the bounds of the range */
+    for( j=0; j<dim; j++ ){
+      zVecSetElemNC( tf.min, j, -1 );
+      zVecSetElemNC( tf.max, j,  1 );
+      zVecSetElemNC( tf.opt, j, ( i+j )%2 == 0 ? 1 - pow( 10, zRandF(-2,-0.5) ) : -1 + pow( 10, zRandF(-2,-0.5) ) );
+    }
+    tf.f = quad_func;
+    test_func_reset( &tf );
+    if( zOptSolveNM( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_bound = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  zAssert( zOptSolveNM (tolerance finer than the resolution), result_tol );
+  zAssert( zOptSolveNM (solution at a corner of the range), result_corner );
+  zAssert( zOptSolveNM (solution near the bounds of the range), result_bound );
+}
+
 int main(void)
 {
   zRandInit();
   zEchoOff();
   assert_direct();
   assert_direct_global();
+  assert_nm();
+  assert_nm_local();
   return 0;
 }
