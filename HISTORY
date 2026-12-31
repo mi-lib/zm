@@ -1,3 +1,5 @@
+2026.12.31. Added a test of zOptSolveGA for solutions near the bounds of the range. [test]
+2026.12.31. Debugged zOptSolveGA and zOptGASolve not to misjudge convergence when the survivors coincide with each other on the bounds of the range. Added _zOptGAProbe. [zm_opt_gf_ga]
 2026.12.31. Added tests of zOptSolvePSO. [test]
 2026.12.31. Modified zOptSolvePSO to randomly regenerate the particles except the best one when they converge, and to terminate if the best one is not improved. [zm_opt_gf_pso]
 2026.12.31. Added _zOptPSOSwarmIsConverged, _zOptPSOSwarmTry, and _zOptPSODist. [zm_opt_gf_pso]

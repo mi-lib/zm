@@ -13,6 +13,8 @@
 #define ZOPT_GA_REX_SCALE 1.3
 /* width of distribution of individuals with an equal value to be regarded as converged */
 #define ZOPT_GA_TOL_EQUAL 1.0e-6
+/* maximum distance from the bounds to probe as a ratio to the width of the range */
+#define ZOPT_GA_PROBE_DIST 0.1
 
 /* initialize a chromosome. */
 zOptGAChromosome *zOptGAChromosomeInit(zOptGAChromosome *c)
@@ -287,6 +289,36 @@ static bool _zOptGAIsConverged(const zOptGA *ga, double tol)
   return true;
 }
 
+/* probe inward from the bounds that the best individual is on, since the survivors might coincide with each other
+ * on them even though the solution is inside of the range. The best individual is moved if a better point is found. */
+static bool _zOptGAProbe(zOptGA *ga, void *util, double tol)
+{
+  int i;
+  zVec gene;
+  double org, min, max, width, val, d;
+
+  if( tol < zTOL ) tol = zTOL;
+  gene = ga->individual[0].gene;
+  for( i=0; i<zVecSizeNC(gene); i++ ){
+    org = zVecElemNC(gene,i);
+    min = zVecElemNC(ga->min,i);
+    max = zVecElemNC(ga->max,i);
+    width = max - min;
+    if( org - min > tol * width && max - org > tol * width ) continue;
+    for( d=ZOPT_GA_PROBE_DIST; d>tol; d*=0.1 ){
+      zVecElemNC(gene,i) = org - min < max - org ? min + d * width : max - d * width;
+      val = ga->f( gene, util );
+      if( val < ga->eval - zTOL * fabs( ga->eval ) ){ /* false for NaN */
+        ga->individual[0].fitness = -val;
+        ga->eval = val;
+        return true;
+      }
+    }
+    zVecElemNC(gene,i) = org;
+  }
+  return false;
+}
+
 /* reproduce generations, where all individuals except the best one are randomly regenerated when they converge,
  * until the best one is not improved any more. */
 static int _zOptGATry(zOptGA *ga, void *util, int generation, double tol)
@@ -300,7 +332,8 @@ static int _zOptGATry(zOptGA *ga, void *util, int generation, double tol)
       zOptGAReproduce( ga, util );
       continue;
     }
-    if( !is_first && !( ga->eval < prev - zTOL * fabs( prev ) ) ) return i; /* succeed. */
+    if( !_zOptGAProbe( ga, util, tol ) &&
+        !is_first && !( ga->eval < prev - zTOL * fabs( prev ) ) ) return i; /* succeed. */
     is_first = false;
     prev = ga->eval;
     _zOptGARandFrom( ga, 1, util );

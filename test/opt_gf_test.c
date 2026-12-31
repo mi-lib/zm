@@ -194,6 +194,32 @@ void test_solver(solver_t solve, test_result_t *result)
   }
 }
 
+/* solutions near the bounds of the range */
+bool test_solver_bound(solver_t solve)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, j, dim;
+  bool result = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,3);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    for( j=0; j<dim; j++ ){
+      zVecSetElemNC( tf.min, j, 0 );
+      zVecSetElemNC( tf.max, j, 1 );
+      zVecSetElemNC( tf.opt, j, pow( 10, zRandF(-4,-2) ) );
+    }
+    if( solve( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-5 ) ) result = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  return result;
+}
+
 void assert_direct(void)
 {
   test_result_t result;
@@ -309,6 +335,7 @@ void assert_ga(void)
   zAssert( zOptSolveGA (extreme tolerance), result.tol );
   zAssert( zOptSolveGA (undefined values), result.nan );
   zAssert( zOptSolveGA (size mismatch), result.size );
+  zAssert( zOptSolveGA (solution near the bounds of the range), test_solver_bound( zOptSolveGADefault ) );
 }
 
 void assert_ga_global(void)
@@ -409,6 +436,7 @@ void assert_pso(void)
   zAssert( zOptSolvePSO (extreme tolerance), result.tol );
   zAssert( zOptSolvePSO (undefined values), result.nan );
   zAssert( zOptSolvePSO (size mismatch), result.size );
+  zAssert( zOptSolvePSO (solution near the bounds of the range), test_solver_bound( zOptSolvePSODefault ) );
 }
 
 void assert_pso_global(void)
@@ -458,31 +486,6 @@ void assert_pso_global(void)
   zAssert( zOptSolvePSO (local minimum), result_global );
 }
 
-void assert_pso_bound(void)
-{
-  test_func_t tf;
-  zVec ans;
-  double eval;
-  int i, j, dim;
-  bool result = true;
-
-  for( i=0; i<N; i++ ){
-    dim = zRandI(1,3);
-    test_func_create( &tf, dim, quad_func );
-    ans = zVecAlloc( dim );
-    for( j=0; j<dim; j++ ){
-      zVecSetElemNC( tf.min, j, 0 );
-      zVecSetElemNC( tf.max, j, 1 );
-      zVecSetElemNC( tf.opt, j, pow( 10, zRandF(-4,-2) ) );
-    }
-    if( zOptSolvePSODefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
-        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-5 ) ) result = false;
-    zVecFree( ans );
-    test_func_destroy( &tf );
-  }
-  zAssert( zOptSolvePSO (solution near the bounds of the range), result );
-}
-
 void assert_pso_param(void)
 {
   const double coeff[] = { 0.5, 1.0, 1.5, 2.0, 2.05 };
@@ -524,7 +527,6 @@ int main(void)
   assert_ga_population();
   assert_pso();
   assert_pso_global();
-  assert_pso_bound();
   assert_pso_param();
   return 0;
 }
