@@ -1,3 +1,5 @@
+2026.12.31. Added tests of zLPSolveSimplex for free variables under nearly parallel constraints. [test]
+2026.12.31. Debugged _zLPTableauFindNA and _zLPTableauFindNA_deg not to choose a variable whose coefficients are opposite to those of a basic variable due to round-off errors. [zm_opt_lp_simplex]
 2026.12.31. Added tests of zMatSymEigBisec for matrices with zero pivots and many multiple eigenvalues. [test]
 2026.12.31. Improved computational efficiency of zMatSymEigBisec by computing eigenvectors from the tridiagonal matrix. [zm_mat_eig]
 2026.12.31. Debugged _zMatEigPowerIter not to use the same initial vector for all eigenvectors in zMatSymEigBisec. [zm_mat_eig]

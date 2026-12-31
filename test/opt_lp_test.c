@@ -315,6 +315,79 @@ void assert_lp_simplex_parallel(void)
 }
 
 /* Beale's example, which cycles by Dantzig's rule with the first-found leaving variable. */
+/* free variables represented as x+ - x- under nearly parallel constraints, where the reduced cost of x+ or
+ * x- is theoretically zero if the other is in the bases. */
+bool check_lp_simplex_free(double diff, double c_free, int num_trial)
+{
+  zMat a;
+  zVec b, c, x, r, p;
+  double v, cost, cost_ref;
+  const int n = 8, m = 20, np = 4;
+  const double tol = 1.0e-8;
+  const double tol_cost = 1.0e-2; /* round-off errors of b are magnified by nearly parallel constraints */
+  int i, j, k;
+  bool result = true;
+
+  a = zMatAlloc( m, 2*n+m );
+  b = zVecAlloc( m );
+  c = zVecAlloc( 2*n+m );
+  x = zVecAlloc( 2*n+m );
+  r = zVecAlloc( m );
+  p = zVecAlloc( n ); /* a feasible point */
+  zVecSetAll( c, 1 );
+  zRawVecSetAll( zVecBuf(c), 2*n, c_free ); /* costs of x+ and x- */
+  for( k=0; k<num_trial; k++ ){
+    zVecRandUniform( p, -10, 10 );
+    for( cost_ref=0, j=0; j<n; j++ ) cost_ref += c_free * fabs( zVecElemNC(p,j) );
+    for( i=0; i<m; i++ ){
+      for( v=0, j=0; j<n; j++ ){ /* x+ and x- are put alternately */
+        zMatSetElemNC( a, i, 2*j, i >= np && i < 2*np ? -zMatElemNC(a,i-np,2*j) + zRandF(-diff,diff) : zRandF(-1,1) );
+        zMatSetElemNC( a, i, 2*j+1, -zMatElemNC(a,i,2*j) );
+        v += zMatElemNC(a,i,2*j) * zVecElemNC(p,j);
+      }
+      zMatSetElemNC( a, i, 2*n+i, -1 );
+      zVecSetElemNC( b, i, i < 2*np ? v : v - zRandF(0.1,5) );
+      cost_ref += v - zVecElemNC(b,i);
+    }
+    if( !zLPSolveSimplex( a, b, c, x, &cost ) ){
+      result = false;
+      continue;
+    }
+    zMulMatVec( a, x, r );
+    zVecSubDRC( r, b );
+    if( !zVecIsTol( r, tol ) || zVecElemMin( x, NULL ) < -tol || cost > cost_ref + tol_cost ) result = false;
+  }
+  zMatFree( a );
+  zVecFreeAtOnce( 5, b, c, x, r, p );
+  return result;
+}
+
+void assert_lp_simplex_free(void)
+{
+  const int num = 500;
+  bool result, result_cost, result_unbounded;
+  double a_array[] = { 1, -1, 1 };
+  zMat a;
+  zVec b, c, x;
+
+  result = check_lp_simplex_free( 1.0e-6, 0, num ) && check_lp_simplex_free( 1.0e-7, 0, num ) &&
+           check_lp_simplex_free( 1.0e-8, 0, num );
+  result_cost = check_lp_simplex_free( 1.0e-6, 0.01, num ) && check_lp_simplex_free( 1.0e-7, 0.01, num );
+  /* unbounded if the sum of costs of x+ and x- is negative */
+  a = zMatCloneArray( a_array, 1, 3 );
+  b = zVecCreateList( 1, 1.0 );
+  c = zVecCreateList( 3, 1.0, -2.0, 1.0 );
+  x = zVecAlloc( 3 );
+  zEchoOff();
+  result_unbounded = !zLPSolveSimplex( a, b, c, x, NULL );
+  zEchoOn();
+  zMatFree( a );
+  zVecFreeAtOnce( 3, b, c, x );
+  zAssert( zLPSolveSimplex (free variables under nearly parallel constraints), result );
+  zAssert( zLPSolveSimplex (free variables with costs under nearly parallel constraints), result_cost );
+  zAssert( zLPSolveSimplex (unbounded free variable), result_unbounded );
+}
+
 void assert_lp_simplex_degenerate(void)
 {
   double a_array[] = {
@@ -1040,6 +1113,7 @@ int main(void)
   assert_lp_feasible_base_parallel();
   assert_lp_feasible_base_contradictory();
   assert_lp_simplex_parallel();
+  assert_lp_simplex_free();
   assert_lp_simplex_degenerate();
   assert_lp_simplex_phase1_degenerate();
   assert_lp_feasible_base_many_constraints();

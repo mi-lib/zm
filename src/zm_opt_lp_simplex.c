@@ -121,17 +121,54 @@ static void _zLPTableauSweepC(zLPTableau *tab)
     _zLPTableauSweepC1( tab, i );
 }
 
+/* check if the original coefficients of two variables have the opposite signs in all constraints. */
+static bool _zLPTableauColIsOpposite(const zLPTableau *tab, int j1, int j2)
+{
+  int i;
+
+  for( i=0; i<zMatRowSizeNC(tab->_a_org); i++ )
+    if( zMatElemNC(tab->_a_org,i,j1) != -zMatElemNC(tab->_a_org,i,j2) ) return false;
+  return true;
+}
+
+/* correct the reduced cost of a non-basic variable, if its original coefficients are opposite to those of
+ * a basic variable. A typical case is that a free variable x is represented as x+ - x-.
+ * The reduced cost is exactly the sum of the original costs of the two variables. If it is computed as a
+ * negative value due to round-off errors, the variable enters the bases, though no valid pivots exist in
+ * the column, and the bases become singular. Only the case where a small pivot has been chosen is checked,
+ * since the round-off errors are magnified by it.
+ * It returns true if the variable is not worth entering the bases. */
+static bool _zLPTableauCorrectCost(zLPTableau *tab, int na, double ctol)
+{
+  int i, j, k;
+
+  if( !tab->_is_small_pivot || !tab->_a_org ) return false;
+  if( ( j = zIndexElemNC(tab->in,na) ) >= zMatColSizeNC(tab->_a_org) ) return false; /* artificial variable */
+  for( i=0; i<zIndexSizeNC(tab->ib); i++ ){
+    if( ( k = zIndexElemNC(tab->ib,i) ) >= zMatColSizeNC(tab->_a_org) ) continue;
+    if( zMatElemNC(tab->a,zIndexElemNC(tab->ir,i),j) > -0.5 ) continue; /* -1 in theory if opposite */
+    if( !_zLPTableauColIsOpposite( tab, j, k ) ) continue;
+    /* the original costs are zeros in the first stage. */
+    zVecSetElemNC( tab->c, j, tab->_c_org ? zVecElemNC(tab->_c_org,j) + zVecElemNC(tab->_c_org,k) : 0 );
+    return zVecElemNC(tab->c,j) >= -ctol;
+  }
+  return false;
+}
+
 /* find next axis column of tableau to be sweeped-out. */
 static int _zLPTableauFindNA(zLPTableau *tab, double ctol)
 { /* next axis for normal case */
   int i, na;
   double c_min;
 
-  c_min = zVecElemNC( tab->c, zIndexElemNC(tab->in,(na=0)) );
-  for( i=1; i<zIndexSizeNC(tab->in); i++ )
-    if( zVecElemNC(tab->c,zIndexElemNC(tab->in,i)) < c_min )
-      c_min = zVecElemNC( tab->c, zIndexElemNC(tab->in,(na=i)) );
-  return c_min < -ctol ? na : -1;
+  do{
+    c_min = zVecElemNC( tab->c, zIndexElemNC(tab->in,(na=0)) );
+    for( i=1; i<zIndexSizeNC(tab->in); i++ )
+      if( zVecElemNC(tab->c,zIndexElemNC(tab->in,i)) < c_min )
+        c_min = zVecElemNC( tab->c, zIndexElemNC(tab->in,(na=i)) );
+    if( c_min >= -ctol ) return -1;
+  } while( _zLPTableauCorrectCost( tab, na, ctol ) );
+  return na;
 }
 
 /* find next axis column of tableau in degenerate case. */
@@ -141,7 +178,7 @@ static int _zLPTableauFindNA_deg(zLPTableau *tab, double ctol)
 
   for( i=0; i<zIndexSizeNC(tab->in); i++ )
     if( zVecElemNC(tab->c,zIndexElemNC(tab->in,i)) < -ctol ){
-      if( zIndexElemNC(tab->in,i) < idx_min ){
+      if( zIndexElemNC(tab->in,i) < idx_min && !_zLPTableauCorrectCost( tab, i, ctol ) ){
         idx_min = zIndexElemNC(tab->in,i);
         na = i;
       }
