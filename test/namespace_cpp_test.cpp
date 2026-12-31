@@ -346,6 +346,8 @@ void assert_nle_opt()
   /* overload resolution of the default and the full versions (not evaluated) */
   (void)sizeof( zm::opt::solvePSO( f_opt, NULL, min, max, 0, zTOL, ans, &eval ) );
   (void)sizeof( zm::opt::solvePSO( f_opt, NULL, min, max, 0, zTOL, 10, 0.5, 0.5, 0.5, ans, &eval ) );
+  (void)sizeof( zm::opt::solveCMAES( f_opt, NULL, min, max, 0, zTOL, ans, &eval ) );
+  (void)sizeof( zm::opt::solveCMAES( f_opt, NULL, min, max, 0, zTOL, 10, 0.5, ans, &eval ) );
   (void)sizeof( zm::opt::solveGA( f_opt, NULL, min, max, 0, zTOL, ans, &eval ) );
   (void)sizeof( zm::opt::solveGA( f_opt, NULL, min, max, 0, zTOL, 10, 0.5, 0.1, ans, &eval ) );
   /* min. 0.5|x|^2 subject to x1 + x2 >= 2 */

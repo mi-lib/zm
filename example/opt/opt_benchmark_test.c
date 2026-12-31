@@ -348,6 +348,7 @@ method_t method[] = {
   { "Nelder-Mead", zOptSolveNM },
   { "GA", zOptSolveGADefault },
   { "PSO", zOptSolvePSODefault },
+  { "CMA-ES", zOptSolveCMAESDefault },
   { NULL, NULL },
 };
 

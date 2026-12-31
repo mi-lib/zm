@@ -514,6 +514,114 @@ void assert_pso_param(void)
   zAssert( zOptSolvePSO (small number of particles), result_num );
 }
 
+void assert_cmaes(void)
+{
+  test_result_t result;
+
+  test_solver( zOptSolveCMAESDefault, &result );
+  zAssert( zOptSolveCMAES, result.conv );
+  zAssert( zOptSolveCMAES (termination due to the number of iterations), result.iter );
+  zAssert( zOptSolveCMAES (without the evaluation value), result.null );
+  zAssert( zOptSolveCMAES (extreme tolerance), result.tol );
+  zAssert( zOptSolveCMAES (undefined values), result.nan );
+  zAssert( zOptSolveCMAES (size mismatch), result.size );
+  zAssert( zOptSolveCMAES (solution near the bounds of the range), test_solver_bound( zOptSolveCMAESDefault ) );
+}
+
+void assert_cmaes_global(void)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, j, dim, count_miss = 0;
+  bool result_tol = true, result_corner = true, result_global = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,4);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    /* tolerance finer than the resolution of the function value */
+    if( zOptSolveCMAESDefault( test_func_eval, &tf, tf.min, tf.max, 0, zTOL, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_tol = false;
+    /* solution at a corner of the range */
+    tf.f = linear_func;
+    test_func_reset( &tf );
+    if( zOptSolveCMAESDefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_corner = false;
+    for( j=0; j<dim; j++ )
+      zVecSetElemNC( tf.opt, j, zVecElemNC(tf.opt,j) > 0 ? zVecElemNC(tf.max,j) : zVecElemNC(tf.min,j) );
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) result_corner = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  /* local minimum */
+  tf.f = two_well_func;
+  tf.min = zVecCreateList( 2, 0.0, 0.0 );
+  tf.max = zVecCreateList( 2, 1.0, 1.0 );
+  tf.opt = zVecAlloc( 2 );
+  ans = zVecAlloc( 2 );
+  for( i=0; i<N; i++ ){
+    zVecSetElemList( tf.opt, zRandF(0.1,0.3), zRandF(0.1,0.3) );
+    test_func_reset( &tf );
+    if( zOptSolveCMAESDefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_global = false;
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) count_miss++;
+  }
+  if( count_miss > N/20 ) result_global = false; /* the global minimum is found not always but in most cases */
+  zVecFree( ans );
+  test_func_destroy( &tf );
+  zAssert( zOptSolveCMAES (tolerance finer than the resolution), result_tol );
+  zAssert( zOptSolveCMAES (solution at a corner of the range), result_corner );
+  zAssert( zOptSolveCMAES (local minimum), result_global );
+}
+
+/* ill-conditioned quadratic function with correlations between variables, the minimum of which is 1 */
+double quad_ill_func(const zVec x, const zVec opt)
+{
+  int i;
+  double d, sum = 0, val = 1;
+
+  for( i=0; i<zVecSizeNC(x); i++ ){
+    d = zVecElemNC(x,i) - zVecElemNC(opt,i);
+    sum += d;
+    val += zSqr( d );
+  }
+  return val + 1.0e4 * zSqr( sum );
+}
+
+void assert_cmaes_param(void)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval, sigma;
+  int i, j, dim, num, ret;
+  bool result_ill = true, result_num = true;
+
+  for( i=0; i<N; i++ ){
+    /* ill-conditioned function */
+    dim = zRandI(2,8);
+    test_func_create( &tf, dim, quad_ill_func );
+    ans = zVecAlloc( dim );
+    for( j=0; j<dim; j++ ){
+      zVecSetElemNC( tf.min, j, -1 );
+      zVecSetElemNC( tf.max, j,  1 );
+      zVecSetElemNC( tf.opt, j, zRandF(-0.5,0.5) );
+    }
+    if( zOptSolveCMAESDefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_ill = false;
+    /* small number of sample points and extreme standard deviations */
+    num = zRandI(0,5);
+    sigma = pow( 10, zRandF(-3,3) ) * zRandI(0,3);
+    test_func_reset( &tf );
+    ret = zOptSolveCMAES( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, num, sigma, ans, &eval );
+    if( num < 2 || sigma == 0 ? ( ret != -1 || tf.count != 0 ) : !check_best( &tf, ans, eval ) ) result_num = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  zAssert( zOptSolveCMAES (ill-conditioned function), result_ill );
+  zAssert( zOptSolveCMAES (small number of sample points), result_num );
+}
+
 int main(void)
 {
   zRandInit();
@@ -528,5 +636,8 @@ int main(void)
   assert_pso();
   assert_pso_global();
   assert_pso_param();
+  assert_cmaes();
+  assert_cmaes_global();
+  assert_cmaes_param();
   return 0;
 }

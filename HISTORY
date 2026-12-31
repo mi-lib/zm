@@ -1,3 +1,6 @@
+2026.12.31. Added CMA-ES to opt_benchmark_test. [example]
+2026.12.31. Added tests of zOptSolveCMAES. [test]
+2026.12.31. Added zOptSolveCMAES and zOptSolveCMAESDefault to solve optimization problems by CMA-ES. Added ZM_ERR_OPT_CMAES_INVALID_NUM and ZM_ERR_OPT_CMAES_INVALID_SIGMA. [zm_errmsg, zm_opt_gf, zm_opt_gf_cmaes]
 2026.12.31. Added 5-dimensional and 10-dimensional Rosenbrock functions and 5-dimensional Rastrigin function to opt_benchmark_test. [example]
 2026.12.31. Modified opt_benchmark_test to apply each method to a number of randomly shifted ranges, and to show the rates of success and convergence, the number of evaluations, computation time, and the error. [example]
 2026.12.31. Debugged opt_benchmark_test to correct Ackley function and the minimum values of eggholder, McCormick, and Styblinski-Tang functions, and not to leak memory. [example]

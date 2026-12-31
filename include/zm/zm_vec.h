@@ -307,14 +307,14 @@ __ZM_EXPORT zVec zVecSwap(zVec v, int i1, int i2);
 /*! \brief rearrange index so as to sort vector.
  *
  * zVecSort() rearranges the index vector \a idx so as to sort
- * the given vector \a v in descending order. Namely:
- *   v[idx[0]] <= v[idx[1]] <= ... <= v[idx[N]]
+ * the given vector \a v in ascending order. Namely:
+ *   v[idx[0]] <= v[idx[1]] <= ... <= v[idx[N-1]]
  * where N is the size of \a v.
  * \return
  * zVecSort() returns no value.
  * \notes
- * If zVecSort() fails to allocate working memory, or the sizes
- * of \a v and \a idx are inconsistent, it does not anything.
+ * If the sizes of \a v and \a idx are inconsistent, zVecSort()
+ * does not do anything.
  */
 __ZM_EXPORT void zVecSort(zVec v, zIndex idx);
 

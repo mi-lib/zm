@@ -13,5 +13,6 @@
 #include <zm/zm_opt_gf_nm.h>     /* downhill simplex/polytope method */
 #include <zm/zm_opt_gf_ga.h>     /* genetic algorithm */
 #include <zm/zm_opt_gf_pso.h>    /* Particle Swarm Optimization method */
+#include <zm/zm_opt_gf_cmaes.h>  /* Covariance Matrix Adaptation Evolution Strategy */
 
 #endif /* __ZM_OPT_GF_H__ */
