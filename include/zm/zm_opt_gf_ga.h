@@ -12,7 +12,7 @@
 /*! \struct zOptGAChromosome
  * \brief chromosome class for GA
  *
- * zOptGAChromosome defines a chromosome type for genetic algorithm.
+ * zOptGAChromosome defines a chromosome type for genetic algorithm. The larger fitness is the better.
  */
 ZDEF_STRUCT( __ZM_CLASS_EXPORT, zOptGAChromosome ){
   double fitness;
@@ -61,12 +61,13 @@ __ZM_EXPORT zOptGAChromosome *zOptGAChromosomeRand(zOptGAChromosome *c, const zV
 
 /*! \brief crossover two chromosomes.
  *
- * zOptGAChromosomeXover() blends \a c1 and \a c2 in accordance with \a c2 + ratio x ( \a c1 - \a c2 ),
- * where ratio is f1 / ( f1 + f2 ) and f1 and f2 are fitnesses of \a c1 and \c2, respectively.
- * \note
- * \a rate and \a ratio should be from 0 to 1.
+ * zOptGAChromosomeXover() generates a chromosome \a c from \a c1 and \a c2 based on BLX-alpha method.
+ * Each component of \a c is randomly chosen from the interval between those of \a c1 and \a c2 extended
+ * by half of its length on both sides, and is limited within the range from \a min to \a max.
+ * \return
+ * zOptGAChromosomeXover() returns a pointer \a c.
  */
-__ZM_EXPORT zOptGAChromosome *zOptGAChromosomeXover(const zOptGAChromosome *c1, const zOptGAChromosome *c2, zOptGAChromosome *c);
+__ZM_EXPORT zOptGAChromosome *zOptGAChromosomeXover(const zOptGAChromosome *c1, const zOptGAChromosome *c2, const zVec min, const zVec max, zOptGAChromosome *c);
 
 __END_DECLS
 
@@ -95,6 +96,8 @@ ZDEF_STRUCT( __ZM_CLASS_EXPORT, zOptGA ){
   double rate_mutation;
   double (* f)(zVec,void*);
   double eval;
+  zIndex _index; /* internal workspace to choose parents */
+  zVec _weight;  /* internal workspace for weights on parents */
 #ifdef __cplusplus
   zOptGA();
   zOptGA(double (* _f)(const zVec,void*), void *util, const zVec _min, const zVec _max, int _population=ZOPT_GA_DEFAULT_POPULATION, double _rate_survival=ZOPT_GA_RATE_SURVIVAL, double _rate_mutation=ZOPT_GA_RATE_MUTATION);
@@ -117,12 +120,14 @@ __ZM_EXPORT void zOptGAInit(zOptGA *ga);
 /*! \brief create a genetic population.
  *
  * zOptGACreate() creates a new genetic population \a ga.
- * \a num is the number of population.
+ * \a population is the number of individuals.
  * \a min is the minimum pattern of gene.
  * \a max is the maximum pattern of gene.
- * \a fitness is an evaluation function to be minimized.
- * \a rate_survival is the survival rate.
- * \a rate_mutation is the mutation rate.
+ * \a f is an evaluation function to be minimized. An individual for which \a f returns NaN is regarded as
+ * the worst. \a util is a utility pointer to be passed to \a f.
+ * \a rate_survival is the ratio of individuals that survive to the next generation in order of the evaluation
+ * value. The other individuals are replaced with children of the survivors.
+ * \a rate_mutation is the ratio of children that are randomly generated.
  * \return
  * zOptGACreate() returns the true value if succeed, or the false value otherwise.
  */
@@ -139,19 +144,19 @@ __ZM_EXPORT void zOptGADestroy(zOptGA *ga);
 
 /*! \brief randomly generate a genetic population.
  *
- * zOptGARand() randomly generate a genetic population \a ga. \a util is a utility pointer in computing
- * fitnesses of each individual.
+ * zOptGARand() randomly generates a genetic population \a ga. \a util is a utility pointer to be passed to the
+ * evaluation function.
  * \return
- * zOptGAReproduce() returns the fitness of the best individual in the last generation.
+ * zOptGARand() returns the evaluation value of the best individual.
  */
 __ZM_EXPORT double zOptGARand(zOptGA *ga, void *util);
 
 /*! \brief reproduce a genetic population.
  *
  * zOptGAReproduce() reproduces the next generation of the genetic population \a ga. \a util is a utility
- * pointer in computing fitnesses of each individual.
+ * pointer to be passed to the evaluation function.
  * \return
- * zOptGAReproduce() returns the fitness of the best individual in the last generation.
+ * zOptGAReproduce() returns the evaluation value of the best individual in the new generation.
  */
 __ZM_EXPORT double zOptGAReproduce(zOptGA *ga, void *util);
 
@@ -159,17 +164,42 @@ __ZM_EXPORT double zOptGAReproduce(zOptGA *ga, void *util);
  *
  * zOptGASolve() tries to solve an optimization problem by genetic algorithm.
  * \a ga is an instance of the optimizer, which has to be created by zOptGACreate(). The answer is stored
- * to \a ans. \a util is a utility pointer to be used in computing fitnesses of each individual.
- * \a generation is the number of generation up to which the genetic population is reproduced.
+ * to \a ans. \a util is a utility pointer to be passed to the evaluation function.
+ * \a generation is the maximum number of generations up to which the genetic population is reproduced. When it
+ * is not positive, ZOPT_GA_DEFAULT_GENERATION is adopted instead. It terminates earlier if the population
+ * converges.
  * \return
- * zOptGASolve() returns the fitness of the best individual produced by the genetic algorithm.
+ * zOptGASolve() returns the evaluation value of the best individual produced by the genetic algorithm.
  */
 __ZM_EXPORT double zOptGASolve(zOptGA *ga, zVec ans, void *util, int generation);
 
-/*! \brief solve an optimization problem by genetic algorithm. */
+/*! \brief solve an optimization problem by genetic algorithm.
+ *
+ * zOptSolveGA() solves an optimization problem by a real-coded genetic algorithm.
+ * \a f is a function to be minimized within the range from \a min to \a max. \a util is a utility pointer
+ * to be passed to \a f. \a f is never evaluated out of the range. A point where \a f returns NaN is
+ * regarded as the worst.
+ * \a iter is the maximum number of generations. When it is not positive, ZOPT_GA_DEFAULT_GENERATION is
+ * adopted instead.
+ * \a tol is the tolerance of the solution as a ratio to the width of the range.
+ * See zOptGACreate() for \a population, \a rate_survival and \a rate_mutation.
+ * The best of all evaluated points and the value at that point are stored in \a ans and \a eval,
+ * respectively, even if it does not converge. \a eval can be the null pointer.
+ *
+ * zOptSolveGADefault() uses the default parameters.
+ * \return
+ * zOptSolveGA() and zOptSolveGADefault() return the number of generations if it converges. They return -1 if
+ *  - it does not converge within \a iter generations
+ *  - the sizes of \a min, \a max and \a ans do not coincide
+ *  - \a population is not positive
+ *  - it fails to allocate internal working memory
+ * \notes
+ * The solution might be a local minimum even if it converges.
+ * They do not initialize the random number generator. Call zRandInit() in advance if necessary.
+ */
 __ZM_EXPORT int zOptSolveGA(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, int population, double rate_survival, double rate_mutation, zVec ans, double *eval);
 
-/*! \brief solve an optimization problem by genetic algorithm. */
+/*! \brief solve an optimization problem by genetic algorithm with default parameters. */
 __ZM_EXPORT int zOptSolveGADefault(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, zVec ans, double *eval);
 
 /*! \brief print a genetic population out to a file.

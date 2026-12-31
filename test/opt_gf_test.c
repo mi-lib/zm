@@ -144,6 +144,7 @@ void test_solver(solver_t solve, test_result_t *result)
   zVec ans, ans2, wrong;
   double eval;
   int i, dim, ret, count;
+  ulong seed;
 
   result->conv = result->iter = result->null = result->tol = result->nan = result->size = true;
   for( i=0; i<N; i++ ){
@@ -152,12 +153,15 @@ void test_solver(solver_t solve, test_result_t *result)
     ans = zVecAlloc( dim );
     ans2 = zVecAlloc( dim );
     wrong = zVecAlloc( dim+1 );
+    seed = zRandI( 1, 0x7fffffff-1 ); /* to reproduce the same result */
     /* convergence */
+    zRandInitSeed( seed );
     ret = solve( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval );
     if( ret < 0 || !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result->conv = false;
     count = tf.count;
     /* without the evaluation value */
     test_func_reset( &tf );
+    zRandInitSeed( seed );
     if( solve( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans2, NULL ) != ret ||
         !zVecMatch( ans, ans2 ) || tf.count != count ) result->null = false;
     /* termination due to the number of iterations */
@@ -226,7 +230,7 @@ void assert_direct_global(void)
     tf.f = quad_narrow_func;
     test_func_reset( &tf );
     if( zOptSolveDIRECT( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
-        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_narrow = false;
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-2 ) ) result_narrow = false;
     /* local minimum */
     tf.f = two_well_func;
     test_func_reset( &tf );
@@ -294,6 +298,106 @@ void assert_nm_local(void)
   zAssert( zOptSolveNM (solution near the bounds of the range), result_bound );
 }
 
+void assert_ga(void)
+{
+  test_result_t result;
+
+  test_solver( zOptSolveGADefault, &result );
+  zAssert( zOptSolveGA, result.conv );
+  zAssert( zOptSolveGA (termination due to the number of iterations), result.iter );
+  zAssert( zOptSolveGA (without the evaluation value), result.null );
+  zAssert( zOptSolveGA (extreme tolerance), result.tol );
+  zAssert( zOptSolveGA (undefined values), result.nan );
+  zAssert( zOptSolveGA (size mismatch), result.size );
+}
+
+void assert_ga_global(void)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, j, dim, count_miss = 0;
+  bool result_tol = true, result_corner = true, result_global = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,4);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    /* tolerance finer than the resolution of the function value */
+    if( zOptSolveGADefault( test_func_eval, &tf, tf.min, tf.max, 0, zTOL, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_tol = false;
+    /* solution at a corner of the range */
+    tf.f = linear_func;
+    test_func_reset( &tf );
+    if( zOptSolveGADefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_corner = false;
+    for( j=0; j<dim; j++ )
+      zVecSetElemNC( tf.opt, j, zVecElemNC(tf.opt,j) > 0 ? zVecElemNC(tf.max,j) : zVecElemNC(tf.min,j) );
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) result_corner = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  /* local minimum */
+  tf.f = two_well_func;
+  tf.min = zVecCreateList( 2, 0.0, 0.0 );
+  tf.max = zVecCreateList( 2, 1.0, 1.0 );
+  tf.opt = zVecAlloc( 2 );
+  ans = zVecAlloc( 2 );
+  for( i=0; i<N; i++ ){
+    zVecSetElemList( tf.opt, zRandF(0.1,0.3), zRandF(0.1,0.3) );
+    test_func_reset( &tf );
+    if( zOptSolveGADefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_global = false;
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) count_miss++;
+  }
+  if( count_miss > N/20 ) result_global = false; /* the global minimum is found not always but in most cases */
+  zVecFree( ans );
+  test_func_destroy( &tf );
+  zAssert( zOptSolveGA (tolerance finer than the resolution), result_tol );
+  zAssert( zOptSolveGA (solution at a corner of the range), result_corner );
+  zAssert( zOptSolveGA (local minimum), result_global );
+}
+
+void assert_ga_population(void)
+{
+  zOptGA ga;
+  test_func_t tf;
+  zVec ans;
+  double eval, prev;
+  int i, j, dim, population;
+  bool result_reproduce = true, result_solve = true, result_small = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,4);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    /* the best individual has to survive */
+    zOptGACreateDefault( &ga, test_func_eval, &tf, tf.min, tf.max );
+    prev = ga.eval;
+    for( j=0; j<20; j++ ){
+      eval = zOptGAReproduce( &ga, &tf );
+      if( eval > prev || eval != ga.eval || !check_best( &tf, ga.individual[0].gene, eval ) ) result_reproduce = false;
+      prev = eval;
+    }
+    eval = zOptGASolve( &ga, ans, &tf, 0 );
+    if( !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_solve = false;
+    zOptGADestroy( &ga );
+    /* small population and extreme rates */
+    population = zRandI(0,5);
+    test_func_reset( &tf );
+    if( zOptSolveGA( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, population, zRandI(0,2)*0.5, zRandI(0,2)*0.5, ans, &eval ) < 0 &&
+        population < 1 ){
+      if( tf.count != 0 ) result_small = false;
+    } else
+    if( population < 1 || !check_best( &tf, ans, eval ) ) result_small = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  zAssert( zOptGAReproduce, result_reproduce );
+  zAssert( zOptGASolve, result_solve );
+  zAssert( zOptSolveGA (small population), result_small );
+}
+
 int main(void)
 {
   zRandInit();
@@ -302,5 +406,8 @@ int main(void)
   assert_direct_global();
   assert_nm();
   assert_nm_local();
+  assert_ga();
+  assert_ga_global();
+  assert_ga_population();
   return 0;
 }

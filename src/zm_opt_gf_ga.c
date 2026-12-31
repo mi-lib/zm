@@ -5,6 +5,14 @@
  */
 
 #include <zm/zm_opt.h>
+#include <zm/zm_rand.h>
+
+/* extension ratio of BLX-alpha crossover */
+#define ZOPT_GA_BLX_ALPHA 0.5
+/* scale of distribution of REX crossover */
+#define ZOPT_GA_REX_SCALE 1.3
+/* width of distribution of individuals with an equal value to be regarded as converged */
+#define ZOPT_GA_TOL_EQUAL 1.0e-6
 
 /* initialize a chromosome. */
 zOptGAChromosome *zOptGAChromosomeInit(zOptGAChromosome *c)
@@ -54,15 +62,17 @@ static void _zOptGAChromosomeSwap(zOptGAChromosome *c1, zOptGAChromosome *c2)
   zSwap( zVec, c1->gene, c2->gene );
 }
 
-/* crossover two chromosomes. */
-zOptGAChromosome *zOptGAChromosomeXover(const zOptGAChromosome *c1, const zOptGAChromosome *c2, zOptGAChromosome *c)
+/* crossover two chromosomes based on BLX-alpha method. */
+zOptGAChromosome *zOptGAChromosomeXover(const zOptGAChromosome *c1, const zOptGAChromosome *c2, const zVec min, const zVec max, zOptGAChromosome *c)
 {
   int i;
-  double ratio;
+  double val;
 
-  ratio = c1->fitness / ( c1->fitness + c2->fitness );
-  for( i=0; i<zVecSizeNC(c->gene); i++ )
-    zVecElemNC(c->gene,i) = zVecElemNC(c2->gene,i) + ratio * ( zVecElemNC(c1->gene,i) - zVecElemNC(c2->gene,i) );
+  for( i=0; i<zVecSizeNC(c->gene); i++ ){
+    val = zVecElemNC(c1->gene,i)
+      + zRandF( -ZOPT_GA_BLX_ALPHA, 1+ZOPT_GA_BLX_ALPHA ) * ( zVecElemNC(c2->gene,i) - zVecElemNC(c1->gene,i) );
+    zVecElemNC(c->gene,i) = zLimit( val, zVecElemNC(min,i), zVecElemNC(max,i) );
+  }
   return c;
 }
 
@@ -74,6 +84,11 @@ void zOptGAInit(zOptGA *ga)
   ga->population = 0;
   ga->individual = NULL;
   ga->min = ga->max = NULL;
+  ga->rate_survival = ga->rate_mutation = 0;
+  ga->f = NULL;
+  ga->eval = HUGE_VAL;
+  ga->_index = NULL;
+  ga->_weight = NULL;
 }
 
 /* create a genetic population. */
@@ -81,11 +96,15 @@ bool zOptGACreate(zOptGA *ga, double (* f)(const zVec,void*), void *util, const 
 {
   int i;
 
+  zOptGAInit( ga );
   if( !zVecSizeEqual( min, max ) ){
     ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
     return false;
   }
-  zOptGAInit( ga );
+  if( population < 1 ){
+    ZRUNERROR( ZM_ERR_OPT_GA_INVALID_POPULATION, population );
+    return false;
+  }
   if( !( ga->individual = zAlloc( zOptGAChromosome, population ) ) ){
     ZALLOCERROR();
     return false;
@@ -96,12 +115,13 @@ bool zOptGACreate(zOptGA *ga, double (* f)(const zVec,void*), void *util, const 
 
   ga->min = zVecClone( min );
   ga->max = zVecClone( max );
-  if( !ga->min || !ga->max ) goto ZOPT_GA_CREATE_ERROR;
+  ga->_index = zIndexCreate( population );
+  ga->_weight = zVecAlloc( population );
+  if( !ga->min || !ga->max || !ga->_index || !ga->_weight ) goto ZOPT_GA_CREATE_ERROR;
 
   ga->rate_survival = rate_survival;
   ga->rate_mutation = rate_mutation;
   ga->f = f;
-  ga->eval = HUGE_VAL;
   zOptGARand( ga, util );
   return true;
 
@@ -127,6 +147,8 @@ void zOptGADestroy(zOptGA *ga)
   zFree( ga->individual );
   zVecFree( ga->min );
   zVecFree( ga->max );
+  zIndexFree( ga->_index );
+  zVecFree( ga->_weight );
   zOptGAInit( ga );
 }
 
@@ -147,86 +169,150 @@ static void _zOptGAQuickSort(zOptGA *ga, int head, int tail)
   if( i < tail ) _zOptGAQuickSort( ga, i, tail );
 }
 
-/* compute fitnesses of each individual and sort them in accordance with it. */
-static void _zOptGASort(zOptGA *ga, void *util)
+/* number of individuals that survive to the next generation. At least two are necessary as parents. */
+static int _zOptGASurvivorNum(const zOptGA *ga)
+{
+  int num;
+
+  num = ga->population * ga->rate_survival;
+  if( num < 2 ) num = 2;
+  if( num >= ga->population ) num = ga->population - 1;
+  return num < 1 ? 1 : num;
+}
+
+/* compute fitnesses of individuals from a specified one to the last, and sort all individuals. */
+static void _zOptGAEval(zOptGA *ga, int from, void *util)
+{
+  int i, j;
+  double val;
+  zVec gene;
+
+  for( i=from; i<ga->population; i++ ){
+    gene = ga->individual[i].gene;
+    for( j=0; j<zVecSizeNC(gene); j++ ) /* to cancel rounding errors */
+      zVecElemNC(gene,j) = zLimit( zVecElemNC(gene,j), zVecElemNC(ga->min,j), zVecElemNC(ga->max,j) );
+    val = ga->f( gene, util );
+    ga->individual[i].fitness = zIsNan( val ) ? -HUGE_VAL : -val; /* NaN is not comparable. */
+  }
+  _zOptGAQuickSort( ga, 0, ga->population-1 );
+  ga->eval = -ga->individual[0].fitness; /* optimum value of the current population */
+}
+
+/* randomly generate individuals from a specified one to the last. */
+static double _zOptGARandFrom(zOptGA *ga, int from, void *util)
 {
   int i;
-  double fitness_min, fitness_sum;
 
-  for( i=0; i<ga->population; i++ )
-    ga->individual[i].fitness = -ga->f( ga->individual[i].gene, util );
-  _zOptGAQuickSort( ga, 0, ga->population-1 );
-  fitness_min = ga->individual[ga->population-1].fitness;
-  fitness_sum = 0;
-  ga->eval = -ga->individual[0].fitness; /* optimum value of the current population */
-  for( i=0; i<ga->population; i++ ){
-    ga->individual[i].fitness -= fitness_min;
-    fitness_sum += ga->individual[i].fitness;
-  }
-  if( zIsTiny( fitness_sum ) )
-    for( i=0; i<ga->population; i++ )
-      ga->individual[i].fitness = 1.0;
-  else
-    for( i=0; i<ga->population; i++ )
-      ga->individual[i].fitness /= fitness_sum;
+  for( i=from; i<ga->population; i++ )
+    zOptGAChromosomeRand( &ga->individual[i], ga->min, ga->max );
+  _zOptGAEval( ga, from, util );
+  return ga->eval;
 }
 
 /* randomly generate a genetic population. */
 double zOptGARand(zOptGA *ga, void *util)
 {
-  int i;
-
-  for( i=0; i<ga->population; i++ )
-    zOptGAChromosomeRand( &ga->individual[i], ga->min, ga->max );
-  _zOptGASort( ga, util );
-  return ga->individual[0].fitness;
+  return _zOptGARandFrom( ga, 0, util );
 }
 
-/* select individuals of a genetic population */
-static zOptGAChromosome *_zOptGASelect(zOptGA *ga)
+/* crossover of multiple survivors based on REX, where a child is distributed around the centroid of parents. */
+static void _zOptGAXoverREX(zOptGA *ga, int ns, zOptGAChromosome *c)
 {
-  double p, rate = 0;
-  int i;
+  int i, np;
+  double sigma, sum = 0;
 
-  p = zRandF( 0, 1 );
-  for( i=0; i<ga->population; i++ )
-    if( ( rate += ga->individual[i].fitness ) > p )
-      return &ga->individual[i];
-  return &ga->individual[ga->population-1];
+  if( ( np = zVecSizeNC(c->gene) + 1 ) > ns ) np = ns;
+  sigma = np > 1 ? ZOPT_GA_REX_SCALE / sqrt( np - 1 ) : 0;
+  for( i=0; i<np; i++ ){
+    zIndexSwap( ga->_index, i, zRandI(i,ns-1) ); /* choose parents without duplication */
+    zVecElemNC(ga->_weight,i) = zRandND( NULL, 0, sigma );
+    sum += zVecElemNC(ga->_weight,i);
+  }
+  zVecZero( c->gene );
+  for( i=0; i<np; i++ )
+    zVecCatNCDRC( c->gene, zVecElemNC(ga->_weight,i) + ( 1 - sum ) / np, ga->individual[zIndexElemNC(ga->_index,i)].gene );
+}
+
+/* crossover of two survivors. */
+static void _zOptGAXoverPair(zOptGA *ga, int ns, zOptGAChromosome *c)
+{
+  int i1, i2 = 0;
+
+  i1 = zRandI( 0, ns-1 );
+  if( ns > 1 )
+    if( ( i2 = zRandI( 0, ns-2 ) ) >= i1 ) i2++;
+  zOptGAChromosomeXover( &ga->individual[i1], &ga->individual[i2], ga->min, ga->max, c );
 }
 
 /* reproduce a genetic population. */
 double zOptGAReproduce(zOptGA *ga, void *util)
 {
-  zOptGAChromosome *c1, *c2;
-  int ns;
-  int i;
+  int i, ns;
 
-  /* survival and selection */
-  ns = ga->population * ga->rate_survival;
-  /* crossover */
+  ns = _zOptGASurvivorNum( ga );
+  zIndexOrder( ga->_index, 0 );
   for( i=ns; i<ga->population; i++ ){
-    c1 = _zOptGASelect( ga );
-    c2 = _zOptGASelect( ga );
-    zOptGAChromosomeXover( c1, c2, &ga->individual[i] );
-  }
-  /* mutation */
-  for( i=0; i<ga->population; i++ )
     if( zRandF(0,1) < ga->rate_mutation )
       zOptGAChromosomeRand( &ga->individual[i], ga->min, ga->max );
-  /* resort */
-  _zOptGASort( ga, util ); /* compute and normalize fitness */
-  return ga->individual[0].fitness;
+    else
+    if( zRandI(0,1) == 0 )
+      _zOptGAXoverPair( ga, ns, &ga->individual[i] );
+    else
+      _zOptGAXoverREX( ga, ns, &ga->individual[i] );
+  }
+  _zOptGAEval( ga, ns, util );
+  return ga->eval;
+}
+
+/* check if the distribution of survivors converges. If the values of them are equal except rounding errors, they
+ * do not get closer to each other any more, so that the tolerance is relaxed. */
+static bool _zOptGAIsConverged(const zOptGA *ga, double tol)
+{
+  int i, j, ns;
+  double val, min, max;
+
+  ns = _zOptGASurvivorNum( ga );
+  if( ga->individual[0].fitness - ga->individual[ns-1].fitness <= zTOL * fabs( ga->individual[0].fitness ) &&
+      tol < ZOPT_GA_TOL_EQUAL )
+    tol = ZOPT_GA_TOL_EQUAL;
+  for( i=0; i<zVecSizeNC(ga->min); i++ ){
+    min = max = zVecElemNC(ga->individual[0].gene,i);
+    for( j=1; j<ns; j++ ){
+      val = zVecElemNC(ga->individual[j].gene,i);
+      if( val < min ) min = val;
+      if( val > max ) max = val;
+    }
+    if( max - min > tol * ( zVecElemNC(ga->max,i) - zVecElemNC(ga->min,i) ) ) return false;
+  }
+  return true;
+}
+
+/* reproduce generations, where all individuals except the best one are randomly regenerated when they converge,
+ * until the best one is not improved any more. */
+static int _zOptGATry(zOptGA *ga, void *util, int generation, double tol)
+{
+  int i;
+  double prev = HUGE_VAL;
+  bool is_first = true;
+
+  for( i=0; i<generation; i++ ){
+    if( !_zOptGAIsConverged( ga, tol ) ){
+      zOptGAReproduce( ga, util );
+      continue;
+    }
+    if( !is_first && !( ga->eval < prev - zTOL * fabs( prev ) ) ) return i; /* succeed. */
+    is_first = false;
+    prev = ga->eval;
+    _zOptGARandFrom( ga, 1, util );
+  }
+  return -1;
 }
 
 /* solve an optimization problem by genetic algorithm. */
 double zOptGASolve(zOptGA *ga, zVec ans, void *util, int generation)
 {
-  int i;
-
-  if( generation == 0 ) generation = ZOPT_GA_DEFAULT_GENERATION;
-  for( i=0; i<generation; i++ )
-    zOptGAReproduce( ga, util );
+  if( generation <= 0 ) generation = ZOPT_GA_DEFAULT_GENERATION;
+  _zOptGATry( ga, util, generation, zTOL );
   zVecCopy( ga->individual[0].gene, ans );
   return ga->eval;
 }
@@ -235,12 +321,19 @@ double zOptGASolve(zOptGA *ga, zVec ans, void *util, int generation)
 int zOptSolveGA(double (* f)(const zVec,void*), void *util, const zVec min, const zVec max, int iter, double tol, int population, double rate_survival, double rate_mutation, zVec ans, double *eval)
 {
   zOptGA opt;
+  int ret;
 
-  zRandInit();
-  zOptGACreate( &opt, f, util, min, max, population, rate_survival, rate_mutation );
-  *eval = zOptGASolve( &opt, ans, util, iter );
+  if( !zVecSizeEqual( min, ans ) || !zVecSizeEqual( max, ans ) ){
+    ZRUNERROR( ZM_ERR_VEC_SIZEMISMATCH );
+    return -1;
+  }
+  if( !zOptGACreate( &opt, f, util, min, max, population, rate_survival, rate_mutation ) ) return -1;
+  if( iter <= 0 ) iter = ZOPT_GA_DEFAULT_GENERATION;
+  if( ( ret = _zOptGATry( &opt, util, iter, tol ) ) < 0 ) ZM_ITER_WARN( iter );
+  zVecCopyNC( opt.individual[0].gene, ans );
+  if( eval ) *eval = opt.eval;
   zOptGADestroy( &opt );
-  return iter;
+  return ret;
 }
 
 /* solve an optimization problem by genetic algorithm with default parameters. */
