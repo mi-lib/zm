@@ -398,6 +398,119 @@ void assert_ga_population(void)
   zAssert( zOptSolveGA (small population), result_small );
 }
 
+void assert_pso(void)
+{
+  test_result_t result;
+
+  test_solver( zOptSolvePSODefault, &result );
+  zAssert( zOptSolvePSO, result.conv );
+  zAssert( zOptSolvePSO (termination due to the number of iterations), result.iter );
+  zAssert( zOptSolvePSO (without the evaluation value), result.null );
+  zAssert( zOptSolvePSO (extreme tolerance), result.tol );
+  zAssert( zOptSolvePSO (undefined values), result.nan );
+  zAssert( zOptSolvePSO (size mismatch), result.size );
+}
+
+void assert_pso_global(void)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, j, dim, count_miss = 0;
+  bool result_tol = true, result_corner = true, result_global = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,4);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    /* tolerance finer than the resolution of the function value */
+    if( zOptSolvePSODefault( test_func_eval, &tf, tf.min, tf.max, 0, zTOL, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_tol = false;
+    /* solution at a corner of the range */
+    tf.f = linear_func;
+    test_func_reset( &tf );
+    if( zOptSolvePSODefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_corner = false;
+    for( j=0; j<dim; j++ )
+      zVecSetElemNC( tf.opt, j, zVecElemNC(tf.opt,j) > 0 ? zVecElemNC(tf.max,j) : zVecElemNC(tf.min,j) );
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) result_corner = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  /* local minimum */
+  tf.f = two_well_func;
+  tf.min = zVecCreateList( 2, 0.0, 0.0 );
+  tf.max = zVecCreateList( 2, 1.0, 1.0 );
+  tf.opt = zVecAlloc( 2 );
+  ans = zVecAlloc( 2 );
+  for( i=0; i<N; i++ ){
+    zVecSetElemList( tf.opt, zRandF(0.1,0.3), zRandF(0.1,0.3) );
+    test_func_reset( &tf );
+    if( zOptSolvePSODefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) ) result_global = false;
+    if( !check_opt( &tf, ans, 1.0e-3 ) ) count_miss++;
+  }
+  if( count_miss > N/20 ) result_global = false; /* the global minimum is found not always but in most cases */
+  zVecFree( ans );
+  test_func_destroy( &tf );
+  zAssert( zOptSolvePSO (tolerance finer than the resolution), result_tol );
+  zAssert( zOptSolvePSO (solution at a corner of the range), result_corner );
+  zAssert( zOptSolvePSO (local minimum), result_global );
+}
+
+void assert_pso_bound(void)
+{
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, j, dim;
+  bool result = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,3);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    for( j=0; j<dim; j++ ){
+      zVecSetElemNC( tf.min, j, 0 );
+      zVecSetElemNC( tf.max, j, 1 );
+      zVecSetElemNC( tf.opt, j, pow( 10, zRandF(-4,-2) ) );
+    }
+    if( zOptSolvePSODefault( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-5 ) ) result = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  zAssert( zOptSolvePSO (solution near the bounds of the range), result );
+}
+
+void assert_pso_param(void)
+{
+  const double coeff[] = { 0.5, 1.0, 1.5, 2.0, 2.05 };
+  test_func_t tf;
+  zVec ans;
+  double eval;
+  int i, dim, num, ret;
+  bool result_coeff = true, result_num = true;
+
+  for( i=0; i<N; i++ ){
+    dim = zRandI(1,4);
+    test_func_create( &tf, dim, quad_func );
+    ans = zVecAlloc( dim );
+    /* various coefficients */
+    if( zOptSolvePSO( test_func_eval, &tf, tf.min, tf.max, 0, 1.0e-6, 100, coeff[zRandI(0,4)], coeff[zRandI(0,4)], zRandF(0.1,1), ans, &eval ) < 0 ||
+        !check_best( &tf, ans, eval ) || !check_opt( &tf, ans, 1.0e-3 ) ) result_coeff = false;
+    /* small number of particles and extreme coefficients */
+    num = zRandI(0,5);
+    test_func_reset( &tf );
+    ret = zOptSolvePSO( test_func_eval, &tf, tf.min, tf.max, 10, 1.0e-6, num, zRandI(0,2)*5, zRandI(0,2)*5, zRandI(0,2), ans, &eval );
+    if( num < 2 ? ( ret != -1 || tf.count != 0 ) : !check_best( &tf, ans, eval ) ) result_num = false;
+    zVecFree( ans );
+    test_func_destroy( &tf );
+  }
+  zAssert( zOptSolvePSO (various coefficients), result_coeff );
+  zAssert( zOptSolvePSO (small number of particles), result_num );
+}
+
 int main(void)
 {
   zRandInit();
@@ -409,5 +522,9 @@ int main(void)
   assert_ga();
   assert_ga_global();
   assert_ga_population();
+  assert_pso();
+  assert_pso_global();
+  assert_pso_bound();
+  assert_pso_param();
   return 0;
 }

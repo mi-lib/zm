@@ -153,6 +153,8 @@
 
 #define ZM_ERR_OPT_GA_INVALID_POPULATION   "invalid number of population %d"
 
+#define ZM_ERR_OPT_PSO_INVALID_NUM         "invalid number of particles %d"
+
 #define ZM_ERR_OPT_LP2_INVALID_COSTFUNC    "invalid coefficient of cost function. c2 has to be non-zero"
 #define ZM_ERR_OPT_LP2_INVALID_CONSTRAINT  "invalid constraint, both coefficients are too small"
 
