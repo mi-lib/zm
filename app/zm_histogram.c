@@ -14,8 +14,8 @@ zOption option[] = {
 
 int zm_histogram_usage(char *argv)
 {
-  ZECHO( "Usage: %s <filename>\n", argv );
-  ZECHO( "<option>" );
+  eprintf( "Usage: %s <filename>\n", argv );
+  eprintf( "<option>\n" );
   zOptionHelp( option );
   exit( EXIT_SUCCESS );
 }

@@ -25,8 +25,8 @@ zOption option[] = {
 
 int zm_kmeans_usage(void)
 {
-  ZECHO( "usage: zm_kmeans <option> [filename]" );
-  ZECHO( "<option>" );
+  eprintf( "usage: zm_kmeans <option> [filename]\n" );
+  eprintf( "<option>\n" );
   zOptionHelp( option );
   exit( 0 );
 }

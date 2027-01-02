@@ -23,8 +23,8 @@ zOption option[] = {
 
 int seqmodUsage(void)
 {
-  ZECHO( "usage: seqmod <option> filename [filename]" );
-  ZECHO( "<option>" );
+  eprintf( "usage: seqmod <option> filename [filename]\n" );
+  eprintf( "<option>\n" );
   zOptionHelp( option );
   exit( 0 );
 }
